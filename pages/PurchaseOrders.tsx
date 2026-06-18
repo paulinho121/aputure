@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { Search, Plus, ShoppingCart, Trash2, MessageCircle, Printer, FileText, Send, Check, CreditCard, Banknote, QrCode, Wallet } from 'lucide-react';
+import { Search, Plus, ShoppingCart, Trash2, MessageCircle, Printer, FileText, Send, Check, CreditCard, Banknote, QrCode, Wallet, Pencil } from 'lucide-react';
 import { PurchaseOrder, ServiceOrderItem } from '../types';
 import ClientSearch from '../components/ClientSearch';
 import { supabase } from '../lib/supabase';
@@ -21,6 +21,89 @@ const PurchaseOrders = () => {
     const [discountPercentage, setDiscountPercentage] = useState(0);
     const [shippingCost, setShippingCost] = useState(0);
     const [shippingType, setShippingType] = useState('');
+
+    // ── Edit Purchase Order State ──────────────────────────────────────────
+    const [editingOrder, setEditingOrder] = useState<PurchaseOrder | null>(null);
+    const [editItems, setEditItems] = useState<ServiceOrderItem[]>([]);
+    const [editPartSearch, setEditPartSearch] = useState('');
+    const [showEditPartDropdown, setShowEditPartDropdown] = useState(false);
+    const [editPaymentMethod, setEditPaymentMethod] = useState('');
+    const [editInstallments, setEditInstallments] = useState(1);
+    const [editDiscountPercentage, setEditDiscountPercentage] = useState(0);
+    const [editShippingCost, setEditShippingCost] = useState(0);
+    const [editShippingType, setEditShippingType] = useState('');
+    const [isSavingEdit, setIsSavingEdit] = useState(false);
+
+    const openEditModal = (order: PurchaseOrder) => {
+        setEditingOrder(order);
+        setEditItems([...order.items]);
+        const rawMethod = (order.paymentMethod || '').replace(/ \(\d+x\)$/, '');
+        setEditPaymentMethod(rawMethod);
+        const installMatch = order.paymentMethod?.match(/\((\d+)x\)/);
+        setEditInstallments(installMatch ? parseInt(installMatch[1]) : 1);
+        setEditDiscountPercentage(order.discountPercentage || 0);
+        setEditShippingCost(order.shippingCost || 0);
+        setEditShippingType(order.shippingType || '');
+        setEditPartSearch('');
+        setShowEditPartDropdown(false);
+    };
+
+    const closeEditModal = () => {
+        setEditingOrder(null);
+        setEditItems([]);
+        setEditPartSearch('');
+        setShowEditPartDropdown(false);
+    };
+
+    const filteredEditParts = parts.filter(part => {
+        const s = editPartSearch.toLowerCase();
+        return part.name.toLowerCase().includes(s) || part.code.toLowerCase().includes(s);
+    });
+
+    const handleEditAddItem = (partId: string) => {
+        const part = parts.find(p => p.id === partId);
+        if (!part) return;
+        setEditItems(prev => {
+            const existing = prev.find(item => item.partId === partId);
+            if (existing) {
+                return prev.map(item => item.partId === partId ? { ...item, quantity: item.quantity + 1 } : item);
+            }
+            return [...prev, { partId: part.id, quantity: 1, unitPrice: part.price }];
+        });
+        setEditPartSearch('');
+        setShowEditPartDropdown(false);
+    };
+
+    const handleEditRemoveItem = (idx: number) => setEditItems(prev => prev.filter((_, i) => i !== idx));
+
+    const handleEditUpdateQty = (idx: number, qty: number) =>
+        setEditItems(prev => prev.map((item, i) => i === idx ? { ...item, quantity: Math.max(1, qty) } : item));
+
+    const calcEditSubtotal = () => editItems.reduce((acc, item) => acc + item.unitPrice * item.quantity, 0);
+
+    const calcEditTotal = () => {
+        const sub = calcEditSubtotal();
+        return sub - sub * (editDiscountPercentage / 100) + editShippingCost;
+    };
+
+    const handleSaveEdit = async () => {
+        if (!editingOrder) return;
+        if (editItems.length === 0) { alert('Adicione pelo menos uma peça.'); return; }
+        setIsSavingEdit(true);
+        const updatedOrder: PurchaseOrder = {
+            ...editingOrder,
+            items: editItems,
+            discountPercentage: editDiscountPercentage,
+            shippingCost: editShippingCost,
+            shippingType: editShippingType,
+            paymentMethod: editPaymentMethod + (editPaymentMethod === 'Cartão de Crédito' ? ` (${editInstallments}x)` : ''),
+            totalAmount: calcEditTotal(),
+        };
+        await updatePurchaseOrder(updatedOrder);
+        setIsSavingEdit(false);
+        closeEditModal();
+    };
+    // ──────────────────────────────────────────────────────────────────────
 
     const filteredParts = parts.filter(part => {
         const search = partSearch.toLowerCase();
@@ -349,8 +432,15 @@ const PurchaseOrders = () => {
                                             {order.status}
                                         </span>
                                     </td>
-                                    <td className="p-4 flex justify-center gap-2">
+                                    <td className="p-4 flex justify-center items-center gap-3">
                                         <button onClick={() => setSelectedOrder(order)} className="text-emerald-600 hover:text-emerald-800 text-sm font-medium">Detalhes</button>
+                                        <button
+                                            onClick={() => openEditModal(order)}
+                                            className="text-blue-500 hover:text-blue-700 transition-colors"
+                                            title="Editar Ordem de Compra"
+                                        >
+                                            <Pencil size={16} />
+                                        </button>
                                         <button 
                                             onClick={() => { if(confirm('Excluir esta venda definitivamente?')) deletePurchaseOrder(order.id) }} 
                                             className="text-red-500 hover:text-red-700 transition-colors"
@@ -686,6 +776,249 @@ const PurchaseOrders = () => {
                     <PrintablePurchaseReceipt order={selectedOrder} />
                 </div>
             )}
+
+            {/* ── EDIT ORDER MODAL ──────────────────────────────────────────────── */}
+            {editingOrder && (
+                <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
+                    <div className="bg-white rounded-2xl w-full max-w-4xl max-h-[92vh] overflow-y-auto shadow-2xl flex flex-col">
+
+                        {/* Header */}
+                        <div className="p-6 border-b sticky top-0 bg-white z-10 flex justify-between items-center">
+                            <div>
+                                <h2 className="text-xl font-bold flex items-center gap-2">
+                                    <Pencil size={20} className="text-blue-600" />
+                                    Editar Ordem de Compra
+                                </h2>
+                                <p className="text-sm text-slate-500 font-mono mt-0.5">#{editingOrder.id}</p>
+                            </div>
+                            <button onClick={closeEditModal} className="text-slate-400 hover:text-slate-700 text-xl font-bold">✕</button>
+                        </div>
+
+                        <div className="p-6 space-y-8 flex-1">
+
+                            {/* ── Add Parts ── */}
+                            <div>
+                                <div className="flex justify-between items-center mb-3">
+                                    <h3 className="text-base font-bold text-slate-700">Peças da Ordem</h3>
+                                    <div className="relative w-64 md:w-80">
+                                        <input
+                                            type="text"
+                                            placeholder="Buscar e adicionar peça..."
+                                            className="w-full p-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400"
+                                            value={editPartSearch}
+                                            onChange={(e) => { setEditPartSearch(e.target.value); setShowEditPartDropdown(true); }}
+                                            onFocus={() => setShowEditPartDropdown(true)}
+                                        />
+                                        {showEditPartDropdown && filteredEditParts.length > 0 && (
+                                            <div className="absolute z-20 w-full mt-1 bg-white border rounded-lg shadow-xl max-h-60 overflow-y-auto">
+                                                {filteredEditParts.slice(0, 10).map(p => (
+                                                    <button
+                                                        key={p.id}
+                                                        onClick={() => handleEditAddItem(p.id)}
+                                                        className="w-full text-left p-3 hover:bg-blue-50 border-b last:border-0"
+                                                    >
+                                                        <div className="font-bold text-sm">{p.name}</div>
+                                                        <div className="text-xs text-slate-500">{p.code} • R$ {p.price.toFixed(2)} • Estoque: {p.quantity}</div>
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+
+                                <div className="overflow-x-auto border rounded-xl">
+                                    <table className="w-full text-sm min-w-[520px]">
+                                        <thead className="bg-slate-50 border-b">
+                                            <tr>
+                                                <th className="p-3 text-left">Item</th>
+                                                <th className="p-3 text-center w-28">Qtd</th>
+                                                <th className="p-3 text-right">Unitário</th>
+                                                <th className="p-3 text-right">Subtotal</th>
+                                                <th className="p-3 w-10"></th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y">
+                                            {editItems.map((item, idx) => {
+                                                const part = parts.find(p => p.id === item.partId);
+                                                return (
+                                                    <tr key={idx} className="hover:bg-slate-50">
+                                                        <td className="p-3">
+                                                            <div className="font-medium">{part?.name || 'Item não encontrado'}</div>
+                                                            <div className="text-xs text-slate-400">{part?.code}</div>
+                                                        </td>
+                                                        <td className="p-3 text-center">
+                                                            <input
+                                                                type="number"
+                                                                min={1}
+                                                                className="w-20 p-1 border rounded text-center text-sm focus:outline-none focus:ring-2 focus:ring-blue-400/20"
+                                                                value={item.quantity}
+                                                                onChange={(e) => handleEditUpdateQty(idx, parseInt(e.target.value) || 1)}
+                                                            />
+                                                        </td>
+                                                        <td className="p-3 text-right text-slate-600">R$ {item.unitPrice.toFixed(2)}</td>
+                                                        <td className="p-3 text-right font-bold">R$ {(item.unitPrice * item.quantity).toFixed(2)}</td>
+                                                        <td className="p-3 text-center">
+                                                            <button
+                                                                onClick={() => handleEditRemoveItem(idx)}
+                                                                className="text-red-500 hover:text-red-700 p-1 rounded hover:bg-red-50 transition-colors"
+                                                                title="Remover item"
+                                                            >
+                                                                <Trash2 size={15} />
+                                                            </button>
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })}
+                                            {editItems.length === 0 && (
+                                                <tr><td colSpan={5} className="p-8 text-center text-slate-400">Nenhum item na ordem. Adicione peças acima.</td></tr>
+                                            )}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+
+                            {/* ── Payment Method ── */}
+                            <div>
+                                <h3 className="text-base font-bold text-slate-700 border-b pb-2 mb-4">Forma de Pagamento</h3>
+                                <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
+                                    {[
+                                        { id: 'PIX', icon: QrCode, color: 'text-teal-600', bg: 'bg-teal-50' },
+                                        { id: 'Cartão de Crédito', icon: CreditCard, color: 'text-blue-600', bg: 'bg-blue-50' },
+                                        { id: 'Cartão de Débito', icon: CreditCard, color: 'text-indigo-600', bg: 'bg-indigo-50' },
+                                        { id: 'Dinheiro', icon: Banknote, color: 'text-emerald-600', bg: 'bg-emerald-50' },
+                                        { id: 'Transferência', icon: Send, color: 'text-orange-600', bg: 'bg-orange-50' },
+                                        { id: 'Boleto', icon: FileText, color: 'text-slate-600', bg: 'bg-slate-50' },
+                                    ].map((method) => (
+                                        <button
+                                            key={method.id}
+                                            type="button"
+                                            onClick={() => setEditPaymentMethod(method.id)}
+                                            className={`flex flex-col items-center justify-center p-3 rounded-xl border-2 transition-all ${
+                                                editPaymentMethod === method.id
+                                                    ? `border-blue-500 ${method.bg} shadow-md scale-105`
+                                                    : 'border-slate-100 hover:border-slate-200 bg-white'
+                                            }`}
+                                        >
+                                            <method.icon className={`${method.color} mb-1`} size={20} />
+                                            <span className="text-[9px] font-bold uppercase text-center leading-tight">{method.id}</span>
+                                        </button>
+                                    ))}
+                                </div>
+                                {editPaymentMethod === 'Cartão de Crédito' && (
+                                    <div className="mt-4 p-4 bg-blue-50 rounded-xl border border-blue-100">
+                                        <label className="block text-sm font-bold text-blue-900 mb-2">Parcelamento</label>
+                                        <select
+                                            value={editInstallments}
+                                            onChange={(e) => setEditInstallments(parseInt(e.target.value))}
+                                            className="w-full p-2 border border-blue-200 rounded-lg"
+                                        >
+                                            {[...Array(12)].map((_, i) => (
+                                                <option key={i + 1} value={i + 1}>
+                                                    {i + 1}x {i === 0 ? '(À vista)' : `de R$ ${(calcEditTotal() / (i + 1)).toFixed(2)}`}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* ── Discount & Shipping ── */}
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <div>
+                                    <h3 className="text-base font-bold text-slate-700 border-b pb-2 mb-4">Desconto</h3>
+                                    <div className="flex items-center gap-3">
+                                        <div className="relative flex-1">
+                                            <input
+                                                type="number" min={0} max={100} placeholder="0"
+                                                className="w-full p-2 border rounded-lg pr-8 focus:outline-none focus:ring-2 focus:ring-blue-400/20"
+                                                value={editDiscountPercentage}
+                                                onChange={(e) => setEditDiscountPercentage(parseFloat(e.target.value) || 0)}
+                                            />
+                                            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold">%</span>
+                                        </div>
+                                        <div className="text-sm text-slate-500">
+                                            Economia: R$ {(calcEditSubtotal() * (editDiscountPercentage / 100)).toFixed(2)}
+                                        </div>
+                                    </div>
+                                </div>
+                                <div>
+                                    <h3 className="text-base font-bold text-slate-700 border-b pb-2 mb-4">Frete</h3>
+                                    <div className="flex flex-col gap-3">
+                                        <div className="flex flex-wrap gap-2">
+                                            {['Correios', 'Motoboy', 'Transportadora', 'Retirada'].map(type => (
+                                                <button
+                                                    key={type} type="button"
+                                                    onClick={() => setEditShippingType(type)}
+                                                    className={`px-3 py-1 rounded-lg border text-xs font-bold transition-all ${
+                                                        editShippingType === type
+                                                            ? 'bg-blue-600 text-white border-blue-600'
+                                                            : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
+                                                    }`}
+                                                >{type}</button>
+                                            ))}
+                                        </div>
+                                        <div className="relative">
+                                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold">R$</span>
+                                            <input
+                                                type="number" min={0} placeholder="0.00"
+                                                className="w-full p-2 pl-10 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-400/20"
+                                                value={editShippingCost}
+                                                onChange={(e) => setEditShippingCost(parseFloat(e.target.value) || 0)}
+                                            />
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* ── Total preview ── */}
+                            <div className="bg-slate-50 rounded-xl p-4 border border-slate-200 space-y-1">
+                                <div className="flex justify-between text-sm text-slate-600">
+                                    <span>Subtotal</span>
+                                    <span>R$ {calcEditSubtotal().toFixed(2)}</span>
+                                </div>
+                                {editDiscountPercentage > 0 && (
+                                    <div className="flex justify-between text-sm text-rose-600">
+                                        <span>Desconto ({editDiscountPercentage}%)</span>
+                                        <span>- R$ {(calcEditSubtotal() * (editDiscountPercentage / 100)).toFixed(2)}</span>
+                                    </div>
+                                )}
+                                {editShippingCost > 0 && (
+                                    <div className="flex justify-between text-sm text-slate-600">
+                                        <span>Frete {editShippingType ? `(${editShippingType})` : ''}</span>
+                                        <span>+ R$ {editShippingCost.toFixed(2)}</span>
+                                    </div>
+                                )}
+                                <div className="flex justify-between font-black text-lg text-slate-800 border-t pt-2 mt-1">
+                                    <span>Total</span>
+                                    <span className="text-emerald-600">R$ {calcEditTotal().toFixed(2)}</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Footer */}
+                        <div className="p-5 border-t bg-slate-50 flex justify-end gap-3 sticky bottom-0">
+                            <button
+                                onClick={closeEditModal}
+                                className="px-6 py-2.5 bg-slate-200 text-slate-700 rounded-lg hover:bg-slate-300 font-medium transition-colors"
+                            >
+                                Cancelar
+                            </button>
+                            <button
+                                onClick={handleSaveEdit}
+                                disabled={isSavingEdit || editItems.length === 0}
+                                className={`px-8 py-2.5 rounded-lg font-bold shadow-sm transition-all ${
+                                    isSavingEdit || editItems.length === 0
+                                        ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                                        : 'bg-blue-600 text-white hover:bg-blue-700'
+                                }`}
+                            >
+                                {isSavingEdit ? 'Salvando...' : 'Salvar Alterações'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+            {/* ──────────────────────────────────────────────────────────────────── */}
         </div>
     );
 };
