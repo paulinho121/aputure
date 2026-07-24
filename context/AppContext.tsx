@@ -20,6 +20,8 @@ interface AppContextType {
   }[]) => Promise<{ success: number, created: number, errors: string[] }>;
   updatePart: (part: Part) => Promise<void>;
   refreshParts: () => Promise<void>;
+  bulkDeleteParts: (partIds: string[]) => Promise<void>;
+  bulkUpdateParts: (updates: { id: string; changes: Partial<Part> }[]) => Promise<void>;
 
   brands: Brand[];
   addBrand: (name: string, logoUrl?: string) => Promise<Brand | null>;
@@ -1058,6 +1060,45 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     }
   };
 
+  const bulkDeleteParts = async (partIds: string[]) => {
+    try {
+      const { error } = await supabase.from('parts').delete().in('id', partIds);
+      if (error) throw error;
+      setParts(prev => prev.filter(p => !partIds.includes(p.id)));
+    } catch (err: any) {
+      console.error('Error bulk deleting parts:', err);
+      alert('Erro ao excluir peças em massa: ' + err.message);
+      throw err;
+    }
+  };
+
+  const bulkUpdateParts = async (updates: { id: string; changes: Partial<Part> }[]) => {
+    try {
+      const results = await Promise.all(updates.map(({ id, changes }) => {
+        const dbChanges: Record<string, any> = {};
+        if (changes.category !== undefined) dbChanges.category = changes.category;
+        if (changes.location !== undefined) dbChanges.location = changes.location;
+        if (changes.minStock !== undefined) dbChanges.min_stock = changes.minStock;
+        if (changes.price !== undefined) dbChanges.price = changes.price;
+        if (changes.brandId !== undefined) dbChanges.brand_id = changes.brandId;
+        if (changes.manufacturer !== undefined) dbChanges.manufacturer = changes.manufacturer;
+        return supabase.from('parts').update(dbChanges).eq('id', id);
+      }));
+
+      const failed = results.filter(r => r.error);
+      if (failed.length > 0) {
+        console.error('Errors in bulk update:', failed.map(f => f.error));
+        throw new Error(`${failed.length} de ${updates.length} peça(s) não puderam ser atualizadas`);
+      }
+
+      await fetchParts();
+    } catch (err: any) {
+      console.error('Error bulk updating parts:', err);
+      alert('Erro ao atualizar peças em massa: ' + err.message);
+      throw err;
+    }
+  };
+
   const deleteOrder = async (orderId: string) => {
     try {
       // Delete order items first (though cascade might handle it)
@@ -1096,6 +1137,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     <AppContext.Provider value={{
       user, login, logout,
       parts, addPart, bulkAddParts, bulkUpdateQuantities, updatePart, refreshParts: fetchParts,
+      bulkDeleteParts, bulkUpdateParts,
       brands, addBrand, refreshBrands: fetchBrands,
       clients, addClient, updateClient,
       orders, addOrder, updateOrder, deleteOrder,
