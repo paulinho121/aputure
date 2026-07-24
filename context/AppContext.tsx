@@ -5,7 +5,6 @@ import { supabase } from '../lib/supabase';
 interface AppContextType {
   user: User | null;
   login: (email: string, password: string) => Promise<void>;
-  signup: (email: string, password: string, name: string) => Promise<void>;
   logout: () => Promise<void>;
 
   parts: Part[];
@@ -466,20 +465,6 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       console.error('[DEBUG] login: unexpected error', err);
       throw err;
     }
-  };
-
-  const signup = async (email: string, password: string, name: string) => {
-    const { data, error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: {
-        data: {
-          name: name
-        }
-      }
-    });
-
-    if (error) throw error;
   };
 
   const logout = async () => {
@@ -1109,7 +1094,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
 
   return (
     <AppContext.Provider value={{
-      user, login, signup, logout,
+      user, login, logout,
       parts, addPart, bulkAddParts, bulkUpdateQuantities, updatePart, refreshParts: fetchParts,
       brands, addBrand, refreshBrands: fetchBrands,
       clients, addClient, updateClient,

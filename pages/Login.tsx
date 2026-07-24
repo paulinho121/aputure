@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 
 const Login = () => {
@@ -79,9 +79,6 @@ const Login = () => {
           </button>
         </form>
 
-        <div className="mt-6 text-center text-sm text-slate-500">
-          Não tem acesso? <Link to="/signup" className="text-emerald-400 hover:text-emerald-300 font-medium">Criar conta</Link>
-        </div>
       </div>
 
       <footer className="mt-8 text-center text-slate-500 text-xs">
