@@ -113,6 +113,15 @@ export function createFakeSupabase(seed: Record<string, Row[]> = {}) {
         return { data: { user: session.user }, error: null };
       },
       signOut: async () => { session = null; authListener?.('SIGNED_OUT', null); return { error: null }; },
+      signUp: async ({ email, options }: any) => {
+        calls.push({ table: 'auth', op: 'signUp', payload: { email, options }, filters: [] });
+        return { data: { user: { id: 'new', email }, session: null }, error: null };
+      },
+      resetPasswordForEmail: async (email: string, options: any) => {
+        calls.push({ table: 'auth', op: 'resetPassword', payload: { email, options }, filters: [] });
+        return { error: null };
+      },
+      updateUser: async (attrs: any) => { calls.push({ table: 'auth', op: 'updateUser', payload: attrs, filters: [] }); return { error: null }; },
     },
   };
 

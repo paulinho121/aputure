@@ -91,7 +91,12 @@ export const workSummary = async (from: Date, to: Date): Promise<WorkSummary> =>
 };
 
 export const fetchTeam = async (): Promise<TeamMember[]> =>
-  (must(await supabase.from('profiles').select('id, email, full_name, role, is_master').order('email', { ascending: true })) ?? []).map(memberFromRow);
+  (must(await supabase.from('profiles').select('id, email, full_name, role, is_master').neq('role', 'cliente').order('email', { ascending: true })) ?? []).map(memberFromRow);
+
+/** Promove para a equipe uma conta que já existe (a pessoa criou no site ou foi criada no Supabase). */
+export const addStaffMember = async (email: string, role: Exclude<Role, 'cliente'>): Promise<void> => {
+  must(await supabase.rpc('add_staff_member', { p_email: email.trim(), p_role: role }));
+};
 
 export const setUserRole = async (userId: string, role: Role, name?: string): Promise<void> => {
   must(await supabase.rpc('set_user_role', { p_user_id: userId, p_role: role, p_name: name ?? null }));

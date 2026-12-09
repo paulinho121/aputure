@@ -3,10 +3,10 @@ const day = 86_400_000;
 const ago = (d: number) => new Date(Date.now() - d * day).toISOString();
 
 export const brands = [
-  { id: 'b1', name: 'Aputure', logo_url: '/aputure-logo.png' },
-  { id: 'b2', name: 'Amaran', logo_url: null },
-  { id: 'b3', name: 'Creamsource', logo_url: '/creamsource-logo.png' },
-  { id: 'b4', name: 'Astera', logo_url: '/astera-logo.png' },
+  { id: 'b1', name: 'Aputure', logo_url: '/aputure-logo.png', warranty_months: 12 },
+  { id: 'b2', name: 'Amaran', logo_url: null, warranty_months: 12 },
+  { id: 'b3', name: 'Creamsource', logo_url: '/creamsource-logo.png', warranty_months: 24 },
+  { id: 'b4', name: 'Astera', logo_url: '/astera-logo.png', warranty_months: 24 },
 ];
 
 const partDefs: [string, string, string, number, number, number, string, string][] = [
@@ -93,6 +93,8 @@ export const profiles = [
   { id: 'demo-user', email: 'demo@mci.example', full_name: 'Técnico Demo', role: 'admin', is_master: true },
   { id: 'demo-tec', email: 'carlos@mci.example', full_name: 'Carlos Técnico', role: 'tecnico', is_master: false },
   { id: 'demo-bal', email: 'ana@mci.example', full_name: 'Ana (balcão)', role: 'atendente', is_master: false },
+  { id: 'demo-cli', email: 'marina@cliente.example', full_name: 'Marina Albuquerque', role: 'cliente', is_master: false, phone: '(11) 99999-0000' },
+  { id: 'demo-other', email: 'roberto@cliente.example', full_name: 'Roberto Lima', role: 'cliente', is_master: false },
 ];
 
 export const storageFiles = [
@@ -191,4 +193,23 @@ export const repair_photos = [
   { id: 'ph1', order_id: 'OS-2026-0004', step_id: null, path: 'OS-2026-0004/ph1.jpg', thumb: svg('Entrada do equipamento', '#475569', '#1e293b'), caption: 'Entrada do equipamento', visible_to_client: true, created_by_name: 'carlos@mci.example', created_at: ago(4) },
   { id: 'ph2', order_id: 'OS-2026-0004', step_id: 'st-OS-2026-0004-2', path: 'OS-2026-0004/ph2.jpg', thumb: svg('Capacitor estufado', '#b45309', '#7c2d12'), caption: 'Capacitor estufado na fonte', visible_to_client: true, created_by_name: 'carlos@mci.example', created_at: ago(3) },
   { id: 'ph3', order_id: 'OS-2026-0004', step_id: null, path: 'OS-2026-0004/ph3.jpg', thumb: svg('Medição interna', '#0f766e', '#134e4a'), caption: 'Medições (interna)', visible_to_client: false, created_by_name: 'demo@mci.example', created_at: ago(2.5) },
+];
+
+// ---------- Fase 6: contas de cliente e garantia ----------
+const dateAgo = (d: number) => new Date(Date.now() - d * day).toISOString().slice(0, 10);
+const addM = (iso: string, m: number) => { const d = new Date(iso + 'T12:00:00'); d.setMonth(d.getMonth() + m); return d.toISOString().slice(0, 10); };
+const reg = (id: string, owner: string, name: string, brand: string, model: string, serial: string, boughtDaysAgo: number, status: string, extra: Record<string, unknown> = {}) => ({
+  id, owner_id: owner, brand, model, serial_number: serial, serial_norm: serial.replace(/\s+/g, '').toUpperCase(),
+  purchase_date: dateAgo(boughtDaysAgo), store: 'Loja Parceira', invoice_number: String(1000 + id.length * 37), invoice_key: null,
+  invoice_path: `${owner}/${id}.jpg`, customer_name: name, customer_phone: '(11) 99999-0000', customer_email: null, customer_document: null,
+  status, reject_reason: null, warranty_months: null, warranty_end: null, reviewed_by: null, reviewed_by_name: null, reviewed_at: null,
+  created_at: ago(Math.min(boughtDaysAgo, 3)), ...extra,
+});
+export const product_registrations = [
+  reg('r1', 'demo-cli', 'Marina Albuquerque', 'Aputure', 'LS 600d Pro', 'AP600D-2201', 120, 'approved', { warranty_months: 12, warranty_end: addM(dateAgo(120), 12), reviewed_by_name: 'ana@mci.example', reviewed_at: ago(110) }),
+  reg('r2', 'demo-cli', 'Marina Albuquerque', 'Amaran', '200x S', 'AM200XS-7788', 400, 'approved', { warranty_months: 12, warranty_end: addM(dateAgo(400), 12), reviewed_by_name: 'ana@mci.example', reviewed_at: ago(390) }),
+  reg('r3', 'demo-cli', 'Marina Albuquerque', 'Astera', 'Titan Tube', 'ASTT-5521', 2, 'pending'),
+  reg('r4', 'demo-cli', 'Marina Albuquerque', 'Aputure', 'MC Pro', 'APMC-9910', 30, 'rejected', { reject_reason: 'A nota fiscal está ilegível; envie uma foto mais nítida', reviewed_by_name: 'ana@mci.example', reviewed_at: ago(1) }),
+  reg('r5', 'demo-other', 'Roberto Lima', 'Creamsource', 'Vortex 8', 'CSV8-3344', 1, 'pending', { customer_phone: '(21) 98888-1111' }),
+  reg('r6', 'demo-other', 'Roberto Lima', 'Aputure', 'LS 300x', 'SN48654', 200, 'approved', { warranty_months: 12, warranty_end: addM(dateAgo(200), 12), reviewed_by_name: 'ana@mci.example', reviewed_at: ago(190) }),
 ];

@@ -3,6 +3,7 @@ import {
   Brand, Client, Part, PurchaseOrder, ServiceOrder, Settings, User,
 } from '../types';
 import { useAuthState } from './state/useAuthState';
+import { isStaffRole } from '../lib/permissions';
 import { useInventoryState, QuantityUpdate } from './state/useInventoryState';
 import { useClientsState } from './state/useClientsState';
 import { useOrdersState } from './state/useOrdersState';
@@ -19,6 +20,13 @@ interface AppContextType {
   /** Verdadeiro quando o perfil de acesso (admin/técnico/atendente) já foi lido do banco. */
   profileReady: boolean;
   login: (email: string, password: string) => Promise<void>;
+  signUp: (email: string, password: string, name: string) => Promise<{ needsConfirmation: boolean }>;
+  resetPassword: (email: string) => Promise<void>;
+  updatePassword: (password: string) => Promise<void>;
+  /** Verdadeiro quando a pessoa chegou pelo link "esqueci a senha" e precisa definir uma nova. */
+  passwordRecovery: boolean;
+  /** Equipe (admin/técnico/atendente) com perfil já carregado; cliente não carrega dados internos. */
+  isStaff: boolean;
   logout: () => Promise<void>;
 
   parts: Part[];
@@ -63,11 +71,12 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   const settings = useSettingsState();
 
   const userId = auth.user?.id;
+  const isStaff = auth.profileReady && isStaffRole(auth.user?.role);
 
   // Carrega tudo ao entrar; ao sair, apaga da memória (nada de dados de um
   // login ficarem visíveis para o seguinte).
   useEffect(() => {
-    if (userId) {
+    if (userId && isStaff) {
       void Promise.all([
         inventory.fetchParts(),
         inventory.fetchBrands(),
@@ -76,7 +85,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         orders.fetchPurchaseOrders(),
         settings.fetchSettings(),
       ]);
-    } else {
+    } else if (!userId) {
       inventory.reset();
       clients.reset();
       orders.reset();
@@ -84,13 +93,18 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     }
     // As funções dos hooks são estáveis; só o login/logout deve disparar a carga.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId]);
+  }, [userId, isStaff]);
 
   const value: AppContextType = {
     user: auth.user,
     authLoading: auth.authLoading,
     profileReady: auth.profileReady,
     login: auth.login,
+    signUp: auth.signUp,
+    resetPassword: auth.resetPassword,
+    updatePassword: auth.updatePassword,
+    passwordRecovery: auth.passwordRecovery,
+    isStaff,
     logout: auth.logout,
 
     parts: inventory.parts,

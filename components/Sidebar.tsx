@@ -2,7 +2,7 @@ import React from 'react';
 import { NavLink } from 'react-router-dom';
 import {
   LayoutDashboard, Package, Users, Wrench, FileText, BarChart3, Database,
-  ShoppingCart, Cloud, LogOut, Sun, Moon, Monitor, ClipboardCheck, UserCog,
+  ShoppingCart, Cloud, LogOut, Sun, Moon, Monitor, ClipboardCheck, UserCog, ShieldCheck,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { cn } from '../lib/cn';
@@ -20,6 +20,7 @@ const groups: { label: string; items: NavItem[] }[] = [
       { to: '/bench', icon: ClipboardCheck, label: 'Bancada' },
       { to: '/quotes', icon: FileText, label: 'Orçamentos' },
       { to: '/clients', icon: Users, label: 'Clientes' },
+      { to: '/warranty', icon: ShieldCheck, label: 'Garantias' },
     ],
   },
   {
@@ -122,6 +123,7 @@ const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => {
               <option value="demo-user" className="text-black">Administrador</option>
               <option value="demo-tec" className="text-black">Técnico (Carlos)</option>
               <option value="demo-bal" className="text-black">Atendente (Ana)</option>
+              <option value="demo-cli" className="text-black">Cliente (Marina)</option>
             </select>
           </label>
         )}

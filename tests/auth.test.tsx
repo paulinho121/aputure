@@ -31,14 +31,15 @@ describe('perfil de acesso vem do banco', () => {
     expect(app.user?.is_master).toBe(true);
   });
 
-  it('sem perfil no banco, fica com o acesso mínimo (técnico), nunca administrador', async () => {
+  it('sem perfil no banco, fica com o acesso mínimo (cliente), nunca equipe nem administrador', async () => {
     const app = await mountAs(null);
-    expect(app.user?.role).toBe('tecnico');
+    expect(app.user?.role).toBe('cliente');
+    expect(app.isStaff).toBe(false);
     expect(app.user?.name).toBe('Nome do login');
   });
 
   it('perfil com valor desconhecido não vira administrador por acidente', async () => {
     const app = await mountAs({ role: 'superuser', is_master: false });
-    expect(app.user?.role).toBe('tecnico');
+    expect(app.user?.role).toBe('cliente');
   });
 });

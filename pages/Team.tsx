@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Check, Minus, UserCog } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { Badge, Button, Card, CardBody, CardHeader, EmptyState, Input, PageHeader, Select, toast } from '../components/ui';
+import { Badge, Button, Card, CardBody, CardHeader, EmptyState, Field, Input, PageHeader, Select, toast } from '../components/ui';
 import {
-  fetchTeam, formatDuration, setUserRole, workSummary, type WorkSummary,
+  addStaffMember, fetchTeam, formatDuration, setUserRole, workSummary, type WorkSummary,
 } from '../lib/team';
 import { PERMISSIONS, ROLES, ROLE_HINT, ROLE_LABEL, roleCan } from '../lib/permissions';
 import type { Role, TeamMember } from '../types';
@@ -52,6 +52,7 @@ const MemberRow = ({ member, isMe, onSaved }: { member: TeamMember; isMe: boolea
       <td className="py-3 pr-3">
         <Select aria-label={`Perfil de ${member.email}`} value={role} onChange={(e) => setRole(e.target.value as Role)} className="h-9 w-40">
           {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
+          <option value="cliente">Remover da equipe</option>
         </Select>
       </td>
       <td className="py-3 text-right">
@@ -68,6 +69,22 @@ const Team = () => {
   const [period, setPeriod] = useState<Period>('week');
   const [summary, setSummary] = useState<WorkSummary | null>(null);
   const [error, setError] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const [newRole, setNewRole] = useState<Exclude<Role, 'cliente'>>('tecnico');
+  const [adding, setAdding] = useState(false);
+
+  const addMember = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAdding(true);
+    try {
+      await addStaffMember(newEmail, newRole);
+      toast.success('Pessoa adicionada à equipe.');
+      setNewEmail('');
+      await loadTeam();
+    } catch (err: any) {
+      toast.error(err?.message || 'Não foi possível adicionar.');
+    } finally { setAdding(false); }
+  };
 
   const loadTeam = useCallback(async () => {
     try { setMembers(await fetchTeam()); setError(''); }
@@ -107,9 +124,18 @@ const Team = () => {
               </table>
             </div>
           )}
-          <p className="mt-4 rounded-lg bg-surface-2 px-3 py-2 text-xs text-ink-2">
-            Para incluir uma pessoa nova: crie o usuário no Supabase (Authentication → Users → Add user). Ela aparece aqui já como
-            Técnico, e você ajusta o perfil. O cadastro público segue desligado por segurança.
+          <form onSubmit={addMember} className="mt-5 flex flex-wrap items-end gap-3 border-t border-line pt-5">
+            <Field label="Adicionar pessoa à equipe (e-mail da conta)" className="min-w-[240px] flex-1">
+              {(p) => <Input {...p} type="email" required value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="pessoa@empresa.com" />}
+            </Field>
+            <Field label="Perfil" className="w-44">
+              {(p) => <Select {...p} value={newRole} onChange={(e) => setNewRole(e.target.value as Exclude<Role, 'cliente'>)}>{ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}</Select>}
+            </Field>
+            <Button type="submit" loading={adding} disabled={!newEmail.trim()}>Adicionar</Button>
+          </form>
+          <p className="mt-3 rounded-lg bg-surface-2 px-3 py-2 text-xs text-ink-2">
+            Quem cria conta pelo site entra como <b>cliente</b>, sem acesso ao sistema. Para dar acesso à equipe, a pessoa cria a conta
+            (ou você cria em Authentication → Users no Supabase) e você informa o e-mail aqui.
           </p>
         </CardBody>
       </Card>

@@ -45,7 +45,7 @@ const render = (src: CanvasImageSource, w: number, h: number, max: number) => {
 };
 
 /** Devolve a foto reduzida (JPEG, Blob) e uma miniatura (data URL) para a tela e o rastreio. */
-export async function prepareImage(file: File): Promise<{ full: Blob; thumb: string }> {
+export async function prepareImage(file: File, fullMax: number = FULL_MAX): Promise<{ full: Blob; thumb: string }> {
   if (!/^image\/(jpeg|png|webp)$/.test(file.type)) {
     throw new Error('Formato não suportado. Envie uma foto JPG, PNG ou WebP.');
   }
@@ -56,7 +56,7 @@ export async function prepareImage(file: File): Promise<{ full: Blob; thumb: str
     throw new Error('Não foi possível ler a imagem. Tente tirar a foto de novo.');
   }
   try {
-    const big = render(decoded.source, decoded.width, decoded.height, FULL_MAX);
+    const big = render(decoded.source, decoded.width, decoded.height, fullMax);
     const small = render(decoded.source, decoded.width, decoded.height, THUMB_MAX);
     const full = await new Promise<Blob>((resolve, reject) =>
       big.toBlob((b) => (b ? resolve(b) : reject(new Error('Falha ao comprimir a imagem.'))), 'image/jpeg', 0.82),

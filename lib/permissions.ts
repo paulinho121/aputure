@@ -1,17 +1,22 @@
 import type { Role, User } from '../types';
 
+/** Perfis da EQUIPE (o perfil "cliente" é de quem criou conta no site e não aparece na gestão da equipe). */
 export const ROLES: Role[] = ['admin', 'tecnico', 'atendente'];
+
+export const isStaffRole = (role: Role | undefined | null): boolean => !!role && role !== 'cliente';
 
 export const ROLE_LABEL: Record<Role, string> = {
   admin: 'Administrador',
   tecnico: 'Técnico',
   atendente: 'Atendente',
+  cliente: 'Cliente',
 };
 
 export const ROLE_HINT: Record<Role, string> = {
   admin: 'Acesso total, inclusive equipe, relatórios e exclusões.',
   tecnico: 'Trabalha na bancada: etapas, fotos, cronômetro e estoque.',
   atendente: 'Balcão: OS, orçamentos, clientes e vendas; acompanha a bancada sem alterá-la.',
+  cliente: 'Conta de cliente: só cadastra e acompanha os próprios produtos.',
 };
 
 /**
@@ -22,6 +27,7 @@ export const PERMISSIONS = {
   'orders.manage': { label: 'Criar e editar OS, orçamentos, clientes e vendas', roles: ['admin', 'tecnico', 'atendente'], enforced: false },
   'bench.work': { label: 'Bancada: marcar etapas, fotos e cronômetro', roles: ['admin', 'tecnico'], enforced: true },
   'inventory.adjust': { label: 'Contagem de inventário e ajuste de saldo', roles: ['admin', 'tecnico'], enforced: false },
+  'warranty.review': { label: 'Aprovar ou recusar cadastros de garantia', roles: ['admin', 'atendente'], enforced: true },
   'delete': { label: 'Excluir OS, vendas e peças', roles: ['admin'], enforced: true },
   'reports.view': { label: 'Ver relatórios', roles: ['admin', 'atendente'], enforced: false },
   'cloud.delete': { label: 'Excluir arquivos da Nuvem', roles: ['admin'], enforced: false },

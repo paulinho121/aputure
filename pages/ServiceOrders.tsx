@@ -10,6 +10,7 @@ import { nextDocumentId } from '../lib/documents';
 import { QRCodeSVG } from 'qrcode.react';
 import { toast, confirmAction, ModalShell } from '../components/ui';
 import { OrderTimeline } from '../components/workshop/OrderTimeline';
+import { WarrantyHint } from '../components/warranty/WarrantyHint';
 import { NotifyClient } from '../components/workshop/NotifyClient';
 
 const ServiceOrders = () => {
@@ -466,6 +467,7 @@ const ServiceOrders = () => {
                     <div>
                       <label className="block text-sm font-medium text-ink-2 mb-1">Nº Série</label>
                       <input required type="text" className="w-full p-2 border rounded-lg font-mono" value={newOrder.serialNumber} onChange={e => setNewOrder({ ...newOrder, serialNumber: e.target.value })} />
+                      <WarrantyHint serial={newOrder.serialNumber ?? ''} isWarranty={newOrder.serviceType === 'Warranty'} onUseWarranty={() => setNewOrder({ ...newOrder, serviceType: 'Warranty' })} />
                     </div>
                   </div>
                   <div>
@@ -591,6 +593,7 @@ const ServiceOrders = () => {
                       <>
                         <p className="font-medium text-lg text-ink">{selectedOrder.model}</p>
                         <p className="font-mono text-sm text-muted">{selectedOrder.serialNumber}</p>
+                        <WarrantyHint serial={selectedOrder.serialNumber} />
                       </>
                     )}
                   </div>

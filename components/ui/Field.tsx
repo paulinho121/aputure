@@ -32,7 +32,7 @@ export const Field = ({
     <div className={cn('space-y-1.5', className)}>
       <label htmlFor={id} className="block text-xs font-semibold uppercase tracking-wide text-ink-2">
         {label}
-        {required && <span className="ml-0.5 text-red-500" aria-hidden>*</span>}
+        {required && <span className="ml-0.5 text-red-600 dark:text-red-400" aria-hidden>*</span>}
       </label>
       {children({ id, 'aria-invalid': error ? true : undefined, 'aria-describedby': note ? noteId : undefined })}
       {note && (

@@ -15,8 +15,13 @@ import PurchaseOrders from './pages/PurchaseOrders';
 import Cloud from './pages/Cloud';
 import Tracking from './pages/Tracking';
 import Team from './pages/Team';
+import Registrations from './pages/Registrations';
+import Warranty from './pages/Warranty';
+import CustomerAuth from './pages/CustomerAuth';
+import MyProducts from './pages/MyProducts';
+import { SetNewPassword } from './components/warranty/SetNewPassword';
 import { Loader2, ShieldAlert } from 'lucide-react';
-import { can, type Permission } from './lib/permissions';
+import { can, isStaffRole, type Permission } from './lib/permissions';
 import { Toaster, ConfirmHost } from './components/ui';
 
 // Galeria do sistema de design: existe só em desenvolvimento e não entra no build.
@@ -44,18 +49,24 @@ const ProtectedRoute = ({ children, permission }: { children: React.ReactNode; p
   if (!user) {
     return <Navigate to="/login" replace />;
   }
-  // A tela com restrição só é decidida depois de ler o perfil (evita piscar "sem permissão").
-  if (permission && !profileReady) return <SessionLoading />;
+  // O perfil decide para onde a pessoa vai (evita piscar telas da equipe para quem é cliente).
+  if (!profileReady) return <SessionLoading />;
+  if (!isStaffRole(user.role)) return <Navigate to="/minha-conta" replace />;
   return <AppShell>{permission && !can(user, permission) ? <NoAccess /> : children}</AppShell>;
 };
 
 const AppContent = () => {
-  const { user, authLoading } = useApp();
+  const { user, authLoading, passwordRecovery } = useApp();
+
+  if (passwordRecovery && user) return <SetNewPassword />;
 
   return (
     <Routes>
       <Route path="/login" element={authLoading ? <SessionLoading /> : user ? <Navigate to="/" /> : <Login />} />
       <Route path="/tracking/:osId" element={<Tracking />} />
+      <Route path="/garantia" element={<Warranty />} />
+      <Route path="/conta/entrar" element={<CustomerAuth />} />
+      <Route path="/minha-conta" element={<MyProducts />} />
       {DesignKit && (
         <Route path="/kit" element={<AppShell><Suspense fallback={null}><DesignKit /></Suspense></AppShell>} />
       )}
@@ -120,11 +131,18 @@ const AppContent = () => {
         </ProtectedRoute>
       } />
 
+      <Route path="/warranty" element={
+        <ProtectedRoute>
+          <Registrations />
+        </ProtectedRoute>
+      } />
+
       <Route path="/team" element={
         <ProtectedRoute permission="team.manage">
           <Team />
         </ProtectedRoute>
       } />
+      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
 };

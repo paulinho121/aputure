@@ -22,6 +22,8 @@ const seedRows = () => ({
   service_orders: [{ id: 'OS-2026-0001', client_id: 'c1', model: 'LS 600d', status: 'Aguardando Aprovação', stock_deducted: false, created_at: '2026-01-01' }],
   service_order_items: [{ id: 'i1', service_order_id: 'OS-2026-0001', part_id: 'p1', quantity: 2, unit_price: '100.00' }],
   clients: [{ id: 'c1', name: 'Ana' }],
+  // a equipe só carrega os dados internos com perfil de equipe
+  profiles: [{ id: 'u1', role: 'tecnico', is_master: false, full_name: 'Técnico' }],
 });
 
 const mount = async () => {
@@ -185,7 +187,10 @@ describe('ordens de compra', () => {
 
 describe('estoque', () => {
   it('lê mais de 1.000 peças em páginas, sem cortar', async () => {
-    fake = createFakeSupabase({ parts: Array.from({ length: 2500 }, (_, i) => ({ id: `p${i}`, name: `Peça ${i}`, code: `C${i}`, quantity: 1 })) });
+    fake = createFakeSupabase({
+      parts: Array.from({ length: 2500 }, (_, i) => ({ id: `p${i}`, name: `Peça ${i}`, code: `C${i}`, quantity: 1 })),
+      profiles: [{ id: 'u1', role: 'tecnico', is_master: false }],
+    });
     fake.signedInAs();
     const { result } = renderHook(() => useApp(), { wrapper: ({ children }) => <AppProvider>{children}</AppProvider> });
     await waitFor(() => expect(result.current.parts).toHaveLength(2500));

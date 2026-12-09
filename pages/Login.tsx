@@ -17,7 +17,7 @@ const Login = () => {
 
     try {
       await login(email, password);
-      navigate('/dashboard');
+      navigate('/');
     } catch (err: any) {
       setError(err.message || 'Email ou senha incorretos');
     } finally {
@@ -78,6 +78,10 @@ const Login = () => {
             {loading ? 'Entrando...' : 'Entrar'}
           </button>
         </form>
+
+        <p className="mt-6 border-t border-slate-800 pt-4 text-center text-sm text-muted">
+          É cliente? <a href="#/garantia" className="font-medium text-brand-400 hover:text-brand-300 hover:underline">Consulte ou cadastre a garantia do seu produto</a>
+        </p>
 
       </div>
 

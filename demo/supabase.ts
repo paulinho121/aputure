@@ -17,6 +17,7 @@ const fake = createFakeSupabase({
   repair_templates: seed.repair_templates, repair_steps: seed.repair_steps,
   order_events: seed.order_events, stock_movements: seed.stock_movements,
   work_sessions: seed.work_sessions, repair_photos: seed.repair_photos,
+  product_registrations: seed.product_registrations,
 });
 
 // "Entrar como" (menu lateral): troca de pessoa/perfil para testar o que cada um vê.
@@ -24,6 +25,7 @@ const DEMO_USERS: Record<string, { email: string; name: string }> = {
   'demo-user': { email: 'demo@mci.example', name: 'Técnico Demo' },
   'demo-tec': { email: 'carlos@mci.example', name: 'Carlos Técnico' },
   'demo-bal': { email: 'ana@mci.example', name: 'Ana (balcão)' },
+  'demo-cli': { email: 'marina@cliente.example', name: 'Marina Albuquerque' },
 };
 const asId = (typeof localStorage !== 'undefined' && localStorage.getItem('mci-demo-as')) || 'demo-user';
 const me = DEMO_USERS[asId] ? asId : 'demo-user';
@@ -223,6 +225,65 @@ Object.assign(fake.rpcHandlers, {
     if (p_name != null) p.full_name = String(p_name).trim() || null;
     return ok(null);
   },
+  // ----- Fase 6: contas de cliente e garantia -----
+  list_warranty_brands: () => ok(T.brands.map((b) => ({ id: b.id, name: b.name, logo_url: b.logo_url, warranty_months: b.warranty_months ?? 12 }))),
+  register_product: (a: any) => {
+    const brand = T.brands.find((b) => b.name.toLowerCase() === String(a.p_brand).toLowerCase());
+    if (!brand) return fail('Marca inválida');
+    const norm = String(a.p_serial ?? '').replace(/\s+/g, '').toUpperCase();
+    if (norm.length < 3) return fail('Número de série inválido');
+    if (!a.p_invoice_path?.startsWith(me + '/') || !uploadedNames.has(a.p_invoice_path)) return fail('Envie a foto ou o PDF da nota fiscal');
+    if (T.product_registrations.some((r) => r.serial_norm === norm && r.brand.toLowerCase() === brand.name.toLowerCase() && r.status !== 'rejected')) {
+      return fail('Este número de série já tem um cadastro ativo. Se o produto é seu, fale com a assistência.');
+    }
+    const id = `reg-${seq++}`;
+    T.product_registrations.push({
+      id, owner_id: me, brand: brand.name, model: a.p_model, serial_number: a.p_serial, serial_norm: norm, purchase_date: a.p_purchase_date,
+      store: a.p_store, invoice_number: a.p_invoice_number, invoice_key: a.p_invoice_key, invoice_path: a.p_invoice_path,
+      customer_name: a.p_name, customer_phone: a.p_phone, customer_email: DEMO_USERS[me].email, customer_document: a.p_document,
+      status: 'pending', reject_reason: null, warranty_months: null, warranty_end: null, reviewed_by_name: null, reviewed_at: null, created_at: stamp(),
+    });
+    const p = T.profiles.find((x) => x.id === me);
+    if (p) { p.phone = a.p_phone; if (a.p_document) p.document = a.p_document; }
+    return ok(id);
+  },
+  delete_my_registration: ({ p_id }: any) => {
+    const r = T.product_registrations.find((x) => x.id === p_id && x.owner_id === me && x.status !== 'approved');
+    if (!r) return fail('Cadastro não encontrado ou já aprovado (fale com a assistência para alterá-lo)');
+    T.product_registrations = T.product_registrations.filter((x) => x.id !== p_id);
+    return ok(r.invoice_path);
+  },
+  review_registration: ({ p_id, p_approve, p_months, p_reason }: any) => {
+    if (!['admin', 'atendente'].includes(T.profiles.find((p) => p.id === me)?.role)) return fail('Seu perfil não permite aprovar garantias');
+    const r = T.product_registrations.find((x) => x.id === p_id);
+    if (!r) return fail('Cadastro não encontrado');
+    if (p_approve) {
+      const months = p_months ?? T.brands.find((b) => b.name === r.brand)?.warranty_months ?? 12;
+      const d = new Date(r.purchase_date + 'T12:00:00'); d.setMonth(d.getMonth() + months);
+      Object.assign(r, { status: 'approved', reject_reason: null, warranty_months: months, warranty_end: d.toISOString().slice(0, 10) });
+    } else {
+      if (String(p_reason ?? '').trim().length < 3) return fail('Informe o motivo da recusa (o cliente verá)');
+      Object.assign(r, { status: 'rejected', reject_reason: String(p_reason).trim(), warranty_months: null, warranty_end: null });
+    }
+    Object.assign(r, { reviewed_by_name: ACTOR, reviewed_at: stamp() });
+    return ok(null);
+  },
+  check_warranty: ({ p_serial, p_brand }: any) => {
+    const norm = String(p_serial ?? '').replace(/\s+/g, '').toUpperCase();
+    if (norm.length < 3) return ok([]);
+    const today = new Date().toISOString().slice(0, 10);
+    return ok(T.product_registrations
+      .filter((r) => r.serial_norm === norm && r.status !== 'rejected' && (!p_brand || r.brand.toLowerCase() === String(p_brand).toLowerCase()))
+      .map((r) => ({ brand: r.brand, model: r.model, state: r.status === 'pending' ? 'pending' : r.warranty_end >= today ? 'active' : 'expired', warranty_end: r.warranty_end })));
+  },
+  add_staff_member: ({ p_email, p_role }: any) => {
+    if (!T.profiles.find((p) => p.id === me)?.is_master) return fail('Apenas administradores podem alterar perfis');
+    const p = T.profiles.find((x) => x.email?.toLowerCase() === String(p_email).trim().toLowerCase());
+    if (!p) return fail(`Nenhuma conta com o e-mail ${p_email}. A pessoa precisa criar a conta antes.`);
+    p.role = p_role; p.is_master = p_role === 'admin';
+    return ok(p.id);
+  },
+
   get_tracking_photos: ({ p_order_id, p_token }: any) => {
     const o = T.service_orders.find((x) => x.id === p_order_id && x.tracking_token === p_token);
     if (!o) return ok([]);
@@ -298,11 +359,16 @@ Object.assign(fake.rpcHandlers, {
 
 // Armazenamento de arquivos (Nuvem e comprovantes), só em memória.
 const files = [...seed.storageFiles];
+/** Nota fiscal de exemplo para os cadastros do seed (que não têm arquivo de verdade). */
+const demoInvoice = (name: string) =>
+  `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="260"><rect width="400" height="260" fill="#fff" stroke="#ccc"/><text x="20" y="50" font-family="sans-serif" font-size="20" fill="#222">NOTA FISCAL (exemplo)</text><text x="20" y="90" font-family="sans-serif" font-size="13" fill="#666">${name.split('/').pop()}</text></svg>`)}`;
+const uploadedNames = new Set<string>(); // notas enviadas nesta sessão (o banco confere que o arquivo existe)
 const uploaded = new Map<string, string>(); // arquivo enviado nesta sessão → link local para exibir
 const bucket = () => ({
   list: async () => ({ data: files, error: null }),
   upload: async (name: string, file: File) => {
     if (file instanceof Blob) uploaded.set(name, URL.createObjectURL(file));
+    uploadedNames.add(name);
     files.unshift({ name, id: `f${files.length + 1}`, created_at: new Date().toISOString(), metadata: { size: file.size, mimetype: file.type } });
     return { data: { path: name }, error: null };
   },
@@ -312,7 +378,7 @@ const bucket = () => ({
   },
   download: async () => ({ data: new Blob(['demo']), error: null }),
   createSignedUrl: async (name: string) => ({
-    data: { signedUrl: uploaded.get(name) ?? T.repair_photos.find((p) => p.path === name)?.thumb ?? 'about:blank' },
+    data: { signedUrl: uploaded.get(name) ?? T.repair_photos.find((p) => p.path === name)?.thumb ?? demoInvoice(name) },
     error: null,
   }),
   getPublicUrl: (name: string) => ({ data: { publicUrl: `about:blank#${name}` } }),

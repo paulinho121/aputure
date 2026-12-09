@@ -111,13 +111,47 @@ export interface User {
 }
 
 /** Perfis de acesso (ver lib/permissions.ts). */
-export type Role = 'admin' | 'tecnico' | 'atendente';
+export type Role = 'admin' | 'tecnico' | 'atendente' | 'cliente';
 
 export interface TeamMember {
   id: string;
   email: string;
   name?: string;
   role: Role;
+}
+
+export type RegistrationStatus = 'pending' | 'approved' | 'rejected';
+
+/** Produto cadastrado pelo cliente com a nota fiscal, para valer a garantia. */
+export interface ProductRegistration {
+  id: string;
+  ownerId: string;
+  brand: string;
+  model: string;
+  serialNumber: string;
+  purchaseDate: string; // AAAA-MM-DD
+  store?: string;
+  invoiceNumber?: string;
+  invoiceKey?: string;
+  invoicePath: string;
+  customerName: string;
+  customerPhone: string;
+  customerEmail?: string;
+  customerDocument?: string;
+  status: RegistrationStatus;
+  rejectReason?: string;
+  warrantyMonths?: number;
+  warrantyEnd?: string; // AAAA-MM-DD
+  reviewedByName?: string;
+  reviewedAt?: string;
+  createdAt: string;
+}
+
+export interface WarrantyBrand {
+  id: string;
+  name: string;
+  logoUrl?: string;
+  months: number;
 }
 
 /** Intervalo de trabalho cronometrado de um técnico numa OS. */
