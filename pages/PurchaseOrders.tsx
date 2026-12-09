@@ -6,6 +6,7 @@ import ClientSearch from '../components/ClientSearch';
 import { nextDocumentId } from '../lib/documents';
 import { purchaseBreakdown, brl } from '../lib/money';
 import { toast, confirmAction, ModalShell } from '../components/ui';
+import { HistoryDisclosure } from '../components/workshop/OrderTimeline';
 
 const PurchaseOrders = () => {
     const { clients, parts, purchaseOrders, addPurchaseOrder, updatePurchaseOrder, deletePurchaseOrder, user } = useApp();
@@ -754,6 +755,7 @@ const PurchaseOrders = () => {
                                     <Check size={16} /> Estoque deduzido com sucesso
                                 </div>
                             )}
+                            <HistoryDisclosure orderType="purchase" orderId={selectedOrder.id} />
                         </div>
                         <div className="p-4 border-t bg-surface-2 flex justify-end gap-2">
                              <button onClick={() => window.print()} className="px-6 py-2 bg-brand-600 text-white rounded-lg hover:bg-brand-700 font-medium flex items-center gap-2"><Printer size={18} /> Imprimir Recibo</button>

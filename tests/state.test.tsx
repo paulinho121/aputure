@@ -131,6 +131,47 @@ describe('ordens de serviço', () => {
   });
 });
 
+describe('exclusão devolve estoque', () => {
+  it('OS que já baixou peças: exclui pelo banco, recarrega as peças e avisa', async () => {
+    const { result } = await mount();
+    fake.rpcHandlers.delete_service_order = () => ({ data: true, error: null });
+    const before = fake.calls.filter((c) => c.table === 'parts' && c.op === 'select').length;
+    const info = vi.spyOn(toast, 'info');
+    await act(async () => { await result.current.deleteOrder('OS-2026-0001'); });
+    expect(fake.rpcCalls.some((c) => c.name === 'delete_service_order' && c.args.p_order_id === 'OS-2026-0001')).toBe(true);
+    expect(result.current.orders.find((o) => o.id === 'OS-2026-0001')).toBeUndefined();
+    expect(fake.calls.filter((c) => c.table === 'parts' && c.op === 'select').length).toBeGreaterThan(before);
+    expect(info).toHaveBeenCalledWith(expect.stringContaining('devolvidas'));
+  });
+
+  it('OS que não baixou: não mexe nas peças', async () => {
+    const { result } = await mount();
+    fake.rpcHandlers.delete_service_order = () => ({ data: false, error: null });
+    const before = fake.calls.filter((c) => c.table === 'parts' && c.op === 'select').length;
+    await act(async () => { await result.current.deleteOrder('OS-2026-0001'); });
+    expect(fake.calls.filter((c) => c.table === 'parts' && c.op === 'select').length).toBe(before);
+  });
+
+  it('se o banco recusar, a OS continua na lista e o erro aparece', async () => {
+    const { result } = await mount();
+    const err = vi.spyOn(toast, 'error');
+    fake.failOn({ rpc: 'delete_service_order', message: 'sem permissão' });
+    await act(async () => { await result.current.deleteOrder('OS-2026-0001'); });
+    expect(result.current.orders.find((o) => o.id === 'OS-2026-0001')).toBeDefined();
+    expect(err).toHaveBeenCalledWith(expect.stringContaining('sem permissão'));
+  });
+
+  it('OC paga: exclui pelo banco e devolve', async () => {
+    fake.tables.purchase_orders = [{ id: 'OC-2026-0001', client_id: 'c1', status: 'Pago', total_amount: 200, stock_deducted: true }];
+    const { result } = await mount();
+    await waitFor(() => expect(result.current.purchaseOrders).toHaveLength(1));
+    fake.rpcHandlers.delete_purchase_order = () => ({ data: true, error: null });
+    await act(async () => { await result.current.deletePurchaseOrder('OC-2026-0001'); });
+    expect(fake.rpcCalls.some((c) => c.name === 'delete_purchase_order')).toBe(true);
+    expect(result.current.purchaseOrders).toHaveLength(0);
+  });
+});
+
 describe('ordens de compra', () => {
   it('Pago baixa o estoque uma vez', async () => {
     fake.tables.purchase_orders = [{ id: 'OC-2026-0001', client_id: 'c1', status: 'Pendente', total_amount: 200, stock_deducted: false }];

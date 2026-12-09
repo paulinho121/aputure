@@ -1,10 +1,16 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { Search, Plus, AlertCircle, Filter, Package, Settings, Database, LayoutGrid, List as ListIcon, Edit2, Trash2, CheckSquare, Square, X } from 'lucide-react';
+import { Search, Plus, AlertCircle, Filter, Package, Settings, Database, LayoutGrid, List as ListIcon, Edit2, Trash2, CheckSquare, Square, X, History, ClipboardList } from 'lucide-react';
 import { Part } from '../types';
 import InventoryMaintenance from '../components/inventory/InventoryMaintenance';
 import { toast, confirmAction, ModalShell } from '../components/ui';
 import { brl } from '../lib/money';
+import { availabilityOf, reservedByPart, type StockLevel } from '../lib/stock';
+import { StockMovementsModal } from '../components/inventory/StockMovementsModal';
+import { StockCountModal } from '../components/inventory/StockCountModal';
+
+const LEVEL_TEXT: Record<StockLevel, string> = { ok: 'text-ink-2', low: 'text-amber-700', short: 'text-red-600', out: 'text-red-600' };
+const LEVEL_LABEL: Record<StockLevel, string> = { ok: '', low: 'Estoque baixo', short: 'Reservas passam do saldo', out: 'Sem estoque' };
 
 type BulkEditState = {
   applyCategory: boolean; category: string;
@@ -23,7 +29,7 @@ const emptyBulkEdit: BulkEditState = {
 };
 
 const Inventory = () => {
-  const { parts, addPart, updatePart, deletePart, bulkDeleteParts, bulkUpdateParts, refreshParts, brands, addBrand } = useApp();
+  const { parts, orders, purchaseOrders, addPart, updatePart, deletePart, bulkDeleteParts, bulkUpdateParts, refreshParts, brands, addBrand } = useApp();
   const [activeTab, setActiveTab] = useState<'list' | 'maintenance'>('list');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('list');
   const [manufacturerFilter, setManufacturerFilter] = useState<string>('all'); // Add filter state
@@ -33,6 +39,13 @@ const Inventory = () => {
   const [formData, setFormData] = useState<Partial<Part>>({
     name: '', code: '', category: '', quantity: 0, minStock: 0, price: 0, location: '', imageUrl: ''
   });
+
+  const [alertsOnly, setAlertsOnly] = useState(false);
+  const [movementsPart, setMovementsPart] = useState<Part | null>(null);
+  const [showCount, setShowCount] = useState(false);
+  // Reservas: peças já escolhidas em orçamentos/vendas abertos que ainda não baixaram do estoque.
+  const reserved = useMemo(() => reservedByPart(orders, purchaseOrders), [orders, purchaseOrders]);
+  const alertCount = useMemo(() => parts.filter((p) => availabilityOf(p, reserved).level !== 'ok').length, [parts, reserved]);
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [showBulkEditModal, setShowBulkEditModal] = useState(false);
@@ -44,6 +57,7 @@ const Inventory = () => {
     const name = p.name?.toLowerCase() || '';
     const code = p.code?.toLowerCase() || '';
     const matchesSearch = name.includes(search) || code.includes(search);
+    if (alertsOnly && availabilityOf(p, reserved).level === 'ok') return false;
 
     if (manufacturerFilter === 'all') return matchesSearch;
     return matchesSearch && p.manufacturer === manufacturerFilter;
@@ -276,9 +290,19 @@ const Inventory = () => {
                 onChange={(e) => setSearchTerm(e.target.value)}
               />
             </div>
-            <button className="flex items-center gap-2 px-4 py-2 border border-line rounded-lg text-ink-2 hover:bg-surface-2">
-              <Filter size={18} />
-              <span>Filtros</span>
+            <button
+              type="button" aria-pressed={alertsOnly} onClick={() => setAlertsOnly(!alertsOnly)}
+              className={`flex items-center gap-2 px-4 py-2 border rounded-lg whitespace-nowrap ${alertsOnly ? 'border-amber-400 bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300' : 'border-line text-ink-2 hover:bg-surface-2'}`}
+            >
+              <AlertCircle size={18} />
+              <span>Só alertas ({alertCount})</span>
+            </button>
+            <button
+              type="button" onClick={() => setShowCount(true)}
+              className="flex items-center gap-2 px-4 py-2 border border-line rounded-lg text-ink-2 hover:bg-surface-2 whitespace-nowrap"
+            >
+              <ClipboardList size={18} />
+              <span>Contagem</span>
             </button>
             <label className="flex items-center gap-2 px-4 py-2 border border-line rounded-lg text-ink-2 hover:bg-surface-2 cursor-pointer select-none whitespace-nowrap">
               <input
@@ -339,8 +363,8 @@ const Inventory = () => {
                     <div className="flex-1 min-w-0">
                       <div className="flex justify-between items-start">
                         <h3 className="font-bold text-ink truncate">{part.name}</h3>
-                        {part.quantity <= part.minStock && (
-                          <div className="text-red-500" title="Estoque Baixo">
+                        {availabilityOf(part, reserved).level !== 'ok' && (
+                          <div className={LEVEL_TEXT[availabilityOf(part, reserved).level]} title={LEVEL_LABEL[availabilityOf(part, reserved).level]}>
                             <AlertCircle size={18} />
                           </div>
                         )}
@@ -352,9 +376,12 @@ const Inventory = () => {
                         </span>
                         <div className="text-right">
                           <p className="text-xs text-muted">Qtd</p>
-                          <p className={`font-bold ${part.quantity <= part.minStock ? 'text-red-600' : 'text-ink'}`}>
+                          <p className={`font-bold ${availabilityOf(part, reserved).level === 'ok' ? 'text-ink' : LEVEL_TEXT[availabilityOf(part, reserved).level]}`}>
                             {part.quantity} un
                           </p>
+                          {availabilityOf(part, reserved).reserved > 0 && (
+                            <p className="text-[11px] text-muted">{availabilityOf(part, reserved).reserved} reservada(s)</p>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -362,6 +389,12 @@ const Inventory = () => {
                   <div className="bg-surface-2 px-4 py-2 border-t border-line flex justify-between items-center">
                     <span className="text-sm font-medium text-ink-2">{brl(part.price)}</span>
                     <div className="flex gap-2">
+                      <button
+                        onClick={() => setMovementsPart(part)}
+                        className="text-xs text-muted hover:text-brand-700 font-medium flex items-center gap-1 transition-colors"
+                      >
+                        <History size={12} /> Extrato
+                      </button>
                       <button
                         onClick={() => handleOpenEdit(part)}
                         className="text-xs text-muted hover:text-brand-700 font-medium flex items-center gap-1 transition-colors"
@@ -421,10 +454,25 @@ const Inventory = () => {
                       <td className="px-4 md:px-6 py-4 text-sm font-mono text-ink-2">{part.code}</td>
                       <td className="px-4 md:px-6 py-4 text-sm text-ink-2">{part.location}</td>
                       <td className="px-4 md:px-6 py-4 text-sm text-ink-2 text-right">{brl(part.price)}</td>
-                      <td className={`px-4 md:px-6 py-4 text-sm font-bold text-right ${part.quantity <= part.minStock ? 'text-red-600' : 'text-ink-2'}`}>
+                      <td className={`px-4 md:px-6 py-4 text-sm font-bold text-right ${LEVEL_TEXT[availabilityOf(part, reserved).level]}`}>
                         {part.quantity}
+                        {availabilityOf(part, reserved).reserved > 0 && (
+                          <span className="block text-[11px] font-normal text-muted" title="Peças já escolhidas em orçamentos/vendas abertos">
+                            {availabilityOf(part, reserved).reserved} reservada(s) · disp. {availabilityOf(part, reserved).available}
+                          </span>
+                        )}
+                        {availabilityOf(part, reserved).level !== 'ok' && (
+                          <span className="block text-[11px] font-semibold">{LEVEL_LABEL[availabilityOf(part, reserved).level]}</span>
+                        )}
                       </td>
                       <td className="px-4 md:px-6 py-4 text-center">
+                        <button
+                          onClick={() => setMovementsPart(part)}
+                          className="p-1 text-muted hover:text-brand-700 hover:bg-brand-50 rounded transition-colors"
+                          title="Extrato de movimentações" aria-label={`Extrato de ${part.name}`}
+                        >
+                          <History size={16} />
+                        </button>
                         <button
                           onClick={() => handleOpenEdit(part)}
                           className="p-1 text-muted hover:text-brand-700 hover:bg-brand-50 rounded transition-colors"
@@ -450,6 +498,9 @@ const Inventory = () => {
       ) : (
         <InventoryMaintenance onUpdate={refreshParts} />
       )}
+
+      <StockMovementsModal part={movementsPart} onClose={() => setMovementsPart(null)} />
+      <StockCountModal open={showCount} onClose={() => setShowCount(false)} parts={filteredParts} onApplied={refreshParts} />
 
       {showModal && (
         <ModalShell onClose={() => setShowModal(false)}>

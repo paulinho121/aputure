@@ -165,18 +165,22 @@ export function useOrdersState({ parts, fetchParts }: { parts: Part[]; fetchPart
     [ensurePartsExist, refreshOrder, fetchParts],
   );
 
+  // A exclusão roda no banco numa transação: se a OS já tinha baixado peças,
+  // elas voltam ao estoque (a função devolve true nesse caso).
   const deleteOrder = useCallback(async (orderId: string) => {
     try {
-      const { error: itemsError } = await supabase.from('service_order_items').delete().eq('service_order_id', orderId);
-      if (itemsError) throw itemsError;
-      const { error } = await supabase.from('service_orders').delete().eq('id', orderId);
+      const { data: returned, error } = await supabase.rpc('delete_service_order', { p_order_id: orderId });
       if (error) throw error;
       setOrders((prev) => prev.filter((o) => o.id !== orderId));
+      if (returned === true) {
+        await fetchParts();
+        toast.info('Peças da OS devolvidas ao estoque.');
+      }
     } catch (err) {
       console.error('Erro ao excluir OS:', err);
       toast.error('Erro ao excluir ordem de serviço: ' + errText(err));
     }
-  }, []);
+  }, [fetchParts]);
 
   // ---------- Ordens de Compra ----------
   const addPurchaseOrder = useCallback(
@@ -244,14 +248,19 @@ export function useOrdersState({ parts, fetchParts }: { parts: Part[]; fetchPart
   );
 
   const deletePurchaseOrder = useCallback(async (orderId: string) => {
-    const { error } = await supabase.from('purchase_orders').delete().eq('id', orderId);
-    if (error) {
-      console.error('Erro ao excluir OC:', error);
-      toast.error('Erro ao excluir ordem de compra: ' + error.message);
-      return;
+    try {
+      const { data: returned, error } = await supabase.rpc('delete_purchase_order', { p_order_id: orderId });
+      if (error) throw error;
+      setPurchaseOrders((prev) => prev.filter((o) => o.id !== orderId));
+      if (returned === true) {
+        await fetchParts();
+        toast.info('Peças da venda devolvidas ao estoque.');
+      }
+    } catch (err) {
+      console.error('Erro ao excluir OC:', err);
+      toast.error('Erro ao excluir ordem de compra: ' + errText(err));
     }
-    setPurchaseOrders((prev) => prev.filter((o) => o.id !== orderId));
-  }, []);
+  }, [fetchParts]);
 
   const reset = useCallback(() => {
     setOrders([]);

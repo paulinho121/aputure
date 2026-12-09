@@ -2,6 +2,9 @@
  * Substitui lib/supabase quando o app roda com `npm run dev:demo`.
  * Tudo vive na memória do navegador e some ao recarregar: nenhum dado real é
  * lido ou gravado. Só entra no build com --mode demo (ver vite.config.ts).
+ *
+ * Emula também o que o banco real faz sozinho por gatilho (histórico das OS,
+ * extrato de estoque, carimbo de quem concluiu cada etapa).
  */
 import { createFakeSupabase } from '../tests/fakeSupabase';
 import * as seed from './seed';
@@ -11,41 +14,131 @@ const fake = createFakeSupabase({
   service_orders: seed.service_orders, service_order_items: seed.service_order_items,
   purchase_orders: seed.purchase_orders, purchase_order_items: seed.purchase_order_items,
   settings: seed.settings, profiles: seed.profiles,
+  repair_templates: seed.repair_templates, repair_steps: seed.repair_steps,
+  order_events: seed.order_events, stock_movements: seed.stock_movements,
 });
 fake.signedInAs('demo@mci.example', 'Técnico Demo', 'demo-user');
 
 const T = fake.tables;
+const ACTOR = 'demo@mci.example';
 const ok = (data: unknown = true) => ({ data, error: null });
 const fail = (message: string) => ({ data: null, error: { message } });
 const counters: Record<string, number> = { OS: 13, OC: 3 };
 
+// Relógio estritamente crescente: eventos do mesmo instante mantêm a ordem.
+let tick = 0;
+const stamp = () => new Date(Date.now() + tick++).toISOString();
+let seq = 0;
+
 type Item = { part_id: string; quantity: number; unit_price: number };
 
-const bump = (partId: string, delta: number) => {
-  const p = T.parts.find((x) => x.id === partId);
-  if (p) p.quantity = Number(p.quantity) + delta;
+// ---------- Histórico e extrato (o que os gatilhos do banco fazem) ----------
+const log = (order_type: 'service' | 'purchase', order_id: string, kind: string, summary: string, data: object = {}) => {
+  T.order_events.push({ id: `ev-${seq++}`, order_type, order_id, kind, summary, data, actor_name: ACTOR, created_at: stamp() });
 };
+
+const setQty = (partId: string, qty: number, reason: string, ref?: string, note?: string) => {
+  const p = T.parts.find((x) => x.id === partId);
+  if (!p) return;
+  const delta = qty - Number(p.quantity);
+  p.quantity = qty;
+  if (delta !== 0) {
+    T.stock_movements.push({
+      id: `mv-${seq++}`, part_id: p.id, part_name: p.name, part_code: p.code, delta, balance_after: qty,
+      reason, ref_id: ref ?? null, note: note ?? null, actor_name: ACTOR, created_at: stamp(),
+    });
+  }
+};
+const bump = (partId: string, delta: number, reason: string, ref?: string, note?: string) => {
+  const p = T.parts.find((x) => x.id === partId);
+  if (p) setQty(partId, Number(p.quantity) + delta, reason, ref, note);
+};
+
+const FIELDS: Record<string, string> = {
+  model: 'modelo', serial_number: 'nº de série', condition: 'estado físico', fault_description: 'defeito',
+  service_type: 'tipo de serviço', labor_cost: 'mão de obra', labor_description: 'descrição do serviço',
+  shipping_cost: 'frete', discount: 'desconto', payment_method: 'forma de pagamento',
+  invoice_number: 'nota fiscal', technical_report: 'laudo técnico',
+};
+const PO_FIELDS: Record<string, string> = {
+  total_amount: 'total', payment_method: 'forma de pagamento', invoice_number: 'nota fiscal',
+  discount_percentage: 'desconto', shipping_cost: 'frete',
+};
+const differs = (a: unknown, b: unknown) => (a ?? null) !== (b ?? null);
+
+fake.onWrite((table, op, before, after) => {
+  if (table === 'service_orders' || table === 'purchase_orders') {
+    const type = table === 'service_orders' ? 'service' : 'purchase';
+    const label = type === 'service' ? 'OS' : 'Venda';
+    if (op === 'insert') return log(type, after!.id, 'created', `${label} criada`, { status: after!.status });
+    if (op === 'delete') return log(type, before!.id, 'deleted', `${label} excluída`);
+    if (differs(before!.status, after!.status)) {
+      log(type, after!.id, 'status', `Status: ${before!.status} → ${after!.status}`, { from: before!.status, to: after!.status });
+    }
+    const changed = Object.entries(type === 'service' ? FIELDS : PO_FIELDS).filter(([c]) => differs(before![c], after![c])).map(([, l]) => l);
+    if (changed.length) log(type, after!.id, 'edited', `Editou: ${changed.join(', ')}`, { fields: changed });
+  }
+  if (table === 'repair_steps' && op === 'update' && before!.done !== after!.done) {
+    after!.done_at = after!.done ? stamp() : null;
+    after!.done_by = after!.done ? 'demo-user' : null;
+    after!.done_by_name = after!.done ? ACTOR : null;
+    log('service', after!.order_id, 'step', `${after!.done ? 'Concluiu' : 'Reabriu'}: ${after!.title}`, { step_id: after!.id, done: after!.done });
+  }
+  if (table === 'parts') {
+    if (op === 'insert' && Number(after!.quantity)) {
+      T.stock_movements.push({ id: `mv-${seq++}`, part_id: after!.id, part_name: after!.name, part_code: after!.code, delta: Number(after!.quantity), balance_after: Number(after!.quantity), reason: 'initial', ref_id: null, note: null, actor_name: ACTOR, created_at: stamp() });
+    }
+    if (op === 'update' && Number(before!.quantity) !== Number(after!.quantity)) {
+      const delta = Number(after!.quantity) - Number(before!.quantity);
+      T.stock_movements.push({ id: `mv-${seq++}`, part_id: after!.id, part_name: after!.name, part_code: after!.code, delta, balance_after: Number(after!.quantity), reason: 'manual', ref_id: null, note: null, actor_name: ACTOR, created_at: stamp() });
+    }
+  }
+});
+
+// ---------- Funções do banco ----------
+const signature = (items: Item[]) =>
+  JSON.stringify(items.map((i) => [i.part_id, Number(i.quantity), Number(i.unit_price)]).sort());
 
 function replaceItems(table: string, fk: string, parent: string, id: string, items: Item[]) {
   const order = T[parent].find((o) => o.id === id);
   if (!order) return fail('Documento não encontrado');
   if (items.some((i) => !(i.quantity >= 1))) return fail('Quantidade deve ser maior que zero');
+  const type = parent === 'service_orders' ? 'service' : 'purchase';
+  const reason = type === 'service' ? 'service_order' : 'purchase_order';
+  const old = T[table].filter((i) => i[fk] === id) as Item[];
   if (order.stock_deducted) {
     // ajusta o estoque pela diferença, como a função do banco
-    T[table].filter((i) => i[fk] === id).forEach((i) => bump(i.part_id, +i.quantity));
-    items.forEach((i) => bump(i.part_id, -i.quantity));
+    old.forEach((i) => bump(i.part_id, +i.quantity, reason, id, 'Itens alterados'));
+    items.forEach((i) => bump(i.part_id, -i.quantity, reason, id, 'Itens alterados'));
   }
   T[table] = T[table].filter((i) => i[fk] !== id);
   items.forEach((i, n) => T[table].push({ id: `${id}-${Date.now()}-${n}`, [fk]: id, ...i }));
+  if (signature(old) !== signature(items)) log(type, id, 'items', `Peças/itens atualizados (${items.length} linha(s))`);
   return ok(null);
 }
 
 function deduct(table: string, fk: string, parent: string, id: string) {
   const order = T[parent].find((o) => o.id === id);
   if (!order || order.stock_deducted) return ok(false);
-  T[table].filter((i) => i[fk] === id).forEach((i) => bump(i.part_id, -i.quantity));
+  const type = parent === 'service_orders' ? 'service' : 'purchase';
+  T[table].filter((i) => i[fk] === id).forEach((i) => bump(i.part_id, -i.quantity, type === 'service' ? 'service_order' : 'purchase_order', id));
   order.stock_deducted = true;
+  log(type, id, 'stock', 'Peças baixadas do estoque');
   return ok(true);
+}
+
+function removeOrder(table: string, fk: string, parent: string, id: string) {
+  const order = T[parent].find((o) => o.id === id);
+  if (!order) return fail('Documento não encontrado');
+  const type = parent === 'service_orders' ? 'service' : 'purchase';
+  const deducted = !!order.stock_deducted;
+  if (deducted) T[table].filter((i) => i[fk] === id).forEach((i) => bump(i.part_id, +i.quantity, 'return', id, type === 'service' ? 'OS excluída' : 'Venda excluída'));
+  T[table] = T[table].filter((i) => i[fk] !== id);
+  T[parent] = T[parent].filter((o) => o.id !== id);
+  if (type === 'service') T.repair_steps = T.repair_steps.filter((s) => s.order_id !== id);
+  const label = type === 'service' ? 'OS' : 'Venda';
+  log(type, id, 'deleted', deducted ? `${label} excluída (peças devolvidas ao estoque)` : `${label} excluída`);
+  return ok(deducted);
 }
 
 Object.assign(fake.rpcHandlers, {
@@ -57,6 +150,43 @@ Object.assign(fake.rpcHandlers, {
   replace_purchase_order_items: (a: any) => replaceItems('purchase_order_items', 'purchase_order_id', 'purchase_orders', a.p_order_id, a.p_items),
   deduct_service_order_stock: (a: any) => deduct('service_order_items', 'service_order_id', 'service_orders', a.p_order_id),
   deduct_purchase_order_stock: (a: any) => deduct('purchase_order_items', 'purchase_order_id', 'purchase_orders', a.p_order_id),
+  delete_service_order: (a: any) => removeOrder('service_order_items', 'service_order_id', 'service_orders', a.p_order_id),
+  delete_purchase_order: (a: any) => removeOrder('purchase_order_items', 'purchase_order_id', 'purchase_orders', a.p_order_id),
+
+  add_order_note: ({ p_order_type, p_order_id, p_kind, p_summary, p_data }: any) => {
+    if (!['note', 'notified'].includes(p_kind)) return fail('Tipo de evento inválido: ' + p_kind);
+    if (!String(p_summary ?? '').trim()) return fail('Texto vazio ou longo demais');
+    log(p_order_type, p_order_id, p_kind, String(p_summary).trim(), p_data ?? {});
+    return ok(null);
+  },
+
+  apply_repair_template: ({ p_order_id, p_template_id, p_replace }: any) => {
+    const tpl = T.repair_templates.find((t) => t.id === p_template_id);
+    if (!tpl) return fail('Roteiro não encontrado');
+    if (!T.service_orders.some((o) => o.id === p_order_id)) return fail(`OS ${p_order_id} não encontrada`);
+    if (p_replace) T.repair_steps = T.repair_steps.filter((s) => s.order_id !== p_order_id);
+    else if (T.repair_steps.some((s) => s.order_id === p_order_id)) return fail('A OS já tem etapas');
+    const start = Math.max(0, ...T.repair_steps.filter((s) => s.order_id === p_order_id).map((s) => s.position));
+    const steps = (tpl.steps as any[]).filter((s) => String(s.title ?? '').trim());
+    steps.forEach((s, i) => T.repair_steps.push({
+      id: `st-${seq++}`, order_id: p_order_id, position: start + i + 1, phase: s.phase || 'Reparo', title: s.title, hint: s.hint ?? null,
+      required: s.required !== false, visible_to_client: s.visible !== false, done: false, done_at: null, done_by: null, done_by_name: null,
+      note: null, created_at: stamp(),
+    }));
+    log('service', p_order_id, 'steps', `Roteiro aplicado: ${tpl.name} (${steps.length} etapas)`);
+    return ok(steps.length);
+  },
+
+  apply_stock_count: ({ p_counts, p_note }: any) => {
+    let adjusted = 0;
+    for (const c of p_counts as { part_id: string; counted: number }[]) {
+      if (!(c.counted >= 0)) return fail('Quantidade contada inválida');
+      const p = T.parts.find((x) => x.id === c.part_id);
+      if (p && Number(p.quantity) !== c.counted) { setQty(c.part_id, c.counted, 'count', undefined, p_note || 'Contagem de inventário'); adjusted++; }
+    }
+    return ok(adjusted);
+  },
+
   get_tracking_order: ({ p_order_id, p_token }: any) => {
     const o = T.service_orders.find((x) => x.id === p_order_id && x.tracking_token === p_token);
     if (!o) return ok(null);
@@ -66,13 +196,23 @@ Object.assign(fake.rpcHandlers, {
         const p = T.parts.find((x) => x.id === i.part_id);
         return { quantity: i.quantity, unit_price: i.unit_price, part_name: p?.name, part_code: p?.code };
       });
+    const steps = T.repair_steps
+      .filter((s) => s.order_id === o.id && s.visible_to_client)
+      .sort((a, b) => a.position - b.position)
+      .map((s) => ({ phase: s.phase, title: s.title, done: s.done, done_at: s.done_at })); // sem nota interna nem autor
+    const history = T.order_events
+      .filter((e) => e.order_type === 'service' && e.order_id === o.id && e.kind === 'status')
+      .sort((a, b) => (a.created_at > b.created_at ? 1 : -1))
+      .map((e) => ({ status: e.data?.to, at: e.created_at }));
     const { client_id, tracking_token, payment_method, payment_proof_url, ...order } = o;
-    return ok({ order, items, settings: T.settings[0] });
+    return ok({ order, items, steps, history, settings: T.settings[0] });
   },
   update_order_status_public: ({ p_order_id, p_token, p_new_status }: any) => {
     const o = T.service_orders.find((x) => x.id === p_order_id && x.tracking_token === p_token);
     if (!o || o.status !== 'Aguardando Aprovação' || !['Em Reparo', 'Devolução'].includes(p_new_status)) return ok(false);
+    const before = { ...o };
     o.status = p_new_status;
+    log('service', o.id, 'status', `Status: ${before.status} → ${o.status}`, { from: before.status, to: o.status });
     if (p_new_status === 'Em Reparo') deduct('service_order_items', 'service_order_id', 'service_orders', o.id);
     return ok(true);
   },

@@ -7,6 +7,7 @@ import Dashboard from './pages/Dashboard';
 import Inventory from './pages/Inventory';
 import Clients from './pages/Clients';
 import ServiceOrders from './pages/ServiceOrders';
+import Bench from './pages/Bench';
 import Quotes from './pages/Quotes';
 import Reports from './pages/Reports';
 import Maintenance from './pages/Maintenance';
@@ -62,6 +63,12 @@ const AppContent = () => {
       <Route path="/clients" element={
         <ProtectedRoute>
           <Clients />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/bench" element={
+        <ProtectedRoute>
+          <Bench />
         </ProtectedRoute>
       } />
 

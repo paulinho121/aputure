@@ -1,17 +1,19 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
-import { Search, Plus, ClipboardList, Camera, CheckSquare, Printer, Trash2, MessageCircle, CreditCard, Banknote, QrCode, Wallet, FileText, Send } from 'lucide-react';
+import { Search, Plus, ClipboardList, Camera, CheckSquare, Printer, Trash2, MessageCircle, CreditCard, Banknote, QrCode, Wallet, FileText, Send, ClipboardCheck, History } from 'lucide-react';
 import { OrderStatus, ServiceOrder } from '../types';
 import ClientSearch from '../components/ClientSearch';
 import { orderBreakdown, brl } from '../lib/money';
 import { nextDocumentId } from '../lib/documents';
 import { QRCodeSVG } from 'qrcode.react';
 import { toast, confirmAction, ModalShell } from '../components/ui';
+import { OrderTimeline } from '../components/workshop/OrderTimeline';
+import { NotifyClient } from '../components/workshop/NotifyClient';
 
 const ServiceOrders = () => {
   const navigate = useNavigate();
-  const { user, orders, clients, addOrder, updateOrder, deleteOrder } = useApp();
+  const { user, orders, clients, settings, addOrder, updateOrder, deleteOrder } = useApp();
   const [searchTerm, setSearchTerm] = useState('');
 
   // Modal States
@@ -24,6 +26,10 @@ const ServiceOrders = () => {
   const [editOrder, setEditOrder] = useState<ServiceOrder | null>(null);
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState('');
   const [installments, setInstallments] = useState(1);
+  const [notifyOpen, setNotifyOpen] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  const [historyKey, setHistoryKey] = useState(0);
+  useEffect(() => { setShowHistory(false); setNotifyOpen(false); }, [selectedOrder?.id]);
 
   // New Order State
   const [newOrder, setNewOrder] = useState<Partial<ServiceOrder>>({
@@ -714,6 +720,17 @@ const ServiceOrders = () => {
                     </div>
                   )}
                 </div>
+
+                {/* Histórico (auditoria) */}
+                <div className="border-t border-line pt-4">
+                  <button
+                    type="button" onClick={() => setShowHistory(!showHistory)} aria-expanded={showHistory}
+                    className="flex items-center gap-2 text-sm font-bold text-ink-2 hover:text-ink"
+                  >
+                    <History size={16} aria-hidden /> Histórico e anotações {showHistory ? '▾' : '▸'}
+                  </button>
+                  {showHistory && <div className="mt-3"><OrderTimeline orderId={selectedOrder.id} refreshKey={historyKey} /></div>}
+                </div>
               </div>
 
               <div className="p-4 border-t bg-surface-2 flex flex-wrap justify-end gap-2">
@@ -741,15 +758,18 @@ const ServiceOrders = () => {
                       Editar Dados
                     </button>
                     <button
-                      onClick={() => {
-                        const url = `${window.location.origin}/#/tracking/${selectedOrder.id}?token=${selectedOrder.trackingToken}`;
-                        navigator.clipboard.writeText(url);
-                        toast.success('Link de rastreio copiado para o WhatsApp!');
-                      }}
+                      onClick={() => setNotifyOpen(true)}
                       className="px-4 py-2 bg-brand-100 text-brand-700 rounded-lg hover:bg-brand-200 font-bold text-sm flex items-center gap-2"
                     >
                       <MessageCircle size={18} />
-                      Enviar Rastreio
+                      Avisar Cliente
+                    </button>
+                    <button
+                      onClick={() => navigate(`/bench?os=${selectedOrder.id}`)}
+                      className="px-4 py-2 bg-surface text-ink-2 border border-line-strong rounded-lg hover:bg-surface-2 font-bold text-sm flex items-center gap-2"
+                    >
+                      <ClipboardCheck size={18} />
+                      Abrir na Bancada
                     </button>
                     <button
                       onClick={() => window.print()}
@@ -876,6 +896,14 @@ const ServiceOrders = () => {
             </div>
           </div>
         </ModalShell>
+      )}
+
+      {selectedOrder && (
+        <NotifyClient
+          open={notifyOpen} onClose={() => setNotifyOpen(false)} order={selectedOrder}
+          client={clients.find((c) => c.id === selectedOrder.clientId)} settings={settings}
+          onSent={() => setHistoryKey((k) => k + 1)}
+        />
       )}
     </div >
   );

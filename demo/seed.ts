@@ -95,3 +95,73 @@ export const storageFiles = [
   { name: 'Firmware_300x_v2.1.zip', id: 'f2', created_at: ago(12), metadata: { size: 18_500_000, mimetype: 'application/zip' } },
   { name: 'Esquema_Fonte_24V.png', id: 'f3', created_at: ago(5), metadata: { size: 820_000, mimetype: 'image/png' } },
 ];
+
+// ---------- Fase 4: roteiros, etapas, histórico e extrato ----------
+type TS = { phase: string; title: string; hint?: string; required?: boolean };
+const geral: TS[] = [
+  { phase: 'Diagnóstico', title: 'Inspeção visual externa e conferência de acessórios', hint: 'Fotografe avarias antes de abrir.' },
+  { phase: 'Diagnóstico', title: 'Teste de energização e reprodução do defeito', hint: 'Anote tensão de entrada e comportamento.' },
+  { phase: 'Diagnóstico', title: 'Medição de tensões da fonte/driver', hint: 'Compare entrada e saída com o esperado.' },
+  { phase: 'Diagnóstico', title: 'Verificação de controladora, display e conectores' },
+  { phase: 'Diagnóstico', title: 'Teste de ventoinhas e temperatura' },
+  { phase: 'Diagnóstico', title: 'Defeito confirmado registrado no laudo técnico' },
+  { phase: 'Reparo', title: 'Abertura do equipamento com registro fotográfico' },
+  { phase: 'Reparo', title: 'Troca ou reparo das peças aprovadas no orçamento' },
+  { phase: 'Reparo', title: 'Limpeza interna e reaperto de conexões' },
+  { phase: 'Reparo', title: 'Atualização de firmware', hint: 'Se houver versão nova disponível.', required: false },
+  { phase: 'Testes', title: 'Teste de potência e brilho em todos os níveis' },
+  { phase: 'Testes', title: 'Teste de temperatura de cor, cores e controles (DMX / app)' },
+  { phase: 'Testes', title: 'Burn-in: ligado sob carga por pelo menos 30 minutos' },
+  { phase: 'Testes', title: 'Verificação de ruído e ventilação' },
+  { phase: 'Entrega', title: 'Fechamento e aperto de todos os parafusos' },
+  { phase: 'Entrega', title: 'Limpeza externa e embalagem' },
+  { phase: 'Entrega', title: 'Conferência dos acessórios recebidos' },
+  { phase: 'Entrega', title: 'Laudo técnico final preenchido' },
+];
+export const repair_templates = [
+  { id: 'tpl1', name: 'Reparo geral — iluminador LED', description: 'Roteiro completo: diagnóstico, reparo, testes finais e entrega.', steps: geral, created_at: ago(90), updated_at: ago(90) },
+  { id: 'tpl2', name: 'Troca de fonte / driver', description: 'Para equipamentos que não ligam ou oscilam por problema na alimentação.', created_at: ago(90), updated_at: ago(90),
+    steps: [
+      { phase: 'Diagnóstico', title: 'Inspeção visual e teste de energização' }, { phase: 'Diagnóstico', title: 'Medição de tensões na fonte/driver' },
+      { phase: 'Reparo', title: 'Substituição da fonte/driver' }, { phase: 'Reparo', title: 'Conferência de conectores e aterramento' },
+      { phase: 'Testes', title: 'Teste de potência máxima por 30 minutos' }, { phase: 'Testes', title: 'Teste de oscilação em brilho baixo (flicker)' },
+      { phase: 'Entrega', title: 'Fechamento, limpeza e laudo técnico' },
+    ] },
+  { id: 'tpl3', name: 'Revisão e limpeza preventiva', description: 'Manutenção sem defeito específico.', created_at: ago(90), updated_at: ago(90),
+    steps: [
+      { phase: 'Diagnóstico', title: 'Inspeção visual e teste de funcionamento' }, { phase: 'Reparo', title: 'Limpeza interna (ventilação, dissipadores, conectores)' },
+      { phase: 'Reparo', title: 'Verificação de parafusos, cabos e conectores' }, { phase: 'Testes', title: 'Teste de brilho, cor e ventilação' },
+      { phase: 'Entrega', title: 'Fechamento, limpeza externa e laudo técnico' },
+    ] },
+];
+
+// quantas etapas já feitas, por OS (as que não estão aqui não têm roteiro ainda)
+const progress: Record<string, number> = { 'OS-2026-0004': 11, 'OS-2026-0013': 7, 'OS-2026-0006': 18, 'OS-2026-0009': 18, 'OS-2026-0005': 8 };
+export const repair_steps = Object.entries(progress).flatMap(([order_id, doneN]) =>
+  geral.map((s, i) => ({
+    id: `st-${order_id}-${i}`, order_id, position: i + 1, phase: s.phase, title: s.title, hint: s.hint ?? null,
+    required: s.required !== false, visible_to_client: true, done: i < doneN,
+    done_at: i < doneN ? ago(4 - Math.min(3, Math.floor(i / 6))) : null, done_by: i < doneN ? 'demo-user' : null,
+    done_by_name: i < doneN ? 'demo@mci.example' : null,
+    note: order_id === 'OS-2026-0004' && i === 2 ? 'Fonte com capacitor estufado; trocar o módulo inteiro.' : null,
+    created_at: ago(5),
+  })));
+
+const ev = (order_id: string, kind: string, summary: string, d: number, data: object = {}) => ({
+  id: `ev-seed-${order_id}-${kind}-${d}-${summary.length}`, order_type: 'service', order_id, kind, summary, data,
+  actor_name: 'demo@mci.example', created_at: ago(d),
+});
+export const order_events = [
+  ev('OS-2026-0004', 'created', 'OS criada', 4), ev('OS-2026-0004', 'status', 'Status: Recebido → Em Análise', 4, { from: 'Recebido', to: 'Em Análise' }),
+  ev('OS-2026-0004', 'status', 'Status: Em Análise → Aguardando Aprovação', 3.5, { from: 'Em Análise', to: 'Aguardando Aprovação' }),
+  ev('OS-2026-0004', 'notified', 'Mensagem enviada ao cliente (WhatsApp)', 3.4),
+  ev('OS-2026-0004', 'status', 'Status: Aguardando Aprovação → Em Reparo', 3, { from: 'Aguardando Aprovação', to: 'Em Reparo' }),
+  ev('OS-2026-0004', 'stock', 'Peças baixadas do estoque', 3), ev('OS-2026-0004', 'steps', 'Roteiro aplicado: Reparo geral — iluminador LED (18 etapas)', 2.9),
+  ev('OS-2026-0004', 'note', 'Cliente pediu urgência: evento no fim de semana.', 2.5),
+  ev('OS-2026-0013', 'created', 'OS criada', 5), ev('OS-2026-0013', 'status', 'Status: Recebido → Em Reparo', 4, { from: 'Recebido', to: 'Em Reparo' }),
+  ev('OS-2026-0001', 'created', 'OS criada', 0),
+];
+export const stock_movements = parts.map((p) => ({
+  id: `mv-${p.id}`, part_id: p.id, part_name: p.name, part_code: p.code, delta: p.quantity, balance_after: p.quantity,
+  reason: 'initial', ref_id: null, note: null, actor_name: 'demo@mci.example', created_at: ago(60),
+}));

@@ -2,7 +2,7 @@ import React from 'react';
 import { NavLink } from 'react-router-dom';
 import {
   LayoutDashboard, Package, Users, Wrench, FileText, BarChart3, Database,
-  ShoppingCart, Cloud, LogOut, Sun, Moon, Monitor,
+  ShoppingCart, Cloud, LogOut, Sun, Moon, Monitor, ClipboardCheck,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { cn } from '../lib/cn';
@@ -14,6 +14,7 @@ const groups = [
     items: [
       { to: '/', icon: LayoutDashboard, label: 'Painel' },
       { to: '/orders', icon: Wrench, label: 'Ordens de Serviço' },
+      { to: '/bench', icon: ClipboardCheck, label: 'Bancada' },
       { to: '/quotes', icon: FileText, label: 'Orçamentos' },
       { to: '/clients', icon: Users, label: 'Clientes' },
     ],

@@ -15,6 +15,8 @@ const Tracking = () => {
 
     const [order, setOrder] = useState<ServiceOrder | null>(null);
     const [settings, setSettings] = useState<any>(null);
+    // Andamento do conserto exibido ao cliente: etapas visíveis e datas de cada status.
+    const [repair, setRepair] = useState<{ steps: { phase: string; title: string; done: boolean; doneAt?: string }[]; history: { status: string; at: string }[] }>({ steps: [], history: [] });
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
@@ -76,6 +78,10 @@ const Tracking = () => {
                     technicalReport: o.technical_report,
                     trackingToken: token
                 };
+                setRepair({
+                    steps: (data.steps || []).map((st: any) => ({ phase: st.phase, title: st.title, done: !!st.done, doneAt: st.done_at || undefined })),
+                    history: data.history || [],
+                });
                 setOrder(mappedOrder as any);
             } catch (err: any) {
                 console.error('Error fetching tracking data:', err);
@@ -171,6 +177,14 @@ const Tracking = () => {
     ];
 
     const currentStepIndex = steps.findIndex(s => s.status === order.status);
+
+    // Data em que cada status foi atingido (a última vez, se a OS voltou atrás).
+    const statusDate = new Map<string, string>();
+    repair.history.forEach((h) => statusDate.set(h.status, h.at));
+    const fmtDate = (iso?: string) => (iso ? new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : '');
+    const stepsDone = repair.steps.filter((x) => x.done).length;
+    const stepsPercent = repair.steps.length ? Math.round((stepsDone / repair.steps.length) * 100) : 0;
+    const phases = [...new Set(repair.steps.map((x) => x.phase))];
 
     // Valores pela regra única do sistema (desconto em % sobre as peças).
     const pricing = orderBreakdown({ ...order, items: (order as any).itemsWithDetails || [] });
@@ -301,6 +315,9 @@ const Tracking = () => {
                                         <h4 className={`text-sm font-bold leading-tight ${isCurrent ? 'text-brand-700' : 'text-ink'}`}>
                                             {step.label}
                                         </h4>
+                                        {!isFuture && statusDate.get(step.status) && (
+                                            <p className="text-xs text-muted">{fmtDate(statusDate.get(step.status))}</p>
+                                        )}
                                         {isCurrent && (
                                             <p className="text-xs text-muted mt-1">{step.desc}</p>
                                         )}
@@ -310,6 +327,35 @@ const Tracking = () => {
                         })}
                     </div>
                 </div>
+
+                {/* Andamento etapa por etapa (checklist do técnico) */}
+                {repair.steps.length > 0 && (
+                    <div className="bg-surface p-6 rounded-2xl shadow-sm border border-line">
+                        <h3 className="text-sm font-bold text-ink mb-1">Andamento do conserto</h3>
+                        <p className="text-xs text-muted mb-3">{stepsDone} de {repair.steps.length} etapas concluídas</p>
+                        <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={stepsPercent} aria-label="Progresso do conserto" className="h-2 rounded-full bg-surface-2 overflow-hidden mb-5">
+                            <div className={`h-full rounded-full ${stepsPercent === 100 ? 'bg-green-500' : 'bg-brand-500'}`} style={{ width: `${stepsPercent}%` }} />
+                        </div>
+                        <div className="space-y-4">
+                            {phases.map((phase) => (
+                                <div key={phase}>
+                                    <p className="text-[11px] font-bold uppercase tracking-widest text-muted mb-1.5">{phase}</p>
+                                    <ul className="space-y-1.5">
+                                        {repair.steps.filter((x) => x.phase === phase).map((x, i) => (
+                                            <li key={i} className="flex items-start gap-2 text-sm">
+                                                {x.done
+                                                    ? <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-green-600" aria-label="Concluída" />
+                                                    : <span className="mt-1 h-3.5 w-3.5 shrink-0 rounded-full border-2 border-line-strong" aria-label="Pendente" />}
+                                                <span className={x.done ? 'text-ink-2' : 'text-muted'}>{x.title}</span>
+                                                {x.done && x.doneAt && <span className="ml-auto shrink-0 text-xs text-muted">{fmtDate(x.doneAt)}</span>}
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
 
                 {/* Technical Report if finished or diagnosing */}
                 {order.technicalReport && (

@@ -109,3 +109,63 @@ export interface User {
   role: 'admin' | 'tech';
   is_master?: boolean;
 }
+// ---------- Fase 4: bancada, histórico e estoque avançado ----------
+
+export const REPAIR_PHASES = ['Diagnóstico', 'Reparo', 'Testes', 'Entrega'] as const;
+export type RepairPhase = (typeof REPAIR_PHASES)[number];
+
+export interface RepairStep {
+  id: string;
+  orderId: string;
+  position: number;
+  phase: string;
+  title: string;
+  hint?: string;
+  required: boolean;
+  visibleToClient: boolean;
+  done: boolean;
+  doneAt?: string;
+  doneByName?: string;
+  note?: string; // interna: nunca aparece no rastreio público
+}
+
+export interface RepairTemplateStep {
+  phase: string;
+  title: string;
+  hint?: string;
+  required?: boolean;
+  visible?: boolean;
+}
+
+export interface RepairTemplate {
+  id: string;
+  name: string;
+  description?: string;
+  steps: RepairTemplateStep[];
+}
+
+export type OrderEventKind = 'created' | 'status' | 'edited' | 'items' | 'step' | 'steps' | 'stock' | 'deleted' | 'note' | 'notified';
+
+export interface OrderEvent {
+  id: string;
+  orderType: 'service' | 'purchase';
+  orderId: string;
+  kind: OrderEventKind | string;
+  summary: string;
+  actorName?: string;
+  createdAt: string;
+}
+
+export type StockReason = 'initial' | 'manual' | 'service_order' | 'purchase_order' | 'return' | 'count';
+
+export interface StockMovement {
+  id: string;
+  partId: string;
+  delta: number;
+  balanceAfter: number;
+  reason: StockReason | string;
+  refId?: string;
+  note?: string;
+  actorName?: string;
+  createdAt: string;
+}

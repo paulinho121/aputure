@@ -13,6 +13,10 @@ export function createFakeSupabase(seed: Record<string, Row[]> = {}) {
   const rpcCalls: { name: string; args: any }[] = [];
   const rpcHandlers: Record<string, (args: any) => Result | void> = {};
   const failures: { table?: string; op?: string; rpc?: string; message: string; times?: number }[] = [];
+  // Gatilhos: o banco real registra histórico/extrato por trigger; o demo emula isto aqui.
+  type WriteHook = (table: string, op: 'insert' | 'update' | 'delete', before: Row | null, after: Row | null) => void;
+  const writeHooks: WriteHook[] = [];
+  const fire: WriteHook = (t, op, before, after) => writeHooks.forEach((h) => h(t, op, before, after));
   let authListener: ((event: string, session: any) => void) | null = null;
   let session: any = null;
   let seq = 1000;
@@ -45,14 +49,21 @@ export function createFakeSupabase(seed: Record<string, Row[]> = {}) {
       if (op === 'insert') {
         const list = (Array.isArray(payload) ? payload : [payload]).map((p: Row) => ({ id: p.id ?? `gen-${seq++}`, ...p }));
         rows.push(...list);
+        list.forEach((r) => fire(table, 'insert', null, r));
         return { data: single ? list[0] : list, error: null };
       }
       if (op === 'update') {
-        rows.filter(match).forEach((r) => Object.assign(r, payload));
+        rows.filter(match).forEach((r) => {
+          const before = { ...r };
+          Object.assign(r, payload);
+          fire(table, 'update', before, r);
+        });
         return { data: null, error: null };
       }
       if (op === 'delete') {
+        const gone = rows.filter(match);
         tables[table] = rows.filter((r) => !match(r));
+        gone.forEach((r) => fire(table, 'delete', r, null));
         return { data: null, error: null };
       }
       let out = rows.filter(match);
@@ -106,6 +117,7 @@ export function createFakeSupabase(seed: Record<string, Row[]> = {}) {
 
   return {
     client, tables, calls, rpcCalls, rpcHandlers,
+    onWrite: (h: WriteHook) => { writeHooks.push(h); },
     failOn: (f: (typeof failures)[number]) => failures.push(f),
     signedInAs: (email = 'a@b.c', name = 'Técnico', id = 'u1') => { session = { user: { id, email, user_metadata: { name } } }; },
   };
