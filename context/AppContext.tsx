@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, ReactNode, useEffect } from 'react';
 import { Brand, Client, OrderStatus, Part, ServiceOrder, User, Settings, ServiceOrderItem, PurchaseOrder } from '../types';
 import { supabase } from '../lib/supabase';
+import { toast } from '../components/ui/Toast';
 
 interface AppContextType {
   user: User | null;
@@ -281,7 +282,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
 
     if (error) {
       console.error('Error adding brand:', error);
-      alert('Erro ao adicionar marca: ' + error.message);
+      toast.error('Erro ao adicionar marca: ' + error.message);
       return null;
     }
 
@@ -511,7 +512,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
 
     if (error) {
       console.error('Error adding part:', error);
-      alert('Erro ao salvar peça no banco de dados: ' + error.message);
+      toast.error('Erro ao salvar peça no banco de dados: ' + error.message);
       // Revert optimistic update
       setParts(parts.filter(p => p.id !== part.id));
     } else {
@@ -628,7 +629,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
 
     if (error) {
       console.error('Error updating part:', error);
-      alert('Erro ao atualizar peça: ' + error.message);
+      toast.error('Erro ao atualizar peça: ' + error.message);
       // Refresh to ensure local state matches DB
       await fetchParts();
     }
@@ -659,7 +660,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
 
       if (error) {
         console.error('Error adding client:', error);
-        alert('Erro ao salvar cliente: ' + error.message);
+        toast.error('Erro ao salvar cliente: ' + error.message);
         return;
       }
 
@@ -667,7 +668,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       await fetchClients();
     } catch (err) {
       console.error('Unexpected error adding client:', err);
-      alert('Erro inesperado ao salvar cliente');
+      toast.error('Erro inesperado ao salvar cliente');
     }
   };
 
@@ -694,14 +695,14 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
 
       if (error) {
         console.error('Error updating client:', error);
-        alert('Erro ao atualizar cliente: ' + error.message);
+        toast.error('Erro ao atualizar cliente: ' + error.message);
         return;
       }
 
       await fetchClients();
     } catch (err) {
       console.error('Unexpected error updating client:', err);
-      alert('Erro inesperado ao atualizar cliente');
+      toast.error('Erro inesperado ao atualizar cliente');
     }
   };
 
@@ -795,7 +796,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       return true;
     } catch (err: any) {
       console.error('Error adding order:', err);
-      alert('Erro ao salvar ordem de serviço: ' + (err.message || String(err)));
+      toast.error('Erro ao salvar ordem de serviço: ' + (err.message || String(err)));
       return false;
     }
   };
@@ -860,7 +861,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       return true;
     } catch (err: any) {
       console.error('Error updating order:', err);
-      alert('Erro ao atualizar ordem de serviço: ' + (err.message || String(err)));
+      toast.error('Erro ao atualizar ordem de serviço: ' + (err.message || String(err)));
       return false;
     }
   };
@@ -902,7 +903,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       return true;
     } catch (err: any) {
       console.error('Error adding purchase order:', err);
-      alert('Erro ao salvar ordem de compra: ' + (err.message || String(err)));
+      toast.error('Erro ao salvar ordem de compra: ' + (err.message || String(err)));
       return false;
     }
   };
@@ -948,7 +949,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       return true;
     } catch (err: any) {
       console.error('Error updating purchase order:', err);
-      alert('Erro ao atualizar ordem de compra: ' + (err.message || String(err)));
+      toast.error('Erro ao atualizar ordem de compra: ' + (err.message || String(err)));
       return false;
     }
   };
@@ -959,7 +960,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       setPurchaseOrders(purchaseOrders.filter(o => o.id !== orderId));
     } catch (err: any) {
       console.error('Error deleting purchase order:', err);
-      alert('Erro ao excluir ordem de compra: ' + err.message);
+      toast.error('Erro ao excluir ordem de compra: ' + err.message);
     }
   };
 
@@ -970,7 +971,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       setParts(parts.filter(p => p.id !== partId));
     } catch (err: any) {
       console.error('Error deleting part:', err);
-      alert('Erro ao excluir peça: ' + err.message);
+      toast.error('Erro ao excluir peça: ' + err.message);
     }
   };
 
@@ -981,7 +982,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       setParts(prev => prev.filter(p => !partIds.includes(p.id)));
     } catch (err: any) {
       console.error('Error bulk deleting parts:', err);
-      alert('Erro ao excluir peças em massa: ' + err.message);
+      toast.error('Erro ao excluir peças em massa: ' + err.message);
       throw err;
     }
   };
@@ -1008,7 +1009,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       await fetchParts();
     } catch (err: any) {
       console.error('Error bulk updating parts:', err);
-      alert('Erro ao atualizar peças em massa: ' + err.message);
+      toast.error('Erro ao atualizar peças em massa: ' + err.message);
       throw err;
     }
   };
@@ -1023,7 +1024,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
 
       if (itemsError) {
         console.error('Error deleting order items:', itemsError);
-        alert('Erro ao excluir itens da ordem: ' + itemsError.message);
+        toast.error('Erro ao excluir itens da ordem: ' + itemsError.message);
         return;
       }
 
@@ -1035,7 +1036,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
 
       if (orderError) {
         console.error('Error deleting order:', orderError);
-        alert('Erro ao excluir ordem de serviço: ' + orderError.message);
+        toast.error('Erro ao excluir ordem de serviço: ' + orderError.message);
         return;
       }
 
@@ -1043,7 +1044,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       setOrders(orders.filter(o => o.id !== orderId));
     } catch (err) {
       console.error('Unexpected error deleting order:', err);
-      alert('Erro inesperado ao excluir ordem de serviço');
+      toast.error('Erro inesperado ao excluir ordem de serviço');
     }
   };
 

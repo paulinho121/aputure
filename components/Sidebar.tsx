@@ -1,91 +1,128 @@
-import React, { useState } from 'react';
-import { NavLink, useLocation } from 'react-router-dom';
-import { LayoutDashboard, Package, Users, Wrench, ClipboardList, LogOut, FileText, BarChart3, Menu, X, Database, ShoppingCart, Cloud } from 'lucide-react';
+import React from 'react';
+import { NavLink } from 'react-router-dom';
+import {
+  LayoutDashboard, Package, Users, Wrench, FileText, BarChart3, Database,
+  ShoppingCart, Cloud, LogOut,
+} from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { cn } from '../lib/cn';
 
-const Sidebar = () => {
-  const { logout } = useApp();
-  const location = useLocation();
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+const groups = [
+  {
+    label: 'Operação',
+    items: [
+      { to: '/', icon: LayoutDashboard, label: 'Painel' },
+      { to: '/orders', icon: Wrench, label: 'Ordens de Serviço' },
+      { to: '/quotes', icon: FileText, label: 'Orçamentos' },
+      { to: '/clients', icon: Users, label: 'Clientes' },
+    ],
+  },
+  {
+    label: 'Estoque e compras',
+    items: [
+      { to: '/inventory', icon: Package, label: 'Estoque' },
+      { to: '/purchase-orders', icon: ShoppingCart, label: 'Ordens de Compra' },
+    ],
+  },
+  {
+    label: 'Gestão',
+    items: [
+      { to: '/reports', icon: BarChart3, label: 'Relatórios' },
+      { to: '/cloud', icon: Cloud, label: 'Nuvem' },
+      { to: '/maintenance', icon: Database, label: 'Manutenção' },
+    ],
+  },
+];
 
-  const navItems = [
-    { to: '/', icon: <LayoutDashboard size={20} />, label: 'Dashboard' },
-    { to: '/inventory', icon: <Package size={20} />, label: 'Estoque' },
-    { to: '/clients', icon: <Users size={20} />, label: 'Clientes' },
-    { to: '/orders', icon: <Wrench size={20} />, label: 'Ordens de Serviço' },
-    { to: '/purchase-orders', icon: <ShoppingCart size={20} />, label: 'Ordem de Compra' },
-    { to: '/quotes', icon: <FileText size={20} />, label: 'Orçamentos' },
-    { to: '/cloud', icon: <Cloud size={20} />, label: 'Nuvem' },
-    { to: '/reports', icon: <BarChart3 size={20} />, label: 'Relatórios' },
-    { to: '/maintenance', icon: <Database size={20} />, label: 'Manutenção' },
-  ];
+const initials = (name?: string, email?: string) =>
+  (name || email || '?')
+    .split(/[\s@.]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]!.toUpperCase())
+    .join('');
 
-  const closeMobileMenu = () => setIsMobileMenuOpen(false);
+/** Conteúdo da barra lateral; usado fixo no desktop e dentro da gaveta no celular. */
+const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => {
+  const { user, logout } = useApp();
 
   return (
-    <>
-      {/* Mobile Menu Button */}
-      <button
-        onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-        className="md:hidden fixed top-4 left-4 z-50 p-2 bg-slate-900 text-white rounded-lg shadow-lg hover:bg-slate-800 transition-colors"
-        aria-label="Toggle menu"
-      >
-        {isMobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
-      </button>
-
-      {/* Overlay Backdrop for Mobile */}
-      {isMobileMenuOpen && (
-        <div
-          className="md:hidden fixed inset-0 bg-black/50 z-40"
-          onClick={closeMobileMenu}
-        />
-      )}
-
-      {/* Sidebar */}
-      <div className={`h-screen w-64 bg-slate-900 text-white flex flex-col fixed left-0 top-0 shadow-2xl z-50 transition-transform duration-300 ease-in-out ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
-        }`}>
-        <div className="p-6 border-b border-slate-700 flex flex-col items-center gap-3">
-          <img src="/mci-logo.png" alt="MCI Logo" className="h-12 w-auto object-contain" />
-          <div className="text-center">
-            <h1 className="font-bold text-lg tracking-wide">ASSISTÊNCIA</h1>
-            <p className="text-xs text-slate-400 uppercase tracking-widest">Técnica</p>
-          </div>
+    <div className="flex h-full flex-col bg-sidebar text-slate-300">
+      <div className="flex items-center gap-3 px-5 pb-4 pt-6">
+        <div className="rounded-lg bg-white px-2.5 py-1.5">
+          <img src="/mci-logo.png" alt="MCI" className="h-7 w-auto object-contain" />
         </div>
+        <div className="leading-tight">
+          <p className="text-sm font-semibold text-white">Assistência Técnica</p>
+          <p className="text-[11px] text-slate-500">Centro oficial</p>
+        </div>
+      </div>
 
-        <nav className="flex-1 py-6 px-3 space-y-2 overflow-y-auto sidebar-nav">
-          {navItems.map((item) => {
-            const isActive = location.pathname === item.to || (item.to !== '/' && location.pathname.startsWith(item.to));
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                onClick={closeMobileMenu}
-                className={`flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-200 group ${isActive
-                  ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-900/50'
-                  : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                  }`}
-              >
-                {item.icon}
-                <span className="font-medium">{item.label}</span>
-              </NavLink>
-            );
-          })}
-        </nav>
+      <nav aria-label="Principal" className="flex-1 space-y-6 overflow-y-auto px-3 py-4">
+        {groups.map((group) => (
+          <div key={group.label}>
+            <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              {group.label}
+            </p>
+            <ul className="space-y-0.5">
+              {group.items.map(({ to, icon: Icon, label }) => (
+                <li key={to}>
+                  <NavLink
+                    to={to}
+                    end={to === '/'}
+                    onClick={onNavigate}
+                    className={({ isActive }) =>
+                      cn(
+                        'group relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+                        isActive
+                          ? 'bg-brand-500/15 text-brand-300'
+                          : 'text-slate-400 hover:bg-white/5 hover:text-white',
+                      )
+                    }
+                  >
+                    {({ isActive }) => (
+                      <>
+                        {isActive && (
+                          <span className="absolute inset-y-1.5 left-0 w-[3px] rounded-r bg-brand-400" aria-hidden />
+                        )}
+                        <Icon size={18} aria-hidden />
+                        <span>{label}</span>
+                      </>
+                    )}
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </nav>
 
-        <div className="p-4 border-t border-slate-800">
+      <div className="border-t border-white/10 p-3">
+        <div className="flex items-center gap-3 rounded-lg px-2 py-1.5">
+          <div
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-500/20 text-xs font-bold text-brand-300"
+            aria-hidden
+          >
+            {initials(user?.name, user?.email)}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-medium text-white">{user?.name || 'Técnico'}</p>
+            <p className="truncate text-xs text-slate-500">{user?.email}</p>
+          </div>
           <button
             onClick={() => {
+              onNavigate?.();
               logout();
-              closeMobileMenu();
             }}
-            className="flex items-center gap-3 w-full px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors"
+            aria-label="Sair"
+            title="Sair"
+            className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-white/5 hover:text-white"
           >
-            <LogOut size={20} />
-            <span>Sair</span>
+            <LogOut size={18} />
           </button>
         </div>
       </div>
-    </>
+    </div>
   );
 };
 

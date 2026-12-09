@@ -1,10 +1,10 @@
 {
-    "name": "Aputure Tech Assist",
-    "short_name": "AputureAssist",
+    "name": "MCI Assistência Técnica",
+    "short_name": "MCI Assist",
     "start_url": "/",
     "display": "standalone",
-    "background_color": "#1A1A1A",
-    "theme_color": "#00D2B4",
+    "background_color": "#0d1317",
+    "theme_color": "#04b099",
     "icons": [
         {
             "src": "/pwa-icon.png",

@@ -1,0 +1,93 @@
+@import '@fontsource-variable/inter';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ------------------------------------------------------------------ */
+/* Tokens de tema (trio RGB, para o Tailwind aplicar opacidade).       */
+/* Para trocar a aparência do sistema inteiro, edite só este bloco.    */
+/* ------------------------------------------------------------------ */
+:root {
+  --canvas: 246 248 249;
+  --surface: 255 255 255;
+  --surface-2: 241 245 247;
+  --line: 226 232 236;
+  --line-strong: 203 213 220;
+  --ink: 15 23 30;
+  --ink-2: 51 65 76;
+  --muted: 100 116 129;
+  --sidebar: 13 19 23;
+  color-scheme: light;
+}
+
+.dark {
+  --canvas: 11 15 18;
+  --surface: 18 24 28;
+  --surface-2: 25 33 38;
+  --line: 36 46 52;
+  --line-strong: 52 66 74;
+  --ink: 232 238 241;
+  --ink-2: 184 197 204;
+  --muted: 130 147 157;
+  --sidebar: 8 12 15;
+  color-scheme: dark;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-canvas font-sans text-ink antialiased;
+    font-feature-settings: 'cv11', 'ss01';
+  }
+
+  /* Foco visível e consistente para quem navega por teclado. */
+  :focus-visible {
+    @apply outline-none ring-2 ring-brand-500 ring-offset-2 ring-offset-canvas;
+  }
+
+  ::selection {
+    background: rgb(4 176 153 / 0.25);
+  }
+
+  /* Scrollbars discretas */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--line-strong)) transparent;
+  }
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgb(var(--line-strong));
+    border-radius: 4px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgb(var(--muted));
+  }
+}
+
+/* Quem pede menos movimento no sistema operacional não recebe animações. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Impressão de orçamentos/OS: sem barras, sem sombras. */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}

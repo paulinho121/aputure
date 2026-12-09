@@ -1,7 +1,7 @@
-import React from 'react';
+import React, { Suspense } from 'react';
 import { HashRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AppProvider, useApp } from './context/AppContext';
-import Sidebar from './components/Sidebar';
+import AppShell from './components/AppShell';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import Inventory from './pages/Inventory';
@@ -13,43 +13,17 @@ import Maintenance from './pages/Maintenance';
 import PurchaseOrders from './pages/PurchaseOrders';
 import Cloud from './pages/Cloud';
 import Tracking from './pages/Tracking';
+import { Toaster } from './components/ui';
 
-const MainLayout = ({ children }: { children: React.ReactNode }) => {
-  return (
-    <div className="flex min-h-screen bg-slate-50 text-slate-900">
-      <style>{`
-        @keyframes fade-in-out {
-          0%, 100% { opacity: 0; }
-          50% { opacity: 1; }
-        }
-        .animate-fade-message {
-          animation: fade-in-out 4s ease-in-out infinite;
-        }
-      `}</style>
-      <Sidebar />
-      <main className="flex-1 md:ml-64 p-4 md:p-8 overflow-y-auto">
-        <div className="hidden md:flex justify-center mb-4">
-          <h2 className="text-xl font-bold bg-gradient-to-r from-slate-700 via-emerald-500 to-teal-400 bg-clip-text text-transparent animate-fade-message text-center">
-            MCI — Centro Oficial de Assistência Técnica Aputure, Amaran, Creamsource e Astera. Qualidade garantida para quem exige o melhor.
-          </h2>
-        </div>
-        {children}
-
-        <footer className="mt-12 pt-6 border-t border-slate-200 text-center text-slate-500 text-sm">
-          <p>&copy; {new Date().getFullYear()} MCI. Todos os direitos reservados.</p>
-          <p className="mt-1">Desenvolvido por <span className="font-semibold text-emerald-600">Paulinho Fernando</span></p>
-        </footer>
-      </main>
-    </div>
-  );
-};
+// Galeria do sistema de design: existe só em desenvolvimento e não entra no build.
+const DesignKit = import.meta.env.DEV ? React.lazy(() => import('./pages/DesignKit')) : null;
 
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   const { user } = useApp();
   if (!user) {
     return <Navigate to="/login" replace />;
   }
-  return <MainLayout>{children}</MainLayout>;
+  return <AppShell>{children}</AppShell>;
 };
 
 const AppContent = () => {
@@ -59,6 +33,9 @@ const AppContent = () => {
     <Routes>
       <Route path="/login" element={user ? <Navigate to="/" /> : <Login />} />
       <Route path="/tracking/:osId" element={<Tracking />} />
+      {DesignKit && (
+        <Route path="/kit" element={<AppShell><Suspense fallback={null}><DesignKit /></Suspense></AppShell>} />
+      )}
 
       <Route path="/" element={
         <ProtectedRoute>
@@ -123,6 +100,7 @@ const App = () => {
       <Router>
         <AppContent />
       </Router>
+      <Toaster />
     </AppProvider>
   );
 };
