@@ -4,7 +4,7 @@ import { useApp } from '../context/AppContext';
 import { Search, Plus, ClipboardList, Camera, CheckSquare, Printer, Trash2, MessageCircle, CreditCard, Banknote, QrCode, Wallet, FileText, Send } from 'lucide-react';
 import { OrderStatus, ServiceOrder } from '../types';
 import ClientSearch from '../components/ClientSearch';
-import { supabase } from '../lib/supabase';
+import { nextDocumentId } from '../lib/documents';
 import { QRCodeSVG } from 'qrcode.react';
 
 const ServiceOrders = () => {
@@ -51,32 +51,17 @@ const ServiceOrders = () => {
     }
 
     try {
-      const year = new Date().getFullYear();
-      const { data: allYearOrders, error } = await supabase
-        .from('service_orders')
-        .select('id')
-        .ilike('id', `OS-${year}-%`);
-
-      if (error) {
-        console.error('Error fetching orders for sequence:', error);
+      let id: string;
+      try {
+        id = await nextDocumentId('OS');
+      } catch (err) {
+        console.error('Error generating OS number:', err);
         alert('Erro ao gerar número da OS. Tente novamente.');
         return;
       }
 
-      let nextSequence = 1;
-      if (allYearOrders && allYearOrders.length > 0) {
-        const sequences = allYearOrders.map(o => {
-          const parts = o.id.split('-');
-          return parts.length === 3 ? parseInt(parts[2]) : 0;
-        }).filter(s => !isNaN(s));
-
-        if (sequences.length > 0) {
-          nextSequence = Math.max(...sequences) + 1;
-        }
-      }
-
       const order: ServiceOrder = {
-        id: `OS-${year}-${nextSequence.toString().padStart(4, '0')}`,
+        id,
         clientId: selectedClientId,
         model: newOrder.model!,
         serialNumber: newOrder.serialNumber!,
@@ -90,7 +75,9 @@ const ServiceOrders = () => {
         laborCost: 0,
         photos: []
       };
-      addOrder(order);
+      // Só fecha o formulário se a OS realmente foi salva (o erro já é exibido).
+      const saved = await addOrder(order);
+      if (!saved) return;
       setShowNewModal(false);
       setNewOrder({ model: '', serialNumber: '', condition: '', faultDescription: '', accessories: [], serviceType: 'Paid' });
       setSelectedClientId('');
@@ -132,7 +119,9 @@ const ServiceOrders = () => {
   const handleSaveEdit = async () => {
     if (!editOrder) return;
     try {
-      await updateOrder(editOrder);
+      // Só sai do modo de edição se o banco aceitou (o erro já é exibido).
+      const saved = await updateOrder(editOrder);
+      if (!saved) return;
       setSelectedOrder(editOrder);
       setIsEditing(false);
       setEditOrder(null);

@@ -3,7 +3,7 @@ import { useApp } from '../context/AppContext';
 import { Search, Plus, ShoppingCart, Trash2, MessageCircle, Printer, FileText, Send, Check, CreditCard, Banknote, QrCode, Wallet, Pencil } from 'lucide-react';
 import { PurchaseOrder, ServiceOrderItem } from '../types';
 import ClientSearch from '../components/ClientSearch';
-import { supabase } from '../lib/supabase';
+import { nextDocumentId } from '../lib/documents';
 
 const PurchaseOrders = () => {
     const { clients, parts, purchaseOrders, addPurchaseOrder, updatePurchaseOrder, deletePurchaseOrder, user } = useApp();
@@ -99,9 +99,9 @@ const PurchaseOrders = () => {
             paymentMethod: editPaymentMethod + (editPaymentMethod === 'Cartão de Crédito' ? ` (${editInstallments}x)` : ''),
             totalAmount: calcEditTotal(),
         };
-        await updatePurchaseOrder(updatedOrder);
+        const saved = await updatePurchaseOrder(updatedOrder);
         setIsSavingEdit(false);
-        closeEditModal();
+        if (saved) closeEditModal();
     };
     // ──────────────────────────────────────────────────────────────────────
 
@@ -151,23 +151,16 @@ const PurchaseOrders = () => {
         if (!selectedClientId) return alert('Selecione um cliente');
         if (orderItems.length === 0) return alert('Adicione pelo menos uma peça');
 
-        const year = new Date().getFullYear();
-        const { data: allYearOrders } = await supabase
-            .from('purchase_orders')
-            .select('id')
-            .ilike('id', `OC-${year}-%`);
-
-        let nextSequence = 1;
-        if (allYearOrders && allYearOrders.length > 0) {
-            const sequences = allYearOrders.map(o => {
-                const parts = o.id.split('-');
-                return parts.length === 3 ? parseInt(parts[2]) : 0;
-            }).filter(s => !isNaN(s));
-            if (sequences.length > 0) nextSequence = Math.max(...sequences) + 1;
+        let id: string;
+        try {
+            id = await nextDocumentId('OC');
+        } catch (err) {
+            console.error('Error generating OC number:', err);
+            return alert('Erro ao gerar número da ordem de compra. Tente novamente.');
         }
 
         const newOrder: PurchaseOrder = {
-            id: `OC-${year}-${nextSequence.toString().padStart(4, '0')}`,
+            id,
             clientId: selectedClientId,
             entryDate: new Date().toISOString(),
             status: 'Pendente',
@@ -180,7 +173,9 @@ const PurchaseOrders = () => {
             shippingType
         };
 
-        await addPurchaseOrder(newOrder);
+        // Só fecha o formulário se a venda realmente foi salva (o erro já é exibido).
+        const saved = await addPurchaseOrder(newOrder);
+        if (!saved) return;
         setShowNewModal(false);
         resetForm();
     };
@@ -197,8 +192,8 @@ const PurchaseOrders = () => {
     };
 
     const handleStatusChange = async (order: PurchaseOrder, newStatus: string) => {
-        await updatePurchaseOrder({ ...order, status: newStatus });
-        if (selectedOrder?.id === order.id) {
+        const saved = await updatePurchaseOrder({ ...order, status: newStatus });
+        if (saved && selectedOrder?.id === order.id) {
             setSelectedOrder({ ...order, status: newStatus });
         }
     };
@@ -207,8 +202,8 @@ const PurchaseOrders = () => {
         if (!selectedOrder) return;
         const updatedItems = selectedOrder.items.filter(item => item.partId !== partId);
         const updatedOrder = { ...selectedOrder, items: updatedItems };
-        await updatePurchaseOrder(updatedOrder);
-        setSelectedOrder(updatedOrder);
+        const saved = await updatePurchaseOrder(updatedOrder);
+        if (saved) setSelectedOrder(updatedOrder);
     };
 
     const handleUpdateDetailQty = async (partId: string, qty: number) => {
@@ -217,8 +212,8 @@ const PurchaseOrders = () => {
             item.partId === partId ? { ...item, quantity: qty } : item
         );
         const updatedOrder = { ...selectedOrder, items: updatedItems };
-        await updatePurchaseOrder(updatedOrder);
-        setSelectedOrder(updatedOrder);
+        const saved = await updatePurchaseOrder(updatedOrder);
+        if (saved) setSelectedOrder(updatedOrder);
     };
 
     const filteredOrders = purchaseOrders.filter(o =>

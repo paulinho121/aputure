@@ -32,12 +32,12 @@ interface AppContextType {
   updateClient: (client: Client) => void;
 
   orders: ServiceOrder[];
-  addOrder: (order: ServiceOrder) => Promise<void>;
-  updateOrder: (order: ServiceOrder) => Promise<void>;
+  addOrder: (order: ServiceOrder) => Promise<boolean>;
+  updateOrder: (order: ServiceOrder) => Promise<boolean>;
   deleteOrder: (orderId: string) => Promise<void>;
   purchaseOrders: PurchaseOrder[];
-  addPurchaseOrder: (order: PurchaseOrder) => Promise<void>;
-  updatePurchaseOrder: (order: PurchaseOrder) => Promise<void>;
+  addPurchaseOrder: (order: PurchaseOrder) => Promise<boolean>;
+  updatePurchaseOrder: (order: PurchaseOrder) => Promise<boolean>;
   deletePurchaseOrder: (orderId: string) => Promise<void>;
   deletePart: (partId: string) => Promise<void>;
   settings: Settings | null;
@@ -705,64 +705,51 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     }
   };
 
+  // Rede de segurança legada: se uma peça usada numa OS/OC ainda não existe na
+  // tabela `parts` (dados antigos das tabelas por marca), copia do estoque local.
   const ensurePartsExist = async (items: ServiceOrderItem[]) => {
-    for (const item of items) {
-      try {
-        const { data: exists } = await supabase.from('parts').select('id').eq('id', item.partId).maybeSingle();
+    const ids = [...new Set(items.map(i => i.partId))];
+    if (ids.length === 0) return;
 
-        if (!exists) {
-          console.log(`[DEBUG] Part ${item.partId} not found in 'parts' table.Attempting auto - migration...`);
-          const partToMigrate = parts.find(p => p.id === item.partId);
+    // Uma única consulta para saber quais já existem (antes era uma por item).
+    const { data: existingRows } = await supabase.from('parts').select('id').in('id', ids);
+    const existingIds = new Set((existingRows || []).map((r: { id: string }) => r.id));
 
-          if (partToMigrate) {
-            // Try inserting with all columns (new schema)
-            let { error: migError } = await supabase.from('parts').insert({
-              id: partToMigrate.id,
-              name: partToMigrate.name,
-              code: partToMigrate.code,
-              category: partToMigrate.category,
-              quantity: partToMigrate.quantity,
-              min_stock: partToMigrate.minStock,
-              price: partToMigrate.price,
-              location: partToMigrate.location,
-              image_url: partToMigrate.imageUrl,
-              manufacturer: partToMigrate.manufacturer || 'Aputure',
-              units_per_package: partToMigrate.unitsPerPackage || 1
-            });
+    for (const partId of ids.filter(id => !existingIds.has(id))) {
+      const part = parts.find(p => p.id === partId);
+      if (!part) continue;
 
-            // FALLBACK: If columns don't exist, try plain insert (old schema)
-            if (migError && (migError.message.includes('column "manufacturer" does not exist') || migError.message.includes('column "units_per_package" does not exist'))) {
-              console.log(`[DEBUG] New columns missing in 'parts', retrying simple migration for ${partToMigrate.name}`);
-              const { error: fallbackError } = await supabase.from('parts').insert({
-                id: partToMigrate.id,
-                name: partToMigrate.name,
-                code: partToMigrate.code,
-                category: partToMigrate.category,
-                quantity: partToMigrate.quantity,
-                min_stock: partToMigrate.minStock,
-                price: partToMigrate.price,
-                location: partToMigrate.location,
-                image_url: partToMigrate.imageUrl
-              });
-              migError = fallbackError;
-            }
+      const base = {
+        id: part.id,
+        name: part.name,
+        code: part.code,
+        category: part.category,
+        quantity: part.quantity,
+        min_stock: part.minStock,
+        price: part.price,
+        location: part.location,
+        image_url: part.imageUrl
+      };
 
-            if (migError) {
-              console.error(`[DEBUG] Auto - migration failed for ${partToMigrate.name}: `, migError);
-            } else {
-              console.log(`[DEBUG] Auto - migration successful for ${partToMigrate.name}`);
-            }
-          }
-        }
-      } catch (err) {
-        console.error('[DEBUG] Error checking/migrating part:', err);
+      let { error } = await supabase.from('parts').insert({
+        ...base,
+        manufacturer: part.manufacturer || 'Aputure',
+        units_per_package: part.unitsPerPackage || 1
+      });
+      // Esquema antigo sem as colunas novas: tenta de novo só com o básico.
+      if (error && /column "(manufacturer|units_per_package)" does not exist/.test(error.message)) {
+        ({ error } = await supabase.from('parts').insert(base));
       }
+      if (error) console.error(`Falha ao migrar a peça ${part.name} para "parts":`, error);
     }
   };
+  // Peças de OS/OC são trocadas no banco em UMA transação (RPC), que também
+  // ajusta o estoque pela diferença quando o documento já baixou peças.
+  const itemsPayload = (items: ServiceOrderItem[]) =>
+    items.map(i => ({ part_id: i.partId, quantity: i.quantity, unit_price: i.unitPrice }));
 
-  const addOrder = async (order: ServiceOrder) => {
+  const addOrder = async (order: ServiceOrder): Promise<boolean> => {
     try {
-      // Insert order into database
       const { error: orderError } = await supabase
         .from('service_orders')
         .insert({
@@ -785,77 +772,40 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
           payment_proof_url: order.paymentProofUrl,
           invoice_number: order.invoiceNumber,
           technical_report: order.technicalReport,
-          stock_deducted: order.stockDeducted || false,
           tracking_token: order.trackingToken,
           photos: order.photos
         });
 
-      if (orderError) {
-        console.error('Error adding order:', orderError);
-        alert('Erro ao salvar ordem de serviço: ' + orderError.message);
-        return;
-      }
+      if (orderError) throw orderError;
 
-      // Insert order items if any
       if (order.items && order.items.length > 0) {
-        // Ensure parts exist in main table first
         await ensurePartsExist(order.items);
-
-        const itemsToInsert = order.items.map(item => ({
-          service_order_id: order.id,
-          part_id: item.partId,
-          quantity: item.quantity,
-          unit_price: item.unitPrice
-        }));
-
-        const { error: itemsError } = await supabase
-          .from('service_order_items')
-          .insert(itemsToInsert);
-
+        const { error: itemsError } = await supabase.rpc('replace_service_order_items', {
+          p_order_id: order.id,
+          p_items: itemsPayload(order.items)
+        });
         if (itemsError) {
-          console.error('Error adding order items:', itemsError);
-          alert('Erro ao inserir itens no orçamento: ' + itemsError.message);
+          // Não deixa uma OS criada sem as peças informadas.
+          await supabase.from('service_orders').delete().eq('id', order.id);
+          throw itemsError;
         }
       }
 
-      // Refresh orders list
       await fetchOrders();
-    } catch (err) {
-      console.error('Unexpected error adding order:', err);
-      alert('Erro inesperado ao salvar ordem de serviço');
+      return true;
+    } catch (err: any) {
+      console.error('Error adding order:', err);
+      alert('Erro ao salvar ordem de serviço: ' + (err.message || String(err)));
+      return false;
     }
   };
 
-  const updateOrder = async (updatedOrder: ServiceOrder) => {
+  const updateOrder = async (updatedOrder: ServiceOrder): Promise<boolean> => {
     try {
-      // Find the current state of the order to detect status change
       const oldOrder = orders.find(o => o.id === updatedOrder.id);
 
-      // Smart Stock Management:
-      // If moving to an 'Active' status and stock hasn't been deducted yet
-      const activeStatuses: string[] = [
-        OrderStatus.IN_REPAIR,
-        OrderStatus.COMPLETED,
-        OrderStatus.DELIVERED,
-        OrderStatus.WAITING_PARTS
-      ];
-
-      if (activeStatuses.includes(updatedOrder.status) && !oldOrder?.stockDeducted) {
-        console.log(`[DEBUG] Order ${updatedOrder.id} approved! Deducting stock...`);
-
-        for (const item of updatedOrder.items) {
-          const part = parts.find(p => p.id === item.partId);
-          if (part) {
-            const newQty = (part.quantity || 0) - item.quantity;
-            await supabase.from('parts').update({ quantity: newQty }).eq('id', part.id);
-            console.log(`[DEBUG] Stock updated for ${part.name}: ${part.quantity} -> ${newQty} `);
-          }
-        }
-
-        updatedOrder.stockDeducted = true;
-      }
-
-      // Update order in database
+      // stock_deducted NÃO é enviado: quem controla é o banco (evita sobrescrever
+      // com um valor desatualizado e baixar o estoque duas vezes).
       const { error: orderError } = await supabase
         .from('service_orders')
         .update({
@@ -876,61 +826,46 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
           payment_proof_url: updatedOrder.paymentProofUrl,
           invoice_number: updatedOrder.invoiceNumber,
           technical_report: updatedOrder.technicalReport,
-          stock_deducted: updatedOrder.stockDeducted || false,
           tracking_token: updatedOrder.trackingToken,
           photos: updatedOrder.photos
         })
         .eq('id', updatedOrder.id);
 
-      if (orderError) {
-        console.error('Error updating order:', orderError);
-        alert('Erro ao atualizar ordem de serviço: ' + orderError.message);
-        return;
+      if (orderError) throw orderError;
+
+      const items = updatedOrder.items || [];
+      await ensurePartsExist(items);
+      const { error: itemsError } = await supabase.rpc('replace_service_order_items', {
+        p_order_id: updatedOrder.id,
+        p_items: itemsPayload(items)
+      });
+      if (itemsError) throw itemsError;
+
+      // Ao entrar em status "ativo", baixa o estoque. A função do banco é
+      // idempotente: chamar mais de uma vez não desconta duas vezes.
+      const activeStatuses: string[] = [
+        OrderStatus.IN_REPAIR,
+        OrderStatus.COMPLETED,
+        OrderStatus.DELIVERED,
+        OrderStatus.WAITING_PARTS
+      ];
+      if (activeStatuses.includes(updatedOrder.status) && !oldOrder?.stockDeducted) {
+        const { error: stockError } = await supabase.rpc('deduct_service_order_stock', {
+          p_order_id: updatedOrder.id
+        });
+        if (stockError) throw stockError;
       }
 
-      // Delete existing items and re-insert
-      const { error: deleteError } = await supabase
-        .from('service_order_items')
-        .delete()
-        .eq('service_order_id', updatedOrder.id);
-
-      if (deleteError) {
-        console.error('Error deleting old items:', deleteError);
-        alert('Erro ao limpar itens antigos: ' + deleteError.message);
-        return;
-      }
-
-      if (updatedOrder.items && updatedOrder.items.length > 0) {
-        // AUTO-MIGRATION SAFETY NET:
-        // Ensure all part IDs exist in the main 'parts' table before linking them
-        await ensurePartsExist(updatedOrder.items);
-
-        const itemsToInsert = updatedOrder.items.map(item => ({
-          service_order_id: updatedOrder.id,
-          part_id: item.partId,
-          quantity: item.quantity,
-          unit_price: item.unitPrice
-        }));
-
-        const { error: itemsError } = await supabase
-          .from('service_order_items')
-          .insert(itemsToInsert);
-
-        if (itemsError) {
-          console.error('Error updating order items:', itemsError);
-          alert('Erro ao inserir novos itens no orçamento. Por favor, certifique-se de que a unificação das tabelas de estoque foi realizada na aba Manutenção. Erro: ' + itemsError.message);
-        }
-      }
-
-      // Refresh orders list
-      await fetchOrders();
+      await Promise.all([fetchOrders(), fetchParts()]);
+      return true;
     } catch (err: any) {
-      console.error('Unexpected error updating order:', err);
-      alert('Erro inesperado ao atualizar ordem de serviço: ' + (err.message || String(err)));
+      console.error('Error updating order:', err);
+      alert('Erro ao atualizar ordem de serviço: ' + (err.message || String(err)));
+      return false;
     }
   };
 
-  const addPurchaseOrder = async (order: PurchaseOrder) => {
+  const addPurchaseOrder = async (order: PurchaseOrder): Promise<boolean> => {
     try {
       const { error: orderError } = await supabase
         .from('purchase_orders')
@@ -943,7 +878,6 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
           payment_method: order.paymentMethod,
           payment_proof_url: order.paymentProofUrl,
           invoice_number: order.invoiceNumber,
-          stock_deducted: order.stockDeducted || false,
           discount_percentage: order.discountPercentage,
           shipping_cost: order.shippingCost,
           shipping_type: order.shippingType
@@ -953,42 +887,29 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
 
       if (order.items && order.items.length > 0) {
         await ensurePartsExist(order.items);
-        const itemsToInsert = order.items.map(item => ({
-          purchase_order_id: order.id,
-          part_id: item.partId,
-          quantity: item.quantity,
-          unit_price: item.unitPrice
-        }));
-
-        const { error: itemsError } = await supabase
-          .from('purchase_order_items')
-          .insert(itemsToInsert);
-
-        if (itemsError) throw itemsError;
+        const { error: itemsError } = await supabase.rpc('replace_purchase_order_items', {
+          p_order_id: order.id,
+          p_items: itemsPayload(order.items)
+        });
+        if (itemsError) {
+          // Não deixa uma venda criada sem as peças informadas.
+          await supabase.from('purchase_orders').delete().eq('id', order.id);
+          throw itemsError;
+        }
       }
 
       await fetchPurchaseOrders();
+      return true;
     } catch (err: any) {
       console.error('Error adding purchase order:', err);
-      alert('Erro ao salvar ordem de compra: ' + err.message);
+      alert('Erro ao salvar ordem de compra: ' + (err.message || String(err)));
+      return false;
     }
   };
 
-  const updatePurchaseOrder = async (updatedOrder: PurchaseOrder) => {
+  const updatePurchaseOrder = async (updatedOrder: PurchaseOrder): Promise<boolean> => {
     try {
       const oldOrder = purchaseOrders.find(o => o.id === updatedOrder.id);
-
-      // If status is "Pago" or "Entregue" and stock not deducted, deduct now
-      if ((updatedOrder.status === 'Pago' || updatedOrder.status === 'Entregue') && !oldOrder?.stockDeducted) {
-        for (const item of updatedOrder.items) {
-          const part = parts.find(p => p.id === item.partId);
-          if (part) {
-            const newQty = (part.quantity || 0) - item.quantity;
-            await supabase.from('parts').update({ quantity: newQty }).eq('id', part.id);
-          }
-        }
-        updatedOrder.stockDeducted = true;
-      }
 
       const { error: orderError } = await supabase
         .from('purchase_orders')
@@ -999,7 +920,6 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
           payment_method: updatedOrder.paymentMethod,
           payment_proof_url: updatedOrder.paymentProofUrl,
           invoice_number: updatedOrder.invoiceNumber,
-          stock_deducted: updatedOrder.stockDeducted,
           discount_percentage: updatedOrder.discountPercentage,
           shipping_cost: updatedOrder.shippingCost,
           shipping_type: updatedOrder.shippingType
@@ -1008,36 +928,30 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
 
       if (orderError) throw orderError;
 
-      const { error: deleteError } = await supabase
-        .from('purchase_order_items')
-        .delete()
-        .eq('purchase_order_id', updatedOrder.id);
+      const items = updatedOrder.items || [];
+      await ensurePartsExist(items);
+      const { error: itemsError } = await supabase.rpc('replace_purchase_order_items', {
+        p_order_id: updatedOrder.id,
+        p_items: itemsPayload(items)
+      });
+      if (itemsError) throw itemsError;
 
-      if (deleteError) throw deleteError;
-
-      if (updatedOrder.items && updatedOrder.items.length > 0) {
-        await ensurePartsExist(updatedOrder.items);
-        const itemsToInsert = updatedOrder.items.map(item => ({
-          purchase_order_id: updatedOrder.id,
-          part_id: item.partId,
-          quantity: item.quantity,
-          unit_price: item.unitPrice
-        }));
-
-        const { error: itemsError } = await supabase
-            .from('purchase_order_items')
-            .insert(itemsToInsert);
-        
-        if (itemsError) throw itemsError;
+      // Pago/Entregue baixa o estoque (idempotente no banco).
+      if ((updatedOrder.status === 'Pago' || updatedOrder.status === 'Entregue') && !oldOrder?.stockDeducted) {
+        const { error: stockError } = await supabase.rpc('deduct_purchase_order_stock', {
+          p_order_id: updatedOrder.id
+        });
+        if (stockError) throw stockError;
       }
 
-      await fetchPurchaseOrders();
+      await Promise.all([fetchPurchaseOrders(), fetchParts()]);
+      return true;
     } catch (err: any) {
       console.error('Error updating purchase order:', err);
-      alert('Erro ao atualizar ordem de compra: ' + err.message);
+      alert('Erro ao atualizar ordem de compra: ' + (err.message || String(err)));
+      return false;
     }
   };
-
   const deletePurchaseOrder = async (orderId: string) => {
     try {
       const { error } = await supabase.from('purchase_orders').delete().eq('id', orderId);

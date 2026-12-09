@@ -1,20 +1,21 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
-</div>
+# Aputure Tech Assist
 
-# Run and deploy your AI Studio app
+Sistema de gestão da assistência técnica MCI (Aputure, Amaran, Creamsource e Astera):
+ordens de serviço, orçamentos, estoque, vendas de peças, clientes e rastreio para o cliente.
 
-This contains everything you need to run your app locally.
+Stack: React 19 + Vite + Supabase (Postgres, Auth e Storage).
 
-View your app in AI Studio: https://ai.studio/apps/drive/1SXDnEiiKzq3bAtOarbVQh5QfIcBhgHgb
+## Rodar localmente
 
-## Run Locally
+**Pré-requisito:** Node.js
 
-**Prerequisites:**  Node.js
+1. Instale as dependências: `npm install`
+2. Copie `.env.example` para `.env.local` e preencha com as chaves do seu projeto Supabase
+3. Rode: `npm run dev` (abre em http://localhost:3000)
 
+## Banco de dados
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+Os arquivos `migration_*.sql` na raiz são aplicados no SQL Editor do Supabase.
+A migração mais recente, `migration_phase0_security_integrity.sql`, fecha o acesso
+sem login, cria as funções de numeração/estoque/rastreio e o bucket de comprovantes.
+Ela é idempotente (pode ser executada de novo sem dano).

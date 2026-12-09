@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { OrderStatus, ServiceOrderItem } from '../types';
 import { FileText, Plus, Trash2, Printer, Send, CreditCard, Banknote, QrCode, Wallet, Check, Save, Sparkles } from 'lucide-react';
+import { uploadPaymentProof, openPaymentProof, removePaymentProof, isLegacyBlobProof } from '../lib/storage';
 
 const Quotes = () => {
   const { orders, parts, updateOrder, clients, user } = useApp();
@@ -17,6 +18,7 @@ const Quotes = () => {
   const [discountLocal, setDiscountLocal] = useState('0');
   const [localItems, setLocalItems] = useState<ServiceOrderItem[]>([]);
   const [installments, setInstallments] = useState(1);
+  const [uploadingProof, setUploadingProof] = useState(false);
 
   useEffect(() => {
     const id = searchParams.get('orderId');
@@ -219,11 +221,35 @@ const Quotes = () => {
     }
   }, [selectedOrder?.id]);
 
-  const handlePaymentProofUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (selectedOrder && e.target.files && e.target.files[0]) {
-      const file = e.target.files[0];
-      const url = URL.createObjectURL(file);
-      updateOrder({ ...selectedOrder, paymentProofUrl: url });
+  const handlePaymentProofUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const input = e.target;
+    const file = input.files?.[0];
+    if (!selectedOrder || !file) return;
+
+    setUploadingProof(true);
+    try {
+      // O arquivo vai para o bucket privado; na OS fica só o caminho dele.
+      const path = await uploadPaymentProof(selectedOrder.id, file);
+      const previous = selectedOrder.paymentProofUrl;
+      const saved = await updateOrder({ ...selectedOrder, paymentProofUrl: path });
+      if (saved && previous && !isLegacyBlobProof(previous)) {
+        removePaymentProof(previous).catch(() => { /* arquivo antigo órfão não bloqueia */ });
+      }
+    } catch (err: any) {
+      console.error('Error uploading payment proof:', err);
+      alert('Erro ao enviar o comprovante: ' + (err.message || String(err)));
+    } finally {
+      setUploadingProof(false);
+      input.value = '';
+    }
+  };
+
+  const handleViewPaymentProof = async () => {
+    if (!selectedOrder?.paymentProofUrl) return;
+    try {
+      await openPaymentProof(selectedOrder.paymentProofUrl);
+    } catch (err: any) {
+      alert('Erro ao abrir o comprovante: ' + (err.message || String(err)));
     }
   };
 
@@ -261,8 +287,8 @@ const Quotes = () => {
     };
 
     try {
-      await updateOrder(updatedOrder);
-      alert('Orçamento salvo com sucesso!');
+      const saved = await updateOrder(updatedOrder);
+      if (saved) alert('Orçamento salvo com sucesso!');
     } catch (err) {
       console.error('Error saving quote:', err);
       alert('Erro ao salvar orçamento.');
@@ -285,7 +311,8 @@ const Quotes = () => {
     const updatedOrder = { ...selectedOrder, items: cleanedItems };
 
     try {
-      await updateOrder(updatedOrder);
+      const saved = await updateOrder(updatedOrder);
+      if (!saved) return;
       setLocalItems(cleanedItems);
       alert('Itens duplicados removidos com sucesso! Quantidade resetada para 1 unidade.');
     } catch (err) {
@@ -873,28 +900,36 @@ const Quotes = () => {
                     <label className="block text-sm font-bold text-slate-700 mb-3">Comprovante de Pagamento</label>
                     <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
                       <div className="relative overflow-hidden inline-block w-full sm:w-auto">
-                        <button className="bg-emerald-600 text-white px-4 py-2 rounded-lg font-bold text-sm hover:bg-emerald-700 transition-colors w-full sm:w-auto">
-                          Escolher Arquivo
+                        <button
+                          type="button"
+                          disabled={uploadingProof}
+                          className="bg-emerald-600 text-white px-4 py-2 rounded-lg font-bold text-sm hover:bg-emerald-700 transition-colors w-full sm:w-auto disabled:opacity-50"
+                        >
+                          {uploadingProof ? 'Enviando...' : 'Escolher Arquivo'}
                         </button>
                         <input
                           type="file"
-                          accept="image/*,.pdf"
+                          accept="image/jpeg,image/png,image/webp,application/pdf"
+                          disabled={uploadingProof}
                           onChange={handlePaymentProofUpload}
                           className="absolute inset-0 opacity-0 cursor-pointer"
                         />
                       </div>
                       
-                      {selectedOrder.paymentProofUrl ? (
+                      {isLegacyBlobProof(selectedOrder.paymentProofUrl) ? (
+                        <p className="text-xs text-amber-600 max-w-xs">
+                          O comprovante anterior foi perdido (era um link temporário do navegador). Envie o arquivo novamente.
+                        </p>
+                      ) : selectedOrder.paymentProofUrl ? (
                         <div className="flex items-center gap-3 bg-white px-3 py-1.5 rounded-lg border border-emerald-200">
                           <Check className="text-emerald-500" size={16} />
-                          <a
-                            href={selectedOrder.paymentProofUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
+                          <button
+                            type="button"
+                            onClick={handleViewPaymentProof}
                             className="text-sm font-medium text-blue-600 hover:underline flex items-center gap-1"
                           >
                             <FileText size={16} /> Ver Comprovante
-                          </a>
+                          </button>
                         </div>
                       ) : (
                         <p className="text-xs text-slate-400">Nenhum arquivo enviado</p>

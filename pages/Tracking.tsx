@@ -4,6 +4,8 @@ import { supabase } from '../lib/supabase';
 import { OrderStatus, ServiceOrder } from '../types';
 import { CheckCircle2, Clock, Wrench, Package, Truck, MessageCircle, AlertCircle } from 'lucide-react';
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 const Tracking = () => {
     const { osId } = useParams();
     const [searchParams] = useSearchParams();
@@ -17,79 +19,62 @@ const Tracking = () => {
     useEffect(() => {
         const fetchOrder = async () => {
             try {
-                if (!osId || !token) {
+                if (!osId || !token || !UUID_RE.test(token)) {
                     setError('Link de rastreio inválido ou incompleto.');
-                    setLoading(false);
                     return;
                 }
 
-                const { data, error: fetchError } = await supabase
-                    .from('service_orders')
-                    .select('*')
-                    .eq('id', osId)
-                    .eq('tracking_token', token)
-                    .maybeSingle();
+                // O acesso público passa por uma função do banco que devolve só os
+                // dados desta OS (validada pelo token) — nunca as tabelas inteiras.
+                const { data, error: rpcError } = await supabase.rpc('get_tracking_order', {
+                    p_order_id: osId,
+                    p_token: token
+                });
 
-                if (fetchError) throw fetchError;
-
-                // Fetch Settings
-                const { data: settingsData } = await supabase
-                    .from('settings')
-                    .select('*')
-                    .eq('id', 'global')
-                    .maybeSingle();
-
-                if (settingsData) {
-                    setSettings({
-                        techPhone: settingsData.tech_phone,
-                        techEmail: settingsData.tech_email,
-                        techName: settingsData.tech_name
-                    });
-                }
-
+                if (rpcError) throw rpcError;
                 if (!data) {
                     setError('Ordem de Serviço não encontrada ou token inválido.');
-                } else {
-                    let itemsWithDetails: any[] = [];
-                    const { data: itemsData } = await supabase
-                        .from('service_order_items')
-                        .select('*, parts(name, code)')
-                        .eq('service_order_id', data.id);
-                    
-                    if (itemsData) {
-                        itemsWithDetails = itemsData.map((item: any) => ({
-                            partId: item.part_id,
-                            quantity: item.quantity,
-                            unitPrice: parseFloat(item.unit_price),
-                            partName: item.parts?.name || 'Item Diverso',
-                            partCode: item.parts?.code || '-'
-                        }));
-                    }
-
-                    // Map database row to ServiceOrder type
-                    const mappedOrder: ServiceOrder & { itemsWithDetails?: any[] } = {
-                        id: data.id,
-                        clientId: data.client_id,
-                        model: data.model,
-                        serialNumber: data.serial_number,
-                        condition: data.condition,
-                        faultDescription: data.fault_description,
-                        accessories: data.accessories || [],
-                        entryDate: data.entry_date,
-                        status: data.status as OrderStatus,
-                        serviceType: data.service_type,
-                        items: data.items || [],
-                        itemsWithDetails: itemsWithDetails,
-                        laborCost: parseFloat(data.labor_cost) || 0,
-                        shippingCost: parseFloat(data.shipping_cost) || 0,
-                        shippingMethod: data.shipping_method,
-                        discount: parseFloat(data.discount) || 0,
-                        photos: data.photos || [],
-                        technicalReport: data.technical_report,
-                        trackingToken: data.tracking_token
-                    };
-                    setOrder(mappedOrder as any);
+                    return;
                 }
+
+                const o = data.order;
+                const contact = data.settings || {};
+                setSettings({
+                    techPhone: contact.tech_phone,
+                    techEmail: contact.tech_email,
+                    techName: contact.tech_name
+                });
+
+                const itemsWithDetails = (data.items || []).map((item: any) => ({
+                    quantity: item.quantity,
+                    unitPrice: Number(item.unit_price),
+                    partName: item.part_name,
+                    partCode: item.part_code
+                }));
+
+                const mappedOrder: ServiceOrder & { itemsWithDetails?: any[] } = {
+                    id: o.id,
+                    clientId: '', // o rastreio público não recebe dados do cliente
+                    model: o.model,
+                    serialNumber: o.serial_number || '',
+                    condition: o.condition || '',
+                    faultDescription: o.fault_description || '',
+                    accessories: o.accessories || [],
+                    entryDate: o.entry_date,
+                    status: o.status as OrderStatus,
+                    serviceType: o.service_type,
+                    items: [],
+                    itemsWithDetails,
+                    laborCost: Number(o.labor_cost) || 0,
+                    laborDescription: o.labor_description || '',
+                    shippingCost: Number(o.shipping_cost) || 0,
+                    shippingMethod: o.shipping_method,
+                    discount: Number(o.discount) || 0,
+                    photos: o.photos || [],
+                    technicalReport: o.technical_report,
+                    trackingToken: token
+                };
+                setOrder(mappedOrder as any);
             } catch (err: any) {
                 console.error('Error fetching tracking data:', err);
                 setError('Ocorreu um erro ao buscar os dados. Tente novamente mais tarde.');
@@ -114,17 +99,24 @@ const Tracking = () => {
         
         try {
             setLoading(true);
-            const { data, error } = await supabase.rpc('update_order_status_public', {
+            const { data: applied, error } = await supabase.rpc('update_order_status_public', {
                 p_order_id: order.id,
                 p_token: token,
                 p_new_status: newStatus
             });
-            
+
             if (error) {
                 console.error(error);
                 throw new Error('Falha ao atualizar o status');
             }
-            
+
+            // O banco só aceita aprovar/recusar enquanto a OS aguarda aprovação.
+            if (applied !== true) {
+                alert('Este orçamento já foi respondido ou não está mais aguardando aprovação. A página será atualizada.');
+                window.location.reload();
+                return;
+            }
+
             setOrder({...order, status: newStatus});
             alert(approved ? 'Orçamento aprovado com sucesso!' : 'Orçamento recusado.');
         } catch(err) {
