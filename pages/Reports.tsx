@@ -3,6 +3,7 @@ import { useApp } from '../context/AppContext';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 import { DollarSign, AlertTriangle, CheckCircle, TrendingUp } from 'lucide-react';
 import { summarizeFinance } from '../lib/finance';
+import { brl } from '../lib/money';
 
 const Reports = () => {
     const { orders } = useApp();
@@ -81,16 +82,16 @@ const Reports = () => {
         <div className="space-y-6">
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                 <div>
-                    <h1 className="text-2xl font-bold text-slate-800">Relatórios de Faturamento</h1>
-                    <p className="text-slate-500 text-sm">Controle financeiro detalhado</p>
+                    <h1 className="text-2xl font-bold text-ink">Relatórios de Faturamento</h1>
+                    <p className="text-muted text-sm">Controle financeiro detalhado</p>
                 </div>
 
                 {/* Filters */}
-                <div className="flex flex-wrap items-center gap-2 bg-white p-2 rounded-lg border border-slate-200 shadow-sm">
+                <div className="flex flex-wrap items-center gap-2 bg-surface p-2 rounded-lg border border-line shadow-sm">
                     <select
                         value={dateFilter}
                         onChange={(e) => setDateFilter(e.target.value as any)}
-                        className="p-2 text-sm border-r border-slate-100 focus:outline-none bg-transparent"
+                        className="p-2 text-sm border-r border-line focus:outline-none bg-transparent"
                     >
                         <option value="month">Este Mês</option>
                         <option value="today">Hoje</option>
@@ -107,7 +108,7 @@ const Reports = () => {
                                 onChange={(e) => setCustomStart(e.target.value)}
                                 className="text-sm p-1 border rounded"
                             />
-                            <span className="text-slate-400">-</span>
+                            <span className="text-muted">-</span>
                             <input
                                 type="date"
                                 value={customEnd}
@@ -121,44 +122,44 @@ const Reports = () => {
 
             {/* Metrics Grid */}
             <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-                <div className="bg-emerald-50 p-6 rounded-xl shadow-sm border border-emerald-100">
+                <div className="bg-brand-50 p-6 rounded-xl shadow-sm border border-brand-100">
                     <div className="flex justify-between items-start mb-2">
-                        <span className="p-2 bg-emerald-100 rounded-lg text-emerald-600"><DollarSign size={20} /></span>
+                        <span className="p-2 bg-brand-100 rounded-lg text-brand-700"><DollarSign size={20} /></span>
                     </div>
-                    <p className="text-sm font-medium text-emerald-800">Receita Total</p>
-                    <h3 className="text-2xl font-bold text-emerald-700">R$ {metrics.revenue.total.toFixed(2)}</h3>
-                    <p className="text-xs text-emerald-600 mt-1">{metrics.countPaid} serviços pagos</p>
+                    <p className="text-sm font-medium text-brand-800">Receita Total</p>
+                    <h3 className="text-2xl font-bold text-brand-700">{brl(metrics.revenue.total)}</h3>
+                    <p className="text-xs text-brand-700 mt-1">{metrics.countPaid} serviços pagos</p>
                 </div>
 
-                <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-100">
-                    <p className="text-xs font-bold text-slate-400 uppercase mb-1">Peças</p>
-                    <h3 className="text-xl font-bold text-slate-800">R$ {metrics.revenue.parts.toFixed(2)}</h3>
-                    <div className="w-full bg-slate-100 h-1 mt-2 rounded-full overflow-hidden">
+                <div className="bg-surface p-6 rounded-xl shadow-sm border border-line">
+                    <p className="text-xs font-bold text-muted uppercase mb-1">Peças</p>
+                    <h3 className="text-xl font-bold text-ink">{brl(metrics.revenue.parts)}</h3>
+                    <div className="w-full bg-surface-2 h-1 mt-2 rounded-full overflow-hidden">
                         <div className="bg-blue-500 h-full" style={{ width: `${(metrics.revenue.parts / metrics.revenue.total || 0) * 100}%` }}></div>
                     </div>
                 </div>
 
-                <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-100">
-                    <p className="text-xs font-bold text-slate-400 uppercase mb-1">Mão de Obra</p>
-                    <h3 className="text-xl font-bold text-slate-800">R$ {metrics.revenue.labor.toFixed(2)}</h3>
-                    <div className="w-full bg-slate-100 h-1 mt-2 rounded-full overflow-hidden">
-                        <div className="bg-emerald-500 h-full" style={{ width: `${(metrics.revenue.labor / metrics.revenue.total || 0) * 100}%` }}></div>
+                <div className="bg-surface p-6 rounded-xl shadow-sm border border-line">
+                    <p className="text-xs font-bold text-muted uppercase mb-1">Mão de Obra</p>
+                    <h3 className="text-xl font-bold text-ink">{brl(metrics.revenue.labor)}</h3>
+                    <div className="w-full bg-surface-2 h-1 mt-2 rounded-full overflow-hidden">
+                        <div className="bg-brand-500 h-full" style={{ width: `${(metrics.revenue.labor / metrics.revenue.total || 0) * 100}%` }}></div>
                     </div>
                 </div>
 
-                <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-100">
-                    <p className="text-xs font-bold text-slate-400 uppercase mb-1">Frete</p>
-                    <h3 className="text-xl font-bold text-slate-800">R$ {metrics.revenue.shipping.toFixed(2)}</h3>
-                    <div className="w-full bg-slate-100 h-1 mt-2 rounded-full overflow-hidden">
+                <div className="bg-surface p-6 rounded-xl shadow-sm border border-line">
+                    <p className="text-xs font-bold text-muted uppercase mb-1">Frete</p>
+                    <h3 className="text-xl font-bold text-ink">{brl(metrics.revenue.shipping)}</h3>
+                    <div className="w-full bg-surface-2 h-1 mt-2 rounded-full overflow-hidden">
                         <div className="bg-indigo-500 h-full" style={{ width: `${(metrics.revenue.shipping / metrics.revenue.total || 0) * 100}%` }}></div>
                     </div>
                 </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-100">
-                    <h3 className="text-lg font-bold text-slate-800 mb-6 flex items-center gap-2">
-                        <TrendingUp size={20} className="text-slate-400" />
+                <div className="bg-surface p-6 rounded-xl shadow-sm border border-line">
+                    <h3 className="text-lg font-bold text-ink mb-6 flex items-center gap-2">
+                        <TrendingUp size={20} className="text-muted" />
                         Detalhamento da Receita
                     </h3>
                     <div className="h-64">
@@ -167,7 +168,7 @@ const Reports = () => {
                                 <CartesianGrid strokeDasharray="3 3" horizontal={false} />
                                 <XAxis type="number" />
                                 <YAxis dataKey="name" type="category" width={80} />
-                                <Tooltip formatter={(value: number) => `R$ ${value.toFixed(2)}`} />
+                                <Tooltip formatter={(value: number) => `${brl(value)}`} />
                                 <Bar dataKey="value" name="Valor (R$)" radius={[0, 4, 4, 0]} barSize={40}>
                                     {
                                         breakdownData.map((entry, index) => (
@@ -180,8 +181,8 @@ const Reports = () => {
                     </div>
                 </div>
 
-                <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-100">
-                    <h3 className="text-lg font-bold text-slate-800 mb-6">Volume de Serviços</h3>
+                <div className="bg-surface p-6 rounded-xl shadow-sm border border-line">
+                    <h3 className="text-lg font-bold text-ink mb-6">Volume de Serviços</h3>
                     <div className="h-64">
                         <ResponsiveContainer width="100%" height="100%">
                             <PieChart>
@@ -205,7 +206,7 @@ const Reports = () => {
                         </ResponsiveContainer>
                     </div>
                     <div className="mt-4 text-center">
-                        <p className="text-sm font-medium text-amber-500">Valor em Garantias (Custo): R$ {metrics.warrantyValue.toFixed(2)}</p>
+                        <p className="text-sm font-medium text-amber-700">Valor em Garantias (Custo): {brl(metrics.warrantyValue)}</p>
                     </div>
                 </div>
             </div>

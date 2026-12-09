@@ -16,7 +16,7 @@
   --line-strong: 203 213 220;
   --ink: 15 23 30;
   --ink-2: 51 65 76;
-  --muted: 100 116 129;
+  --muted: 91 106 120;
   --sidebar: 13 19 23;
   color-scheme: light;
 }
@@ -85,9 +85,26 @@
   }
 }
 
-/* Impressão de orçamentos/OS: sem barras, sem sombras. */
+/* Impressão de orçamentos/OS: sempre em tema claro, sem barras. */
 @media print {
+  :root,
+  .dark {
+    --canvas: 255 255 255;
+    --surface: 255 255 255;
+    --surface-2: 241 245 247;
+    --line: 226 232 236;
+    --line-strong: 203 213 220;
+    --ink: 15 23 30;
+    --ink-2: 51 65 76;
+    --muted: 91 106 120;
+    color-scheme: light;
+  }
   .no-print {
     display: none !important;
   }
+}
+
+/* Legendas do Recharts herdam a cor da série (âmbar/verde claro = ilegível); o rótulo deve ser texto. */
+.recharts-legend-item-text {
+  color: rgb(var(--ink-2)) !important;
 }

@@ -1,4 +1,5 @@
 import animate from 'tailwindcss-animate';
+import plugin from 'tailwindcss/plugin';
 
 // As cores de "papel" (canvas, surface, line, ink, muted) vêm de variáveis CSS
 // definidas em index.css, o que permite o tema escuro sem duplicar classes.
@@ -38,9 +39,6 @@ export default {
       },
       colors: {
         brand,
-        // Transição: as telas antigas usam "emerald". Enquanto não são migradas
-        // (fase 3), ele aponta para a marca para que tudo fique na mesma paleta.
-        emerald: brand,
         // Verde-limão do ponto do logo, só para destaques pontuais.
         lime: { 300: '#c4e9a3', 400: '#a0db74', 500: '#84c456' },
         canvas: token('canvas'),
@@ -83,5 +81,25 @@ export default {
       },
     },
   },
-  plugins: [animate],
+  plugins: [
+    animate,
+    // Telas antigas usam fundos pastel (bg-blue-50, bg-red-100...) e textos escuros
+    // (text-red-700). No tema escuro, pastéis viram translúcidos e os textos clareiam.
+    plugin(({ addComponents, theme }) => {
+      const hex = (h) => {
+        const n = parseInt(h.slice(1), 16);
+        return `${(n >> 16) & 255} ${(n >> 8) & 255} ${n & 255}`;
+      };
+      const rules = {};
+      const hues = ['blue', 'brand', 'amber', 'red', 'green', 'rose', 'purple', 'indigo', 'orange', 'sky', 'teal', 'yellow'];
+      for (const hue of hues) {
+        const c = (shade) => theme(`colors.${hue}.${shade}`);
+        if (!c(500)) continue;
+        for (const s of [50, 100]) rules[`.dark .bg-${hue}-${s}`] = { backgroundColor: `rgb(${hex(c(500))} / ${s === 50 ? 0.12 : 0.2})` };
+        for (const s of [100, 200]) rules[`.dark .border-${hue}-${s}`] = { borderColor: `rgb(${hex(c(500))} / 0.3)` };
+        for (const s of [600, 700, 800, 900]) rules[`.dark .text-${hue}-${s}`] = { color: c(300) };
+      }
+      addComponents(rules);
+    }),
+  ],
 };

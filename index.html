@@ -8,6 +8,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#04b099" />
     <title>MCI Assistência Técnica</title>
+    <script>
+      // Aplica o tema antes da primeira pintura, para não piscar branco no modo escuro.
+      (function () {
+        try {
+          var t = localStorage.getItem('mci-theme');
+          var dark = t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+          document.documentElement.classList.toggle('dark', dark);
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -33,7 +33,7 @@ const Login = () => {
             <img src="/mci-logo.png" alt="MCI Logo" className="w-full h-full object-contain" />
           </div>
           <h1 className="text-xl md:text-2xl font-bold text-white tracking-tight">ASSISTÊNCIA TÉCNICA</h1>
-          <p className="text-slate-400 text-sm">Faça login para acessar o sistema</p>
+          <p className="text-muted text-sm">Faça login para acessar o sistema</p>
         </div>
 
         {error && (
@@ -44,22 +44,22 @@ const Login = () => {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-slate-300 mb-1">Email</label>
+            <label className="block text-sm font-medium text-muted mb-1">Email</label>
             <input
               type="email"
               required
-              className="w-full px-4 py-3 rounded-lg bg-slate-800 border border-slate-700 text-white placeholder-slate-500 focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500 outline-none transition-all"
+              className="w-full px-4 py-3 rounded-lg bg-slate-800 border border-slate-700 text-white placeholder-muted focus:ring-2 focus:ring-brand-500/50 focus:border-brand-500 outline-none transition-all"
               placeholder="tecnico@mci.com"
               value={email}
               onChange={e => setEmail(e.target.value)}
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-slate-300 mb-1">Senha</label>
+            <label className="block text-sm font-medium text-muted mb-1">Senha</label>
             <input
               type="password"
               required
-              className="w-full px-4 py-3 rounded-lg bg-slate-800 border border-slate-700 text-white placeholder-slate-500 focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500 outline-none transition-all"
+              className="w-full px-4 py-3 rounded-lg bg-slate-800 border border-slate-700 text-white placeholder-muted focus:ring-2 focus:ring-brand-500/50 focus:border-brand-500 outline-none transition-all"
               placeholder="••••••••"
               value={password}
               onChange={e => setPassword(e.target.value)}
@@ -67,13 +67,13 @@ const Login = () => {
           </div>
 
           <div className="flex justify-end">
-            <a href="#" className="text-sm text-emerald-400 hover:text-emerald-300 hover:underline">Esqueceu a senha?</a>
+            <a href="#" className="text-sm text-brand-400 hover:text-brand-300 hover:underline">Esqueceu a senha?</a>
           </div>
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 rounded-lg transition-colors shadow-lg shadow-emerald-900/20 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="w-full bg-brand-600 hover:bg-brand-500 text-white font-bold py-3 rounded-lg transition-colors shadow-lg shadow-brand-900/20 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {loading ? 'Entrando...' : 'Entrar'}
           </button>
@@ -81,9 +81,9 @@ const Login = () => {
 
       </div>
 
-      <footer className="mt-8 text-center text-slate-500 text-xs">
+      <footer className="mt-8 text-center text-muted text-xs">
         <p>&copy; {new Date().getFullYear()} MCI. Todos os direitos reservados.</p>
-        <p className="mt-1">Desenvolvido por <span className="font-semibold text-emerald-500">Paulinho Fernando</span></p>
+        <p className="mt-1">Desenvolvido por <span className="font-semibold text-brand-500">Paulinho Fernando</span></p>
       </footer>
     </div>
   );

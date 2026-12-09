@@ -286,14 +286,14 @@ const Maintenance = () => {
         <div>
             <div className="flex justify-between items-center mb-6">
                 <div>
-                    <h1 className="text-2xl font-bold text-slate-800">Manutenção e Segurança</h1>
-                    <p className="text-slate-500">Gerencie backups e segurança dos dados do sistema</p>
+                    <h1 className="text-2xl font-bold text-ink">Manutenção e Segurança</h1>
+                    <p className="text-muted">Gerencie backups e segurança dos dados do sistema</p>
                 </div>
             </div>
 
             {message && (
-                <div className={`mb-6 p-4 rounded-lg flex flex-col gap-2 ${message.type === 'success' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
-                    message.type === 'informative' ? 'bg-blue-50 text-blue-700 border border-blue-200' :
+                <div className={`mb-6 p-4 rounded-lg flex flex-col gap-2 ${message.type === 'success' ? 'bg-brand-50 text-brand-700 border border-brand-200' :
+                    message.type === 'informative' ? 'bg-brand-50 text-brand-700 border border-brand-200' :
                         'bg-red-50 text-red-700 border border-red-200'
                     }`}>
                     <div className="flex items-center gap-3">
@@ -311,14 +311,14 @@ const Maintenance = () => {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 {/* Backup Card */}
-                <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+                <div className="bg-surface rounded-xl shadow-sm border border-line p-6">
                     <div className="flex items-center gap-3 mb-6">
-                        <div className="p-3 bg-blue-50 text-blue-600 rounded-lg">
+                        <div className="p-3 bg-brand-50 text-brand-700 rounded-lg">
                             <Database size={24} />
                         </div>
                         <div>
-                            <h2 className="text-lg font-bold text-slate-800">Backup de Dados</h2>
-                            <p className="text-sm text-slate-500">Exportar dados para segurança</p>
+                            <h2 className="text-lg font-bold text-ink">Backup de Dados</h2>
+                            <p className="text-sm text-muted">Exportar dados para segurança</p>
                         </div>
                     </div>
 
@@ -326,49 +326,49 @@ const Maintenance = () => {
                         <button
                             onClick={() => handleBackup('clients')}
                             disabled={loading !== null}
-                            className="w-full flex items-center justify-between p-4 border border-slate-200 rounded-lg hover:border-blue-400 hover:bg-blue-50 transition-all group"
+                            className="w-full flex items-center justify-between p-4 border border-line rounded-lg hover:border-brand-400 hover:bg-brand-50 transition-all group"
                         >
                             <div className="flex items-center gap-3">
-                                <Users size={20} className="text-slate-400 group-hover:text-blue-600" />
+                                <Users size={20} className="text-muted group-hover:text-brand-700" />
                                 <div className="text-left">
-                                    <p className="font-semibold text-slate-700 group-hover:text-blue-700">Clientes</p>
-                                    <p className="text-xs text-slate-500">Exportar cadastro de clientes</p>
+                                    <p className="font-semibold text-ink-2 group-hover:text-brand-700">Clientes</p>
+                                    <p className="text-xs text-muted">Exportar cadastro de clientes</p>
                                 </div>
                             </div>
-                            {loading === 'clients' ? <Loader2 className="animate-spin text-blue-600" /> : <Download size={18} className="text-slate-400 group-hover:text-blue-600" />}
+                            {loading === 'clients' ? <Loader2 className="animate-spin text-brand-700" /> : <Download size={18} className="text-muted group-hover:text-brand-700" />}
                         </button>
 
                         <button
                             onClick={() => handleBackup('orders')}
                             disabled={loading !== null}
-                            className="w-full flex items-center justify-between p-4 border border-slate-200 rounded-lg hover:border-blue-400 hover:bg-blue-50 transition-all group"
+                            className="w-full flex items-center justify-between p-4 border border-line rounded-lg hover:border-brand-400 hover:bg-brand-50 transition-all group"
                         >
                             <div className="flex items-center gap-3">
-                                <Wrench size={20} className="text-slate-400 group-hover:text-blue-600" />
+                                <Wrench size={20} className="text-muted group-hover:text-brand-700" />
                                 <div className="text-left">
-                                    <p className="font-semibold text-slate-700 group-hover:text-blue-700">Ordens de Serviço</p>
-                                    <p className="text-xs text-slate-500">Exportar histórico de serviços</p>
+                                    <p className="font-semibold text-ink-2 group-hover:text-brand-700">Ordens de Serviço</p>
+                                    <p className="text-xs text-muted">Exportar histórico de serviços</p>
                                 </div>
                             </div>
-                            {loading === 'orders' ? <Loader2 className="animate-spin text-blue-600" /> : <Download size={18} className="text-slate-400 group-hover:text-blue-600" />}
+                            {loading === 'orders' ? <Loader2 className="animate-spin text-brand-700" /> : <Download size={18} className="text-muted group-hover:text-brand-700" />}
                         </button>
 
                         <button
                             onClick={() => handleBackup('inventory')}
                             disabled={loading !== null}
-                            className="w-full flex items-center justify-between p-4 border border-slate-200 rounded-lg hover:border-blue-400 hover:bg-blue-50 transition-all group"
+                            className="w-full flex items-center justify-between p-4 border border-line rounded-lg hover:border-brand-400 hover:bg-brand-50 transition-all group"
                         >
                             <div className="flex items-center gap-3">
-                                <Package size={20} className="text-slate-400 group-hover:text-blue-600" />
+                                <Package size={20} className="text-muted group-hover:text-brand-700" />
                                 <div className="text-left">
-                                    <p className="font-semibold text-slate-700 group-hover:text-blue-700">Estoque</p>
-                                    <p className="text-xs text-slate-500">Exportar todos os produtos</p>
+                                    <p className="font-semibold text-ink-2 group-hover:text-brand-700">Estoque</p>
+                                    <p className="text-xs text-muted">Exportar todos os produtos</p>
                                 </div>
                             </div>
-                            {loading === 'inventory' ? <Loader2 className="animate-spin text-blue-600" /> : <Download size={18} className="text-slate-400 group-hover:text-blue-600" />}
+                            {loading === 'inventory' ? <Loader2 className="animate-spin text-brand-700" /> : <Download size={18} className="text-muted group-hover:text-brand-700" />}
                         </button>
 
-                        <div className="pt-4 border-t border-slate-100">
+                        <div className="pt-4 border-t border-line">
                             <button
                                 onClick={() => handleBackup('full')}
                                 disabled={loading !== null}
@@ -382,14 +382,14 @@ const Maintenance = () => {
                 </div>
 
                 {/* Database Tools Card */}
-                <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+                <div className="bg-surface rounded-xl shadow-sm border border-line p-6">
                     <div className="flex items-center gap-3 mb-6">
-                        <div className="p-3 bg-amber-50 text-amber-600 rounded-lg">
+                        <div className="p-3 bg-amber-50 text-amber-700 rounded-lg">
                             <Wrench size={24} />
                         </div>
                         <div>
-                            <h2 className="text-lg font-bold text-slate-800">Ferramentas de Banco de Dados</h2>
-                            <p className="text-sm text-slate-500">Correções e manutenção estrutural</p>
+                            <h2 className="text-lg font-bold text-ink">Ferramentas de Banco de Dados</h2>
+                            <p className="text-sm text-muted">Correções e manutenção estrutural</p>
                         </div>
                     </div>
 
@@ -397,16 +397,16 @@ const Maintenance = () => {
                         <button
                             onClick={handleMigrateParts}
                             disabled={loading !== null}
-                            className="w-full flex items-center justify-between p-4 border border-slate-200 rounded-lg hover:border-amber-400 hover:bg-amber-50 transition-all group"
+                            className="w-full flex items-center justify-between p-4 border border-line rounded-lg hover:border-amber-400 hover:bg-amber-50 transition-all group"
                         >
                             <div className="flex items-center gap-3">
-                                <Database size={20} className="text-slate-400 group-hover:text-amber-600" />
+                                <Database size={20} className="text-muted group-hover:text-amber-700" />
                                 <div className="text-left">
-                                    <p className="font-semibold text-slate-700 group-hover:text-amber-700">Unificar Tabelas de Peças</p>
-                                    <p className="text-xs text-slate-500">Corrigir erro de peças Astera/Cream não aparecendo</p>
+                                    <p className="font-semibold text-ink-2 group-hover:text-amber-700">Unificar Tabelas de Peças</p>
+                                    <p className="text-xs text-muted">Corrigir erro de peças Astera/Cream não aparecendo</p>
                                 </div>
                             </div>
-                            {loading === 'migration' ? <Loader2 className="animate-spin text-amber-600" /> : <CheckCircle size={18} className="text-slate-400 group-hover:text-amber-600" />}
+                            {loading === 'migration' ? <Loader2 className="animate-spin text-amber-700" /> : <CheckCircle size={18} className="text-muted group-hover:text-amber-700" />}
                         </button>
                     </div>
                 </div>
@@ -415,43 +415,43 @@ const Maintenance = () => {
             </div>
 
             {/* Technician Settings Card */}
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 md:col-span-2">
+            <div className="bg-surface rounded-xl shadow-sm border border-line p-6 md:col-span-2">
                 <div className="flex items-center gap-3 mb-6">
-                    <div className="p-3 bg-emerald-50 text-emerald-600 rounded-lg">
+                    <div className="p-3 bg-brand-50 text-brand-700 rounded-lg">
                         <Users size={24} />
                     </div>
                     <div>
-                        <h2 className="text-lg font-bold text-slate-800">Dados do Técnico (Rastreamento)</h2>
-                        <p className="text-sm text-slate-500">Estas informações aparecerão no link de rastreio para o cliente</p>
+                        <h2 className="text-lg font-bold text-ink">Dados do Técnico (Rastreamento)</h2>
+                        <p className="text-sm text-muted">Estas informações aparecerão no link de rastreio para o cliente</p>
                     </div>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                     <div>
-                        <label className="block text-sm font-bold text-slate-700 mb-2">Nome do Técnico</label>
+                        <label className="block text-sm font-bold text-ink-2 mb-2">Nome do Técnico</label>
                         <input
                             type="text"
-                            className="w-full p-3 bg-slate-50 border rounded-lg outline-none focus:ring-2 focus:ring-emerald-500/20"
+                            className="w-full p-3 bg-surface-2 border rounded-lg outline-none focus:ring-2 focus:ring-brand-500/20"
                             value={techData.techName}
                             onChange={(e) => setTechData({ ...techData, techName: e.target.value })}
                             placeholder="Ex: Técnico Responsável"
                         />
                     </div>
                     <div>
-                        <label className="block text-sm font-bold text-slate-700 mb-2">E-mail de Contato</label>
+                        <label className="block text-sm font-bold text-ink-2 mb-2">E-mail de Contato</label>
                         <input
                             type="email"
-                            className="w-full p-3 bg-slate-50 border rounded-lg outline-none focus:ring-2 focus:ring-emerald-500/20"
+                            className="w-full p-3 bg-surface-2 border rounded-lg outline-none focus:ring-2 focus:ring-brand-500/20"
                             value={techData.techEmail}
                             onChange={(e) => setTechData({ ...techData, techEmail: e.target.value })}
                             placeholder="os@mcistore.com.br"
                         />
                     </div>
                     <div>
-                        <label className="block text-sm font-bold text-slate-700 mb-2">WhatsApp (DDI+DDD+Número)</label>
+                        <label className="block text-sm font-bold text-ink-2 mb-2">WhatsApp (DDI+DDD+Número)</label>
                         <input
                             type="text"
-                            className="w-full p-3 bg-slate-50 border rounded-lg outline-none focus:ring-2 focus:ring-emerald-500/20"
+                            className="w-full p-3 bg-surface-2 border rounded-lg outline-none focus:ring-2 focus:ring-brand-500/20"
                             value={techData.techPhone}
                             onChange={(e) => setTechData({ ...techData, techPhone: e.target.value })}
                             placeholder="5511999999999"
@@ -463,7 +463,7 @@ const Maintenance = () => {
                     <button
                         onClick={handleSaveSettings}
                         disabled={loading === 'settings'}
-                        className="bg-emerald-600 text-white px-8 py-3 rounded-xl font-bold hover:bg-emerald-700 transition-all shadow-lg shadow-emerald-600/20 flex items-center gap-2"
+                        className="bg-brand-600 text-white px-8 py-3 rounded-xl font-bold hover:bg-brand-700 transition-all shadow-lg shadow-brand-600/20 flex items-center gap-2"
                     >
                         {loading === 'settings' ? <Loader2 className="animate-spin" size={20} /> : <CheckCircle size={20} />}
                         Salvar Configurações

@@ -1,0 +1,97 @@
+/** Dados fictícios do modo demo. Nada aqui vem do banco real. */
+const day = 86_400_000;
+const ago = (d: number) => new Date(Date.now() - d * day).toISOString();
+
+export const brands = [
+  { id: 'b1', name: 'Aputure', logo_url: '/aputure-logo.png' },
+  { id: 'b2', name: 'Amaran', logo_url: null },
+  { id: 'b3', name: 'Creamsource', logo_url: '/creamsource-logo.png' },
+  { id: 'b4', name: 'Astera', logo_url: '/astera-logo.png' },
+];
+
+const partDefs: [string, string, string, number, number, number, string, string][] = [
+  // nome, código, categoria, qtd, mín, preço, local, marca
+  ['Fonte 24V LS 600d', 'AP-PS-600', 'Fonte', 14, 4, 890, 'A1-02', 'b1'],
+  ['Placa LED LS 600d Pro', 'AP-LED-600', 'Placa LED', 3, 4, 2450, 'A1-04', 'b1'],
+  ['Ventoinha 80mm', 'AP-FAN-80', 'Refrigeração', 22, 8, 65, 'A2-01', 'b1'],
+  ['Controlador Principal 300x', 'AP-CTL-300', 'Controlador', 5, 3, 1380, 'A1-05', 'b1'],
+  ['Cabo de Energia 5m', 'AP-CAB-5', 'Cabos', 40, 10, 48, 'B1-01', 'b1'],
+  ['Yoke Suporte 300d', 'AP-YOKE-300', 'Mecânica', 9, 3, 320, 'B2-03', 'b1'],
+  ['Display OLED 300x', 'AP-OLED-300', 'Display', 2, 3, 410, 'A1-07', 'b1'],
+  ['Conector XLR 4 pinos', 'AP-XLR4', 'Conectores', 60, 20, 22, 'B1-04', 'b1'],
+  ['Fonte 24V 120d II', 'AM-PS-120', 'Fonte', 11, 4, 540, 'C1-01', 'b2'],
+  ['Placa LED 200x S', 'AM-LED-200', 'Placa LED', 6, 3, 1190, 'C1-02', 'b2'],
+  ['Refletor 35°', 'AM-REF-35', 'Óptica', 18, 6, 140, 'C2-01', 'b2'],
+  ['Ventoinha 60mm', 'AM-FAN-60', 'Refrigeração', 4, 6, 52, 'C2-02', 'b2'],
+  ['Bateria V-Mount adaptador', 'AM-VM', 'Energia', 7, 3, 260, 'C2-04', 'b2'],
+  ['Módulo LED XT 26', 'CS-LED-XT26', 'Placa LED', 8, 3, 3200, 'D1-01', 'b3'],
+  ['Driver 48V XT', 'CS-DRV-48', 'Fonte', 5, 2, 1750, 'D1-03', 'b3'],
+  ['Difusor Softbox XT', 'CS-DIF-XT', 'Óptica', 12, 4, 380, 'D2-01', 'b3'],
+  ['Placa Controle Titan', 'AS-CTL-TT', 'Controlador', 1, 2, 2890, 'E1-01', 'b4'],
+  ['Tubo Titan 1m', 'AS-TUBE-1', 'Mecânica', 15, 5, 950, 'E1-03', 'b4'],
+  ['Bateria Titan', 'AS-BAT-TT', 'Energia', 10, 4, 640, 'E2-01', 'b4'],
+  ['Parafuso M4 (kit 50)', 'GE-M4-50', 'Fixação', 90, 30, 15, 'F1-01', 'b1'],
+];
+export const parts = partDefs.map(([name, code, category, quantity, min_stock, price, location, brand_id], i) => ({
+  id: `p${i + 1}`, name, code, category, quantity, min_stock, price, location, brand_id,
+  units_per_package: 1, image_url: null, manufacturer: null,
+}));
+
+export const clients = [
+  { id: 'c1', name: 'Estúdio Luz & Cena Ltda', document: '12.345.678/0001-90', email: 'contato@luzecena.com.br', phone: '(11) 98765-4321', address: 'Rua Augusta, 1200, São Paulo - SP', city: 'São Paulo', state: 'SP', zip_code: '01304-001', street: 'Rua Augusta', number: '1200', neighborhood: 'Consolação' },
+  { id: 'c2', name: 'Marina Albuquerque', document: '123.456.789-09', email: 'marina.alb@email.com', phone: '(21) 99888-1122', address: 'Av. Atlântica, 500, Rio de Janeiro - RJ', city: 'Rio de Janeiro', state: 'RJ' },
+  { id: 'c3', name: 'Cine Produtora Horizonte', document: '98.765.432/0001-10', email: 'tec@horizonte.tv', phone: '(31) 3344-5566', address: 'Rua da Bahia, 90, Belo Horizonte - MG', city: 'Belo Horizonte', state: 'MG' },
+  { id: 'c4', name: 'Rafael Tonelli', document: '987.654.321-00', email: 'rafael@tonelli.foto', phone: '(41) 99777-3030', address: 'Rua XV, 45, Curitiba - PR', city: 'Curitiba', state: 'PR' },
+  { id: 'c5', name: 'Locadora Foco Alto', document: '45.678.912/0001-33', email: 'locacao@focoalto.com', phone: '(11) 4002-8922', address: 'Av. Paulista, 2000, São Paulo - SP', city: 'São Paulo', state: 'SP' },
+  { id: 'c6', name: 'Beatriz Nogueira', document: '321.654.987-11', email: 'bia.nog@email.com', phone: '(51) 98123-4567', address: 'Rua Padre Chagas, 12, Porto Alegre - RS', city: 'Porto Alegre', state: 'RS' },
+];
+
+type O = [string, string, string, string, number, string, number, number, number, string, string, [string, number, number][]];
+const orderDefs: O[] = [
+  // id, cliente, modelo, status, dias atrás, tipo, mão de obra, frete, desconto %, defeito, laudo, itens[partId, qtd, preço]
+  ['OS-2026-0001', 'c1', 'LS 600d Pro', 'Recebido', 0, 'Paid', 0, 0, 0, 'Não liga, sem resposta no controle.', '', []],
+  ['OS-2026-0002', 'c2', 'LS 300x', 'Em Análise', 1, 'Paid', 0, 0, 0, 'Ventoinha com ruído alto e desliga por temperatura.', '', []],
+  ['OS-2026-0003', 'c3', 'Amaran 200x S', 'Aguardando Aprovação', 2, 'Paid', 180, 45, 10, 'Intensidade oscila.', 'Placa LED com pontos queimados. Recomendada troca.', [['p10', 1, 1190], ['p12', 1, 52]]],
+  ['OS-2026-0004', 'c1', 'LS 600d', 'Em Reparo', 4, 'Paid', 220, 0, 5, 'Fonte estala ao ligar.', 'Fonte substituída; testes de carga em andamento.', [['p1', 1, 890]]],
+  ['OS-2026-0005', 'c5', 'Titan Tube', 'Aguardando Peça', 6, 'Warranty', 0, 0, 0, 'Pixels apagados no segmento 3.', 'Aguardando placa de controle importada.', [['p17', 1, 2890]]],
+  ['OS-2026-0006', 'c4', 'LS 300d II', 'Pronto', 9, 'Paid', 150, 38, 0, 'Display apagado.', 'Display OLED trocado.', [['p7', 1, 410]]],
+  ['OS-2026-0007', 'c6', 'Amaran 100x', 'Entregue', 15, 'Paid', 120, 30, 0, 'Não carrega bateria.', 'Adaptador V-Mount substituído.', [['p13', 1, 260]]],
+  ['OS-2026-0008', 'c3', 'XT26', 'Entregue', 22, 'Paid', 400, 0, 8, 'Cor desbalanceada.', 'Módulo LED trocado e recalibrado.', [['p14', 1, 3200], ['p16', 1, 380]]],
+  ['OS-2026-0009', 'c5', 'LS 600d Pro', 'Pronto', 3, 'Warranty', 0, 0, 0, 'Ventoinha travada.', 'Ventoinhas substituídas em garantia.', [['p3', 2, 65]]],
+  ['OS-2026-0010', 'c2', 'LS 300x', 'Devolução', 12, 'Paid', 0, 0, 0, 'Orçamento recusado pelo cliente.', 'Equipamento devolvido sem reparo.', []],
+  ['OS-2026-0011', 'c1', 'Amaran 120d II', 'Entregue', 35, 'Paid', 200, 40, 0, 'Fonte queimada.', 'Fonte trocada.', [['p9', 1, 540]]],
+  ['OS-2026-0012', 'c4', 'LS 600d', 'Entregue', 48, 'Paid', 90, 0, 0, 'Cabo de energia danificado.', 'Cabo substituído.', [['p5', 1, 48]]],
+  ['OS-2026-0013', 'c6', 'Titan Tube', 'Em Reparo', 5, 'Paid', 260, 55, 0, 'Bateria não segura carga.', 'Bateria substituída; teste de autonomia.', [['p19', 1, 640]]],
+];
+export const service_orders = orderDefs.map(([id, client_id, model, status, d, service_type, labor_cost, shipping_cost, discount, fault, report], i) => ({
+  id, client_id, model, status, service_type, labor_cost, shipping_cost, discount,
+  serial_number: `SN${(48210 + i * 37).toString()}`, condition: 'Usado, riscos leves', fault_description: fault,
+  accessories: i % 2 ? ['Cabo de energia'] : ['Cabo de energia', 'Case'], entry_date: ago(d), created_at: ago(d),
+  labor_description: labor_cost ? 'Diagnóstico, reparo e testes de bancada' : '', shipping_method: shipping_cost ? 'Sedex' : null,
+  technical_report: report, photos: [], payment_method: null, payment_proof_url: null, invoice_number: null,
+  stock_deducted: ['Em Reparo', 'Pronto', 'Entregue', 'Aguardando Peça'].includes(status),
+  tracking_token: `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
+}));
+export const service_order_items = orderDefs.flatMap(([id, , , , , , , , , , , items], i) =>
+  items.map(([part_id, quantity, unit_price], j) => ({ id: `soi-${i}-${j}`, service_order_id: id, part_id, quantity, unit_price: String(unit_price) })));
+
+export const purchase_orders = [
+  { id: 'OC-2026-0001', client_id: 'c5', entry_date: ago(2), created_at: ago(2), status: 'Pendente', total_amount: 1330, payment_method: 'PIX', discount_percentage: 5, shipping_cost: 65, shipping_type: 'Transportadora', stock_deducted: false },
+  { id: 'OC-2026-0002', client_id: 'c3', entry_date: ago(8), created_at: ago(8), status: 'Pago', total_amount: 3200, payment_method: 'Cartão de Crédito (3x)', discount_percentage: 0, shipping_cost: 0, shipping_type: 'Retirada', stock_deducted: true },
+  { id: 'OC-2026-0003', client_id: 'c1', entry_date: ago(20), created_at: ago(20), status: 'Entregue', total_amount: 540, payment_method: 'PIX', discount_percentage: 0, shipping_cost: 0, shipping_type: 'Retirada', stock_deducted: true },
+];
+export const purchase_order_items = [
+  { id: 'poi1', purchase_order_id: 'OC-2026-0001', part_id: 'p3', quantity: 10, unit_price: '65' },
+  { id: 'poi2', purchase_order_id: 'OC-2026-0001', part_id: 'p5', quantity: 10, unit_price: '48' },
+  { id: 'poi3', purchase_order_id: 'OC-2026-0002', part_id: 'p14', quantity: 1, unit_price: '3200' },
+  { id: 'poi4', purchase_order_id: 'OC-2026-0003', part_id: 'p9', quantity: 1, unit_price: '540' },
+];
+
+export const settings = [{ id: 'global', tech_name: 'MCI Assistência Técnica', tech_email: 'tecnico@mci.example', tech_phone: '5511999990000' }];
+export const profiles = [{ id: 'demo-user', is_master: true }];
+
+export const storageFiles = [
+  { name: 'Manual_LS600d.pdf', id: 'f1', created_at: ago(30), metadata: { size: 4_200_000, mimetype: 'application/pdf' } },
+  { name: 'Firmware_300x_v2.1.zip', id: 'f2', created_at: ago(12), metadata: { size: 18_500_000, mimetype: 'application/zip' } },
+  { name: 'Esquema_Fonte_24V.png', id: 'f3', created_at: ago(5), metadata: { size: 820_000, mimetype: 'image/png' } },
+];

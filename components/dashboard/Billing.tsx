@@ -14,11 +14,11 @@ interface BillingProps {
 }
 
 const StatCard = ({ title, value, subtext, icon, color }: any) => (
-    <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-100 flex items-start justify-between">
+    <div className="bg-surface p-6 rounded-xl shadow-sm border border-line flex items-start justify-between">
         <div>
-            <p className="text-sm text-slate-500 font-medium mb-1">{title}</p>
-            <h3 className="text-3xl font-bold text-slate-800">{value}</h3>
-            {subtext && <p className="text-xs text-slate-400 mt-1">{subtext}</p>}
+            <p className="text-sm text-muted font-medium mb-1">{title}</p>
+            <h3 className="text-3xl font-bold text-ink">{value}</h3>
+            {subtext && <p className="text-xs text-muted mt-1">{subtext}</p>}
         </div>
         <div className={`p-3 rounded-lg ${color} text-white`}>
             {icon}
@@ -75,30 +75,30 @@ const Billing: React.FC<BillingProps> = ({ orders, purchaseOrders }) => {
 
     return (
         <div className="space-y-6">
-            <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-100 flex flex-col md:flex-row items-center justify-between gap-4">
-                <div className="flex items-center gap-2 text-slate-600">
+            <div className="bg-surface p-4 rounded-xl shadow-sm border border-line flex flex-col md:flex-row items-center justify-between gap-4">
+                <div className="flex items-center gap-2 text-ink-2">
                     <Filter size={20} />
                     <span className="font-medium">Filtrar por data:</span>
                 </div>
 
                 <div className="flex flex-col md:flex-row items-center gap-4 w-full md:w-auto">
                     <div className="flex items-center gap-2 w-full md:w-auto">
-                        <label className="text-sm text-slate-500 whitespace-nowrap">De:</label>
+                        <label className="text-sm text-muted whitespace-nowrap">De:</label>
                         <input
                             type="date"
                             value={startDate}
                             onChange={(e) => setStartDate(e.target.value)}
-                            className="w-full md:w-auto px-3 py-2 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                            className="w-full md:w-auto px-3 py-2 border border-line rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
                         />
                     </div>
 
                     <div className="flex items-center gap-2 w-full md:w-auto">
-                        <label className="text-sm text-slate-500 whitespace-nowrap">Até:</label>
+                        <label className="text-sm text-muted whitespace-nowrap">Até:</label>
                         <input
                             type="date"
                             value={endDate}
                             onChange={(e) => setEndDate(e.target.value)}
-                            className="w-full md:w-auto px-3 py-2 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                            className="w-full md:w-auto px-3 py-2 border border-line rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
                         />
                     </div>
 
@@ -120,7 +120,7 @@ const Billing: React.FC<BillingProps> = ({ orders, purchaseOrders }) => {
                     value={formatCurrency(stats.revenue.total)}
                     subtext={startDate || endDate ? "No período selecionado" : "Ordens finalizadas ou entregues"}
                     icon={<DollarSign size={24} />}
-                    color="bg-emerald-500"
+                    color="bg-brand-500"
                 />
                 <StatCard
                     title="Faturamento Pendente"
@@ -138,26 +138,26 @@ const Billing: React.FC<BillingProps> = ({ orders, purchaseOrders }) => {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-100">
-                    <p className="text-xs text-slate-500 font-medium mb-1">Custo de Garantia</p>
-                    <h3 className="text-xl font-bold text-slate-800">{formatCurrency(stats.warrantyCost)}</h3>
+                <div className="bg-surface p-4 rounded-xl shadow-sm border border-line">
+                    <p className="text-xs text-muted font-medium mb-1">Custo de Garantia</p>
+                    <h3 className="text-xl font-bold text-ink">{formatCurrency(stats.warrantyCost)}</h3>
                 </div>
-                <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-100">
-                    <p className="text-xs text-slate-500 font-medium mb-1">Em Peças</p>
-                    <h3 className="text-xl font-bold text-slate-800">{formatCurrency(stats.revenue.parts)}</h3>
+                <div className="bg-surface p-4 rounded-xl shadow-sm border border-line">
+                    <p className="text-xs text-muted font-medium mb-1">Em Peças</p>
+                    <h3 className="text-xl font-bold text-ink">{formatCurrency(stats.revenue.parts)}</h3>
                 </div>
-                <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-100">
-                    <p className="text-xs text-slate-500 font-medium mb-1">Em Mão de Obra</p>
-                    <h3 className="text-xl font-bold text-slate-800">{formatCurrency(stats.revenue.labor)}</h3>
+                <div className="bg-surface p-4 rounded-xl shadow-sm border border-line">
+                    <p className="text-xs text-muted font-medium mb-1">Em Mão de Obra</p>
+                    <h3 className="text-xl font-bold text-ink">{formatCurrency(stats.revenue.labor)}</h3>
                 </div>
-                <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-100">
-                    <p className="text-xs text-slate-500 font-medium mb-1">Em Frete</p>
-                    <h3 className="text-xl font-bold text-slate-800">{formatCurrency(stats.revenue.shipping)}</h3>
+                <div className="bg-surface p-4 rounded-xl shadow-sm border border-line">
+                    <p className="text-xs text-muted font-medium mb-1">Em Frete</p>
+                    <h3 className="text-xl font-bold text-ink">{formatCurrency(stats.revenue.shipping)}</h3>
                 </div>
             </div>
 
-            <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-100">
-                <h2 className="text-lg font-bold text-slate-800 mb-6">Receita Mensal</h2>
+            <div className="bg-surface p-6 rounded-xl shadow-sm border border-line">
+                <h2 className="text-lg font-bold text-ink mb-6">Receita Mensal</h2>
                 <div className="h-80">
                     <ResponsiveContainer width="100%" height="100%">
                         <AreaChart data={stats.monthly}>

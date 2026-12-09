@@ -123,3 +123,35 @@ export const ConfirmDialog = ({
     </div>
   </Modal>
 );
+
+/**
+ * Casca para modais com conteúdo próprio: dá a um painel existente o
+ * comportamento de diálogo (foco preso, Esc, fundo inerte, rolagem travada)
+ * sem reescrever o que há dentro. O modal é "aberto" enquanto estiver montado.
+ */
+export const ModalShell = ({ onClose, label, children }: { onClose: () => void; label?: string; children: React.ReactNode }) => {
+  const ref = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = ref.current;
+    if (dialog && !dialog.open) dialog.showModal();
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, []);
+
+  return (
+    <dialog
+      ref={ref}
+      aria-label={label}
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      className="fixed inset-0 m-0 h-full max-h-none w-full max-w-none items-center justify-center bg-transparent p-4 text-ink backdrop:bg-black/50 open:flex open:animate-fade-in"
+    >
+      {children}
+    </dialog>
+  );
+};

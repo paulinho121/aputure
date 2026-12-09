@@ -14,7 +14,7 @@ import PurchaseOrders from './pages/PurchaseOrders';
 import Cloud from './pages/Cloud';
 import Tracking from './pages/Tracking';
 import { Loader2 } from 'lucide-react';
-import { Toaster } from './components/ui';
+import { Toaster, ConfirmHost } from './components/ui';
 
 // Galeria do sistema de design: existe só em desenvolvimento e não entra no build.
 const DesignKit = import.meta.env.DEV ? React.lazy(() => import('./pages/DesignKit')) : null;
@@ -111,6 +111,7 @@ const App = () => {
         <AppContent />
       </Router>
       <Toaster />
+      <ConfirmHost />
     </AppProvider>
   );
 };

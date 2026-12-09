@@ -10,10 +10,10 @@ import Billing from '../components/dashboard/Billing';
 import { isInProgress } from '../lib/status';
 
 const StatCard = ({ title, value, icon, color }: any) => (
-  <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-100 flex items-start justify-between">
+  <div className="bg-surface p-6 rounded-xl shadow-sm border border-line flex items-start justify-between">
     <div>
-      <p className="text-sm text-slate-500 font-medium mb-1">{title}</p>
-      <h3 className="text-3xl font-bold text-slate-800">{value}</h3>
+      <p className="text-sm text-muted font-medium mb-1">{title}</p>
+      <h3 className="text-3xl font-bold text-ink">{value}</h3>
     </div>
     <div className={`p-3 rounded-lg ${color} text-white`}>
       {icon}
@@ -49,7 +49,7 @@ const DashboardOverview = ({ activeRepairs, pendingQuotes, lowStock, partsLength
           title="Clientes Ativos"
           value={activeClients.toString()}
           icon={<Users className="text-white" size={24} />}
-          color="bg-emerald-500"
+          color="bg-brand-500"
         />
         <StatCard
           title="Peças Totais"
@@ -66,20 +66,20 @@ const DashboardOverview = ({ activeRepairs, pendingQuotes, lowStock, partsLength
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 bg-white p-6 rounded-xl shadow-sm border border-slate-100">
+        <div className="lg:col-span-2 bg-surface p-6 rounded-xl shadow-sm border border-line">
           <div className="flex items-center justify-between mb-6">
-            <h2 className="text-lg font-bold text-slate-800">Status dos Serviços</h2>
-            <div className="flex bg-slate-100 p-1 rounded-lg">
+            <h2 className="text-lg font-bold text-ink">Status dos Serviços</h2>
+            <div className="flex bg-surface-2 p-1 rounded-lg">
               <button
                 onClick={() => setChartType('bar')}
-                className={`p-1.5 rounded-md transition-all ${chartType === 'bar' ? 'bg-white shadow-sm text-blue-600' : 'text-slate-500 hover:text-slate-700'}`}
+                className={`p-1.5 rounded-md transition-all ${chartType === 'bar' ? 'bg-surface shadow-sm text-brand-700' : 'text-muted hover:text-ink-2'}`}
                 title="Gráfico de Barras"
               >
                 <BarIcon size={18} />
               </button>
               <button
                 onClick={() => setChartType('pie')}
-                className={`p-1.5 rounded-md transition-all ${chartType === 'pie' ? 'bg-white shadow-sm text-blue-600' : 'text-slate-500 hover:text-slate-700'}`}
+                className={`p-1.5 rounded-md transition-all ${chartType === 'pie' ? 'bg-surface shadow-sm text-brand-700' : 'text-muted hover:text-ink-2'}`}
                 title="Gráfico de Pizza"
               >
                 <PieIcon size={18} />
@@ -128,18 +128,18 @@ const DashboardOverview = ({ activeRepairs, pendingQuotes, lowStock, partsLength
           </div>
         </div>
 
-        <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-100">
-          <h2 className="text-lg font-bold text-slate-800 mb-4">Entradas Recentes</h2>
+        <div className="bg-surface p-6 rounded-xl shadow-sm border border-line">
+          <h2 className="text-lg font-bold text-ink mb-4">Entradas Recentes</h2>
           <div className="space-y-4">
             {recentOrders.map((order: any) => (
-              <div key={order.id} className="flex items-center justify-between border-b border-slate-50 pb-3 last:border-0 last:pb-0">
+              <div key={order.id} className="flex items-center justify-between border-b border-line pb-3 last:border-0 last:pb-0">
                 <div>
-                  <p className="font-medium text-slate-800">{order.model}</p>
-                  <p className="text-xs text-slate-500">{order.id} • {new Date(order.entryDate).toLocaleDateString()}</p>
+                  <p className="font-medium text-ink">{order.model}</p>
+                  <p className="text-xs text-muted">{order.id} • {new Date(order.entryDate).toLocaleDateString()}</p>
                 </div>
                 <span className={`px-2 py-1 text-xs rounded-full font-medium ${order.status === OrderStatus.COMPLETED ? 'bg-green-100 text-green-700' :
                   order.status === OrderStatus.WAITING_APPROVAL ? 'bg-amber-100 text-amber-700' :
-                    'bg-slate-100 text-slate-600'
+                    'bg-surface-2 text-ink-2'
                   }`}>
                   {order.status}
                 </span>
@@ -179,16 +179,16 @@ const Dashboard = () => {
     <div className="space-y-6">
       <div className="flex flex-col gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800">Dashboard</h1>
-          <p className="text-slate-500 text-sm">Visão geral da assistência</p>
+          <h1 className="text-2xl font-bold text-ink">Dashboard</h1>
+          <p className="text-muted text-sm">Visão geral da assistência</p>
         </div>
 
-        <div className="flex bg-white p-1 rounded-lg border border-slate-200 shadow-sm w-full md:w-auto">
+        <div className="flex bg-surface p-1 rounded-lg border border-line shadow-sm w-full md:w-auto">
           <button
             onClick={() => setActiveTab('overview')}
             className={`flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-colors flex-1 md:flex-initial ${activeTab === 'overview'
-              ? 'bg-blue-50 text-blue-600'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+              ? 'bg-brand-50 text-brand-700'
+              : 'text-ink-2 hover:text-ink hover:bg-surface-2'
               }`}
           >
             <LayoutDashboard size={18} />
@@ -197,8 +197,8 @@ const Dashboard = () => {
           <button
             onClick={() => setActiveTab('billing')}
             className={`flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-colors flex-1 md:flex-initial ${activeTab === 'billing'
-              ? 'bg-blue-50 text-blue-600'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+              ? 'bg-brand-50 text-brand-700'
+              : 'text-ink-2 hover:text-ink hover:bg-surface-2'
               }`}
           >
             <DollarSign size={18} />

@@ -31,7 +31,7 @@ export function createFakeSupabase(seed: Record<string, Row[]> = {}) {
     const filters: [string, string, any][] = [];
     let range: [number, number] | undefined;
     let single: 'single' | 'maybe' | null = null;
-    let orders: string[] = [];
+    const orders: [string, boolean][] = [];
 
     const run = (): Result => {
       calls.push({ table, op, payload, filters: [...filters], range });
@@ -56,7 +56,9 @@ export function createFakeSupabase(seed: Record<string, Row[]> = {}) {
         return { data: null, error: null };
       }
       let out = rows.filter(match);
-      void orders;
+      for (const [col, asc] of [...orders].reverse()) {
+        out = [...out].sort((a, b) => (a[col] > b[col] ? 1 : a[col] < b[col] ? -1 : 0) * (asc ? 1 : -1));
+      }
       if (range) out = out.slice(range[0], range[1] + 1);
       if (single === 'maybe') return { data: out[0] ?? null, error: null };
       if (single === 'single') return { data: out[0] ?? null, error: out[0] ? null : { message: 'no rows' } };
@@ -70,7 +72,7 @@ export function createFakeSupabase(seed: Record<string, Row[]> = {}) {
       delete: () => { op = 'delete'; return b; },
       eq: (c: string, v: any) => { filters.push([c, 'eq', v]); return b; },
       in: (c: string, v: any[]) => { filters.push([c, 'in', v]); return b; },
-      order: (c: string) => { orders.push(c); return b; },
+      order: (c: string, o?: { ascending?: boolean }) => { orders.push([c, o?.ascending !== false]); return b; },
       range: (f: number, t: number) => { range = [f, t]; return b; },
       maybeSingle: () => { single = 'maybe'; return b; },
       single: () => { single = 'single'; return b; },
@@ -105,6 +107,6 @@ export function createFakeSupabase(seed: Record<string, Row[]> = {}) {
   return {
     client, tables, calls, rpcCalls, rpcHandlers,
     failOn: (f: (typeof failures)[number]) => failures.push(f),
-    signedInAs: (email = 'a@b.c') => { session = { user: { id: 'u1', email, user_metadata: { name: 'Técnico' } } }; },
+    signedInAs: (email = 'a@b.c', name = 'Técnico', id = 'u1') => { session = { user: { id, email, user_metadata: { name } } }; },
   };
 }

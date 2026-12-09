@@ -69,12 +69,12 @@ const ClientSearch: React.FC<ClientSearchProps> = ({ clients, onSelect, selected
     return (
         <div className="relative" ref={wrapperRef}>
             <div className="relative">
-                <div className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
+                <div className="absolute left-3 top-1/2 -translate-y-1/2 text-muted">
                     <Search size={18} />
                 </div>
                 <input
                     type="text"
-                    className="w-full pl-10 pr-10 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full pl-10 pr-10 py-2 border border-line rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                     placeholder="Buscar por Nome, CPF ou CNPJ..."
                     value={searchTerm}
                     onChange={(e) => {
@@ -90,7 +90,7 @@ const ClientSearch: React.FC<ClientSearchProps> = ({ clients, onSelect, selected
                     <button
                         type="button"
                         onClick={clearSelection}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted hover:text-ink-2"
                     >
                         <X size={16} />
                     </button>
@@ -98,25 +98,25 @@ const ClientSearch: React.FC<ClientSearchProps> = ({ clients, onSelect, selected
             </div>
 
             {isOpen && searchTerm && !selectedClientId && (
-                <div className="absolute z-10 w-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg max-h-60 overflow-y-auto">
+                <div className="absolute z-10 w-full mt-1 bg-surface border border-line rounded-lg shadow-lg max-h-60 overflow-y-auto">
                     {filteredClients.length > 0 ? (
                         <ul className="py-1">
                             {filteredClients.map(client => (
                                 <li
                                     key={client.id}
                                     onClick={() => handleSelect(client)}
-                                    className="px-4 py-2 hover:bg-slate-50 cursor-pointer flex items-center justify-between"
+                                    className="px-4 py-2 hover:bg-surface-2 cursor-pointer flex items-center justify-between"
                                 >
                                     <div>
-                                        <div className="font-medium text-slate-800">{client.name}</div>
-                                        <div className="text-xs text-slate-500">{client.document}</div>
+                                        <div className="font-medium text-ink">{client.name}</div>
+                                        <div className="text-xs text-muted">{client.document}</div>
                                     </div>
                                     {client.id === selectedClientId && <Check size={16} className="text-blue-500" />}
                                 </li>
                             ))}
                         </ul>
                     ) : (
-                        <div className="px-4 py-3 text-sm text-slate-500 text-center">
+                        <div className="px-4 py-3 text-sm text-muted text-center">
                             Nenhum cliente encontrado
                         </div>
                     )}

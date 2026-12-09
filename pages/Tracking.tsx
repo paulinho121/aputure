@@ -2,8 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { OrderStatus, ServiceOrder } from '../types';
-import { orderBreakdown } from '../lib/money';
+import { orderBreakdown, brl } from '../lib/money';
 import { CheckCircle2, Clock, Wrench, Package, Truck, MessageCircle, AlertCircle } from 'lucide-react';
+import { toast, confirmAction } from '../components/ui';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -94,7 +95,12 @@ const Tracking = () => {
             ? "Tem certeza que deseja APROVAR este orçamento? O reparo será iniciado."
             : "Tem certeza que deseja RECUSAR este orçamento?";
             
-        if (!window.confirm(confirmMsg)) return;
+        if (!(await confirmAction({
+            title: approved ? 'Aprovar orçamento' : 'Recusar orçamento',
+            message: confirmMsg,
+            danger: !approved,
+            confirmLabel: approved ? 'Aprovar' : 'Recusar',
+        }))) return;
 
         const newStatus = approved ? OrderStatus.IN_REPAIR : OrderStatus.RETURN;
         
@@ -113,16 +119,16 @@ const Tracking = () => {
 
             // O banco só aceita aprovar/recusar enquanto a OS aguarda aprovação.
             if (applied !== true) {
-                alert('Este orçamento já foi respondido ou não está mais aguardando aprovação. A página será atualizada.');
-                window.location.reload();
+                toast.info('Este orçamento já foi respondido ou não está mais aguardando aprovação. A página será atualizada.');
+                setTimeout(() => window.location.reload(), 2500); // dá tempo de ler o aviso
                 return;
             }
 
             setOrder({...order, status: newStatus});
-            alert(approved ? 'Orçamento aprovado com sucesso!' : 'Orçamento recusado.');
+            toast.success(approved ? 'Orçamento aprovado com sucesso!' : 'Orçamento recusado.');
         } catch(err) {
             console.error(err);
-            alert('Erro ao processar sua resposta. Tente novamente ou contate o suporte.');
+            toast.error('Erro ao processar sua resposta. Tente novamente ou contate o suporte.');
         } finally {
             setLoading(false);
         }
@@ -130,24 +136,24 @@ const Tracking = () => {
 
     if (loading) {
         return (
-            <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4">
-                <div className="w-12 h-12 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
-                <p className="mt-4 text-slate-600 font-medium">Buscando sua manutenção...</p>
+            <div className="min-h-screen bg-surface-2 flex flex-col items-center justify-center p-4">
+                <div className="w-12 h-12 border-4 border-brand-500 border-t-transparent rounded-full animate-spin"></div>
+                <p className="mt-4 text-ink-2 font-medium">Buscando sua manutenção...</p>
             </div>
         );
     }
 
     if (error || !order) {
         return (
-            <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6 text-center">
+            <div className="min-h-screen bg-surface-2 flex flex-col items-center justify-center p-6 text-center">
                 <div className="w-16 h-16 bg-red-100 text-red-600 rounded-full flex items-center justify-center mb-4">
                     <AlertCircle size={32} />
                 </div>
-                <h1 className="text-xl font-bold text-slate-800 mb-2">Ops! Algo deu errado.</h1>
-                <p className="text-slate-600 mb-6">{error}</p>
+                <h1 className="text-xl font-bold text-ink mb-2">Ops! Algo deu errado.</h1>
+                <p className="text-ink-2 mb-6">{error}</p>
                 <button
                     onClick={() => window.location.reload()}
-                    className="bg-emerald-600 text-white px-6 py-2 rounded-lg font-bold"
+                    className="bg-brand-600 text-white px-6 py-2 rounded-lg font-bold"
                 >
                     Tentar Novamente
                 </button>
@@ -170,79 +176,79 @@ const Tracking = () => {
     const pricing = orderBreakdown({ ...order, items: (order as any).itemsWithDetails || [] });
 
     return (
-        <div className="min-h-screen bg-slate-50 pb-20">
+        <div className="min-h-screen bg-surface-2 pb-20">
             {/* Header */}
-            <div className="bg-white border-b px-6 py-8 text-center shadow-sm">
+            <div className="bg-surface border-b px-6 py-8 text-center shadow-sm">
                 <img src="/mci-logo.png" alt="MCI" className="h-12 mx-auto mb-4" />
-                <h1 className="text-2xl font-bold text-slate-800">Acompanhamento</h1>
-                <p className="text-slate-500 font-mono text-sm leading-none mt-1">OS: {order.id}</p>
+                <h1 className="text-2xl font-bold text-ink">Acompanhamento</h1>
+                <p className="text-muted font-mono text-sm leading-none mt-1">OS: {order.id}</p>
             </div>
 
             <div className="max-w-md mx-auto p-6 space-y-6">
                 {/* Unit Info Card */}
-                <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
+                <div className="bg-surface p-6 rounded-2xl shadow-sm border border-line">
                     <div className="flex justify-between items-start mb-4">
                         <div>
-                            <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Equipamento</p>
-                            <h2 className="text-lg font-bold text-slate-800">{order.model}</h2>
-                            <p className="text-sm text-slate-500 font-mono">NS: {order.serialNumber}</p>
+                            <p className="text-xs font-bold text-muted uppercase tracking-widest">Equipamento</p>
+                            <h2 className="text-lg font-bold text-ink">{order.model}</h2>
+                            <p className="text-sm text-muted font-mono">NS: {order.serialNumber}</p>
                         </div>
-                        <span className={`px-2 py-1 rounded text-[10px] font-bold uppercase ${order.serviceType === 'Warranty' ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-100 text-blue-700'
+                        <span className={`px-2 py-1 rounded text-[10px] font-bold uppercase ${order.serviceType === 'Warranty' ? 'bg-brand-100 text-brand-700' : 'bg-brand-100 text-brand-700'
                             }`}>
                             {order.serviceType === 'Warranty' ? 'Garantia' : 'Orçamento'}
                         </span>
                     </div>
 
-                    <div className="pt-4 border-t border-slate-50">
-                        <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">Entrada</p>
-                        <p className="text-slate-700 font-medium">{new Date(order.entryDate).toLocaleDateString()} às {new Date(order.entryDate).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>
+                    <div className="pt-4 border-t border-line">
+                        <p className="text-xs font-bold text-muted uppercase tracking-widest mb-1">Entrada</p>
+                        <p className="text-ink-2 font-medium">{new Date(order.entryDate).toLocaleDateString()} às {new Date(order.entryDate).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>
                     </div>
                 </div>
                 {/* Quote Approval Block */}
                 {order.status === OrderStatus.WAITING_APPROVAL && (
-                    <div className="bg-white p-6 rounded-2xl shadow-sm border-2 border-emerald-500 relative overflow-hidden animate-in fade-in slide-in-from-bottom-4">
-                        <div className="absolute top-0 right-0 bg-emerald-500 text-white text-[10px] font-bold px-3 py-1 rounded-bl-lg uppercase tracking-wider">Ação Necessária</div>
-                        <h3 className="text-lg font-bold text-slate-800 mb-4 mt-2 flex items-center gap-2">
+                    <div className="bg-surface p-6 rounded-2xl shadow-sm border-2 border-brand-500 relative overflow-hidden animate-in fade-in slide-in-from-bottom-4">
+                        <div className="absolute top-0 right-0 bg-brand-500 text-white text-[10px] font-bold px-3 py-1 rounded-bl-lg uppercase tracking-wider">Ação Necessária</div>
+                        <h3 className="text-lg font-bold text-ink mb-4 mt-2 flex items-center gap-2">
                             Aprovação de Orçamento
                         </h3>
                         
                         <div className="space-y-3 mb-6">
                             {(order as any).itemsWithDetails?.map((item: any, idx: number) => (
-                                <div key={idx} className="flex justify-between items-center text-sm border-b border-slate-50 pb-2">
+                                <div key={idx} className="flex justify-between items-center text-sm border-b border-line pb-2">
                                     <div>
-                                        <p className="font-medium text-slate-700">{item.partName}</p>
-                                        <p className="text-xs text-slate-400">{item.quantity}x R$ {item.unitPrice.toFixed(2)}</p>
+                                        <p className="font-medium text-ink-2">{item.partName}</p>
+                                        <p className="text-xs text-muted">{item.quantity}x {brl(item.unitPrice)}</p>
                                     </div>
-                                    <p className="font-medium text-slate-800">R$ {(item.quantity * item.unitPrice).toFixed(2)}</p>
+                                    <p className="font-medium text-ink">{brl((item.quantity * item.unitPrice))}</p>
                                 </div>
                             ))}
 
                             {order.laborCost > 0 && (
-                                <div className="flex justify-between items-center text-sm border-b border-slate-50 pb-2 pt-2">
-                                    <p className="font-medium text-slate-700">Mão de Obra</p>
-                                    <p className="font-medium text-slate-800">R$ {order.laborCost.toFixed(2)}</p>
+                                <div className="flex justify-between items-center text-sm border-b border-line pb-2 pt-2">
+                                    <p className="font-medium text-ink-2">Mão de Obra</p>
+                                    <p className="font-medium text-ink">{brl(order.laborCost)}</p>
                                 </div>
                             )}
 
                             {(order.shippingCost || 0) > 0 && (
-                                <div className="flex justify-between items-center text-sm border-b border-slate-50 pb-2 pt-2">
-                                    <p className="font-medium text-slate-700">Frete ({order.shippingMethod || 'Envio'})</p>
-                                    <p className="font-medium text-slate-800">R$ {(order.shippingCost || 0).toFixed(2)}</p>
+                                <div className="flex justify-between items-center text-sm border-b border-line pb-2 pt-2">
+                                    <p className="font-medium text-ink-2">Frete ({order.shippingMethod || 'Envio'})</p>
+                                    <p className="font-medium text-ink">{brl((order.shippingCost || 0))}</p>
                                 </div>
                             )}
 
                             {(order.discount || 0) > 0 && (
-                                <div className="flex justify-between items-center text-sm border-b border-slate-50 pb-2 pt-2 text-red-500">
+                                <div className="flex justify-between items-center text-sm border-b border-line pb-2 pt-2 text-red-500">
                                     <p className="font-medium">Desconto</p>
-                                    <p className="font-medium">- R$ {pricing.discountAmount.toFixed(2)}</p>
+                                    <p className="font-medium">- {brl(pricing.discountAmount)}</p>
                                 </div>
                             )}
                         </div>
 
-                        <div className="bg-slate-50 p-4 rounded-xl flex justify-between items-center mb-6">
-                            <p className="text-slate-600 font-medium">Total</p>
-                            <p className="text-xl font-bold text-emerald-600">
-                                R$ {pricing.total.toFixed(2)}
+                        <div className="bg-surface-2 p-4 rounded-xl flex justify-between items-center mb-6">
+                            <p className="text-ink-2 font-medium">Total</p>
+                            <p className="text-xl font-bold text-brand-700">
+                                {brl(pricing.total)}
                             </p>
                         </div>
 
@@ -255,7 +261,7 @@ const Tracking = () => {
                             </button>
                             <button 
                                 onClick={() => handleApproval(true)}
-                                className="flex-1 py-3 px-4 bg-emerald-600 text-white rounded-xl font-bold shadow-lg shadow-emerald-500/30 hover:bg-emerald-700 transition-colors"
+                                className="flex-1 py-3 px-4 bg-brand-600 text-white rounded-xl font-bold shadow-lg shadow-brand-500/30 hover:bg-brand-700 transition-colors"
                             >
                                 Aprovar Orçamento
                             </button>
@@ -264,8 +270,8 @@ const Tracking = () => {
                 )}
 
                 {/* Timeline */}
-                <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
-                    <h3 className="text-sm font-bold text-slate-800 mb-6 flex items-center gap-2">
+                <div className="bg-surface p-6 rounded-2xl shadow-sm border border-line">
+                    <h3 className="text-sm font-bold text-ink mb-6 flex items-center gap-2">
                         Status do Reparo
                     </h3>
 
@@ -280,23 +286,23 @@ const Tracking = () => {
                                 <div key={step.status} className="flex gap-4 relative">
                                     {/* Line connecting steps */}
                                     {index < steps.length - 1 && (
-                                        <div className={`absolute left-[11px] top-6 w-[2px] h-full ${isPast ? 'bg-emerald-500' : 'bg-slate-100'
+                                        <div className={`absolute left-[11px] top-6 w-[2px] h-full ${isPast ? 'bg-brand-500' : 'bg-surface-2'
                                             }`}></div>
                                     )}
 
-                                    <div className={`relative z-10 w-6 h-6 rounded-full flex items-center justify-center shrink-0 border-2 ${isPast ? 'bg-emerald-500 border-emerald-500 text-white' :
-                                        isCurrent ? 'bg-white border-emerald-500 text-emerald-500' :
-                                            'bg-white border-slate-200 text-slate-300'
+                                    <div className={`relative z-10 w-6 h-6 rounded-full flex items-center justify-center shrink-0 border-2 ${isPast ? 'bg-brand-500 border-brand-500 text-white' :
+                                        isCurrent ? 'bg-surface border-brand-500 text-brand-500' :
+                                            'bg-surface border-line text-muted'
                                         }`}>
-                                        {isPast ? <CheckCircle2 size={14} /> : <div className={`w-2 h-2 rounded-full ${isCurrent ? 'bg-emerald-500' : 'bg-slate-200'}`}></div>}
+                                        {isPast ? <CheckCircle2 size={14} /> : <div className={`w-2 h-2 rounded-full ${isCurrent ? 'bg-brand-500' : 'bg-line'}`}></div>}
                                     </div>
 
                                     <div className={`flex-1 pb-4 ${isFuture ? 'opacity-40' : ''}`}>
-                                        <h4 className={`text-sm font-bold leading-tight ${isCurrent ? 'text-emerald-600' : 'text-slate-800'}`}>
+                                        <h4 className={`text-sm font-bold leading-tight ${isCurrent ? 'text-brand-700' : 'text-ink'}`}>
                                             {step.label}
                                         </h4>
                                         {isCurrent && (
-                                            <p className="text-xs text-slate-500 mt-1">{step.desc}</p>
+                                            <p className="text-xs text-muted mt-1">{step.desc}</p>
                                         )}
                                     </div>
                                 </div>
@@ -307,11 +313,11 @@ const Tracking = () => {
 
                 {/* Technical Report if finished or diagnosing */}
                 {order.technicalReport && (
-                    <div className="bg-emerald-50 p-6 rounded-2xl border border-emerald-100">
-                        <h3 className="text-sm font-bold text-emerald-800 mb-2 flex items-center gap-2">
+                    <div className="bg-brand-50 p-6 rounded-2xl border border-brand-100">
+                        <h3 className="text-sm font-bold text-brand-800 mb-2 flex items-center gap-2">
                             Laudo do Técnico
                         </h3>
-                        <p className="text-emerald-900 text-sm leading-relaxed whitespace-pre-wrap">
+                        <p className="text-brand-900 text-sm leading-relaxed whitespace-pre-wrap">
                             {order.technicalReport}
                         </p>
                     </div>
@@ -322,14 +328,14 @@ const Tracking = () => {
                     href={`https://wa.me/${settings?.techPhone || '5511999999999'}?text=Olá, gostaria de falar sobre minha OS: ${order.id}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center justify-center gap-3 bg-emerald-600 text-white p-4 rounded-2xl font-bold shadow-lg shadow-emerald-500/20 active:scale-95 transition-transform"
+                    className="flex items-center justify-center gap-3 bg-brand-600 text-white p-4 rounded-2xl font-bold shadow-lg shadow-brand-500/20 active:scale-95 transition-transform"
                 >
                     <MessageCircle size={24} />
                     Falar com o Técnico
                 </a>
             </div>
 
-            <footer className="text-center p-8 text-slate-400 text-xs">
+            <footer className="text-center p-8 text-muted text-xs">
                 MCI Assistência Técnica Oficial <br />
                 Todos os direitos reservados
             </footer>

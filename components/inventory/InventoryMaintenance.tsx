@@ -3,6 +3,7 @@ import { Upload, FileSpreadsheet, CheckCircle, Loader2, AlertCircle } from 'luci
 import { read, utils } from 'xlsx';
 import { useApp } from '../../context/AppContext';
 import { Brand } from '../../types';
+import { toast } from '../../components/ui';
 
 interface InventoryMaintenanceProps {
     onUpdate: () => void;
@@ -59,7 +60,7 @@ const InventoryMaintenance: React.FC<InventoryMaintenanceProps> = ({ onUpdate })
 
     const processXmlFile = async (file: File) => {
         if (!selectedBrandId) {
-            alert('Por favor, selecione uma marca para associar aos novos itens do XML.');
+            toast.error('Por favor, selecione uma marca para associar aos novos itens do XML.');
             return;
         }
 
@@ -155,7 +156,7 @@ const InventoryMaintenance: React.FC<InventoryMaintenanceProps> = ({ onUpdate })
 
     const processPdfFile = async (file: File) => {
         if (!selectedBrandId) {
-            alert('Por favor, selecione uma marca para o PDF.');
+            toast.error('Por favor, selecione uma marca para o PDF.');
             return;
         }
 
@@ -270,7 +271,7 @@ const InventoryMaintenance: React.FC<InventoryMaintenanceProps> = ({ onUpdate })
 
     const processFile = async (file: File) => {
         if (!selectedBrandId && importType === 'general') {
-            alert('Por favor, selecione uma marca antes de importar.');
+            toast.error('Por favor, selecione uma marca antes de importar.');
             return;
         }
 
@@ -330,7 +331,7 @@ const InventoryMaintenance: React.FC<InventoryMaintenanceProps> = ({ onUpdate })
     const handleBulkTextInsert = async () => {
         if (!csvText.trim()) return;
         if (!selectedBrandId) {
-            alert('Selecione uma marca primeiro.');
+            toast.error('Selecione uma marca primeiro.');
             return;
         }
 
@@ -376,16 +377,16 @@ const InventoryMaintenance: React.FC<InventoryMaintenanceProps> = ({ onUpdate })
 
     return (
         <div className="space-y-6">
-            <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-4">
-                <h3 className="font-bold text-slate-800 flex items-center gap-2">
+            <div className="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-4">
+                <h3 className="font-bold text-ink flex items-center gap-2">
                     <AlertCircle className="text-blue-500" size={20} />
                     Configuração da Importação
                 </h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-1">Selecione a Marca</label>
+                        <label className="block text-sm font-medium text-ink-2 mb-1">Selecione a Marca</label>
                         <select
-                            className="w-full p-2 border rounded-lg bg-slate-50 focus:ring-2 focus:ring-blue-500/20 outline-none"
+                            className="w-full p-2 border rounded-lg bg-surface-2 focus:ring-2 focus:ring-blue-500/20 outline-none"
                             value={selectedBrandId}
                             onChange={(e) => setSelectedBrandId(e.target.value)}
                         >
@@ -396,29 +397,29 @@ const InventoryMaintenance: React.FC<InventoryMaintenanceProps> = ({ onUpdate })
                         </select>
                     </div>
                     <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-1">Método de Entrada</label>
-                        <div className="flex bg-slate-100 p-1 rounded-lg">
+                        <label className="block text-sm font-medium text-ink-2 mb-1">Método de Entrada</label>
+                        <div className="flex bg-surface-2 p-1 rounded-lg">
                             <button
                                 onClick={() => setImportType('general')}
-                                className={`flex-1 py-1.5 text-sm font-medium rounded-md transition-all ${importType === 'general' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
+                                className={`flex-1 py-1.5 text-sm font-medium rounded-md transition-all ${importType === 'general' ? 'bg-surface text-brand-700 shadow-sm' : 'text-ink-2 hover:text-ink'}`}
                             >
                                 Planilha (Excel/CSV)
                             </button>
                             <button
                                 onClick={() => setImportType('xml')}
-                                className={`flex-1 py-1.5 text-sm font-medium rounded-md transition-all ${importType === 'xml' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
+                                className={`flex-1 py-1.5 text-sm font-medium rounded-md transition-all ${importType === 'xml' ? 'bg-surface text-brand-700 shadow-sm' : 'text-ink-2 hover:text-ink'}`}
                             >
                                 XML (NF-e)
                             </button>
                             <button
                                 onClick={() => setImportType('pdf')}
-                                className={`flex-1 py-1.5 text-sm font-medium rounded-md transition-all ${importType === 'pdf' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
+                                className={`flex-1 py-1.5 text-sm font-medium rounded-md transition-all ${importType === 'pdf' ? 'bg-surface text-brand-700 shadow-sm' : 'text-ink-2 hover:text-ink'}`}
                             >
                                 PDF (DANFE)
                             </button>
                             <button
                                 onClick={() => setImportType('csv_text')}
-                                className={`flex-1 py-1.5 text-sm font-medium rounded-md transition-all ${importType === 'csv_text' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
+                                className={`flex-1 py-1.5 text-sm font-medium rounded-md transition-all ${importType === 'csv_text' ? 'bg-surface text-brand-700 shadow-sm' : 'text-ink-2 hover:text-ink'}`}
                             >
                                 Texto (Massa)
                             </button>
@@ -429,28 +430,28 @@ const InventoryMaintenance: React.FC<InventoryMaintenanceProps> = ({ onUpdate })
 
             {importType === 'general' || importType === 'xml' || importType === 'pdf' ? (
                 <div
-                    className={`border-2 border-dashed rounded-xl p-12 text-center transition-colors ${isDragOver ? 'border-blue-500 bg-blue-50' : 'border-slate-300 hover:border-blue-400 hover:bg-slate-50'
+                    className={`border-2 border-dashed rounded-xl p-12 text-center transition-colors ${isDragOver ? 'border-blue-500 bg-brand-50' : 'border-line-strong hover:border-brand-400 hover:bg-surface-2'
                         }`}
                     onDragOver={handleDragOver}
                     onDragLeave={handleDragLeave}
                     onDrop={handleDrop}
                 >
                     <div className="flex flex-col items-center gap-4">
-                        <div className={`p-4 rounded-full ${isDragOver ? 'bg-blue-100 text-blue-600' : 'bg-slate-100 text-slate-500'}`}>
+                        <div className={`p-4 rounded-full ${isDragOver ? 'bg-brand-100 text-brand-700' : 'bg-surface-2 text-muted'}`}>
                             <FileSpreadsheet size={32} />
                         </div>
                         <div>
-                            <h3 className="text-lg font-bold text-slate-700">
+                            <h3 className="text-lg font-bold text-ink-2">
                                 {importType === 'xml' ? 'Importar XML de NF-e' :
                                     importType === 'pdf' ? 'Importar PDF (DANFE)' :
                                         'Importar Planilha de Peças'}
                             </h3>
-                            <p className="text-slate-500 text-sm">Arraste seu arquivo {importType === 'xml' ? 'XML' : importType === 'pdf' ? 'PDF' : 'CSV ou Excel'} aqui</p>
+                            <p className="text-muted text-sm">Arraste seu arquivo {importType === 'xml' ? 'XML' : importType === 'pdf' ? 'PDF' : 'CSV ou Excel'} aqui</p>
                             {importType === 'general' && (
-                                <p className="text-xs text-slate-400 mt-2 font-medium">Colunas recomendadas: Código, Nome, Preço, Qtd, Local</p>
+                                <p className="text-xs text-muted mt-2 font-medium">Colunas recomendadas: Código, Nome, Preço, Qtd, Local</p>
                             )}
                             {(importType === 'xml' || importType === 'pdf') && (
-                                <p className="text-xs text-slate-400 mt-2 font-medium">Serão atualizadas as quantidades e novos itens serão cadastrados.</p>
+                                <p className="text-xs text-muted mt-2 font-medium">Serão atualizadas as quantidades e novos itens serão cadastrados.</p>
                             )}
                         </div>
 
@@ -480,14 +481,14 @@ const InventoryMaintenance: React.FC<InventoryMaintenanceProps> = ({ onUpdate })
                     </div>
                 </div>
             ) : (
-                <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-4">
+                <div className="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-4">
                     <div>
-                        <h3 className="font-bold text-slate-800 mb-1">Entrada em Massa (Rápida)</h3>
-                        <p className="text-xs text-slate-500 mb-4">
+                        <h3 className="font-bold text-ink mb-1">Entrada em Massa (Rápida)</h3>
+                        <p className="text-xs text-muted mb-4">
                             Formato: <b>Código; Nome; Quantidade; Preço</b> (um por linha)
                         </p>
                         <textarea
-                            className="w-full h-48 p-4 border rounded-lg font-mono text-sm bg-slate-50 focus:ring-2 focus:ring-blue-500/20 outline-none"
+                            className="w-full h-48 p-4 border rounded-lg font-mono text-sm bg-surface-2 focus:ring-2 focus:ring-blue-500/20 outline-none"
                             placeholder="APT-LS600; Aputure LS 600d; 5; 8500"
                             value={csvText}
                             onChange={(e) => setCsvText(e.target.value)}
@@ -496,7 +497,7 @@ const InventoryMaintenance: React.FC<InventoryMaintenanceProps> = ({ onUpdate })
                     <button
                         onClick={handleBulkTextInsert}
                         disabled={processing || !csvText.trim()}
-                        className="w-full px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 flex items-center justify-center gap-2 font-bold"
+                        className="w-full px-6 py-3 bg-brand-600 text-white rounded-lg hover:bg-brand-700 transition-colors disabled:opacity-50 flex items-center justify-center gap-2 font-bold"
                     >
                         {processing ? <Loader2 className="animate-spin" size={18} /> : <CheckCircle size={18} />}
                         {processing ? 'Processando...' : 'Processar Inserção em Massa'}
@@ -505,7 +506,7 @@ const InventoryMaintenance: React.FC<InventoryMaintenanceProps> = ({ onUpdate })
             )}
 
             {logs.length > 0 && (
-                <div className="bg-slate-900 rounded-xl p-4 text-sm font-mono text-slate-300 max-h-60 overflow-y-auto">
+                <div className="bg-slate-900 rounded-xl p-4 text-sm font-mono text-muted max-h-60 overflow-y-auto">
                     <h4 className="flex items-center gap-2 text-white font-bold mb-2 border-b border-slate-700 pb-2">
                         <CheckCircle size={16} className="text-green-500" />
                         Log de Processamento
@@ -513,7 +514,7 @@ const InventoryMaintenance: React.FC<InventoryMaintenanceProps> = ({ onUpdate })
                     <div className="space-y-1">
                         {logs.map((log, i) => (
                             <div key={i} className="border-l-2 border-slate-700 pl-2">
-                                <span className="text-slate-500">[{new Date().toLocaleTimeString()}]</span> {log}
+                                <span className="text-muted">[{new Date().toLocaleTimeString()}]</span> {log}
                             </div>
                         ))}
                     </div>

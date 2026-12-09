@@ -3,8 +3,9 @@ import { useSearchParams } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { OrderStatus, ServiceOrderItem } from '../types';
 import { FileText, Plus, Trash2, Printer, Send, CreditCard, Banknote, QrCode, Wallet, Check, Save, Sparkles } from 'lucide-react';
-import { orderBreakdown, sumItems } from '../lib/money';
+import { orderBreakdown, sumItems, brl } from '../lib/money';
 import { uploadPaymentProof, openPaymentProof, removePaymentProof, isLegacyBlobProof } from '../lib/storage';
+import { toast } from '../components/ui';
 
 const Quotes = () => {
   const { orders, parts, updateOrder, clients, user } = useApp();
@@ -238,7 +239,7 @@ const Quotes = () => {
       }
     } catch (err: any) {
       console.error('Error uploading payment proof:', err);
-      alert('Erro ao enviar o comprovante: ' + (err.message || String(err)));
+      toast.error('Erro ao enviar o comprovante: ' + (err.message || String(err)));
     } finally {
       setUploadingProof(false);
       input.value = '';
@@ -250,7 +251,7 @@ const Quotes = () => {
     try {
       await openPaymentProof(selectedOrder.paymentProofUrl);
     } catch (err: any) {
-      alert('Erro ao abrir o comprovante: ' + (err.message || String(err)));
+      toast.error('Erro ao abrir o comprovante: ' + (err.message || String(err)));
     }
   };
 
@@ -280,10 +281,10 @@ const Quotes = () => {
 
     try {
       const saved = await updateOrder(updatedOrder);
-      if (saved) alert('Orçamento salvo com sucesso!');
+      if (saved) toast.success('Orçamento salvo com sucesso!');
     } catch (err) {
       console.error('Error saving quote:', err);
-      alert('Erro ao salvar orçamento.');
+      toast.error('Erro ao salvar orçamento.');
     }
   };
 
@@ -306,10 +307,10 @@ const Quotes = () => {
       const saved = await updateOrder(updatedOrder);
       if (!saved) return;
       setLocalItems(cleanedItems);
-      alert('Itens duplicados removidos com sucesso! Quantidade resetada para 1 unidade.');
+      toast.success('Itens duplicados removidos com sucesso! Quantidade resetada para 1 unidade.');
     } catch (err) {
       console.error('Error cleaning duplicates:', err);
-      alert('Erro ao limpar duplicados.');
+      toast.error('Erro ao limpar duplicados.');
     }
   };
 
@@ -318,71 +319,71 @@ const Quotes = () => {
     if (!order) return null;
 
     return (
-      <div className="hidden print:flex flex-col fixed inset-0 bg-white z-[9999]">
+      <div className="hidden print:flex flex-col fixed inset-0 bg-surface z-[9999]">
         {/* Main Content Wrapper */}
         <div className="flex-1 p-8">
           {/* Header */}
-          <div className="flex justify-between items-start border-b border-slate-200 pb-6 mb-8">
+          <div className="flex justify-between items-start border-b border-line pb-6 mb-8">
             <div className="flex items-center gap-4">
               <img src="/mci-logo.png" alt="MCI" className="h-16 w-auto object-contain" />
               <div>
-                <h1 className="text-2xl font-bold text-slate-800">ASSISTÊNCIA TÉCNICA</h1>
-                <p className="text-sm text-slate-500">Aputure • Amaran • Cream Source • Astera</p>
+                <h1 className="text-2xl font-bold text-ink">ASSISTÊNCIA TÉCNICA</h1>
+                <p className="text-sm text-muted">Aputure • Amaran • Cream Source • Astera</p>
               </div>
             </div>
             <div className="text-right">
-              <h2 className="text-xl font-bold text-slate-800">ORÇAMENTO</h2>
-              <p className="text-slate-500 font-mono">#{order.id}</p>
-              <p className="text-sm text-slate-500 mt-1">{new Date().toLocaleDateString()}</p>
+              <h2 className="text-xl font-bold text-ink">ORÇAMENTO</h2>
+              <p className="text-muted font-mono">#{order.id}</p>
+              <p className="text-sm text-muted mt-1">{new Date().toLocaleDateString()}</p>
             </div>
           </div>
 
           {/* Info Grid - Row 1 (MCI and Client) */}
           <div className="grid grid-cols-2 gap-8 mb-8">
             <div>
-              <h3 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-2">Prestador de Serviço</h3>
-              <div className="bg-slate-50 p-4 rounded-lg border border-slate-100 h-full">
-                <p className="font-bold text-slate-800 text-lg">Multi Comercial Importadora</p>
-                <p className="text-slate-600">CNPJ: 05.502.390/0003-83</p>
-                <p className="text-slate-600">Av. Imperatriz Leopoldina, 1718 - Vila Leopoldina</p>
-                <p className="text-slate-600">São Paulo-SP, 05305-003</p>
-                <p className="text-slate-600">2° andar</p>
+              <h3 className="text-sm font-bold text-muted uppercase tracking-wider mb-2">Prestador de Serviço</h3>
+              <div className="bg-surface-2 p-4 rounded-lg border border-line h-full">
+                <p className="font-bold text-ink text-lg">Multi Comercial Importadora</p>
+                <p className="text-ink-2">CNPJ: 05.502.390/0003-83</p>
+                <p className="text-ink-2">Av. Imperatriz Leopoldina, 1718 - Vila Leopoldina</p>
+                <p className="text-ink-2">São Paulo-SP, 05305-003</p>
+                <p className="text-ink-2">2° andar</p>
               </div>
             </div>
             <div>
-              <h3 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-2">Dados do Cliente</h3>
-              <div className="bg-slate-50 p-4 rounded-lg border border-slate-100 h-full">
-                <p className="font-bold text-slate-800 text-lg">{client?.name || 'Cliente Não Identificado'}</p>
-                <p className="text-slate-600">{client?.document}</p>
-                <p className="text-slate-600">{client?.email}</p>
-                <p className="text-slate-600">{client?.phone}</p>
-                <p className="text-slate-500 text-sm mt-2">{client?.address}</p>
+              <h3 className="text-sm font-bold text-muted uppercase tracking-wider mb-2">Dados do Cliente</h3>
+              <div className="bg-surface-2 p-4 rounded-lg border border-line h-full">
+                <p className="font-bold text-ink text-lg">{client?.name || 'Cliente Não Identificado'}</p>
+                <p className="text-ink-2">{client?.document}</p>
+                <p className="text-ink-2">{client?.email}</p>
+                <p className="text-ink-2">{client?.phone}</p>
+                <p className="text-muted text-sm mt-2">{client?.address}</p>
               </div>
             </div>
           </div>
 
           {/* Info Grid - Row 2 (Equipment) */}
           <div className="mb-8">
-            <h3 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-2">Equipamento</h3>
-            <div className="bg-slate-50 p-4 rounded-lg border border-slate-100">
+            <h3 className="text-sm font-bold text-muted uppercase tracking-wider mb-2">Equipamento</h3>
+            <div className="bg-surface-2 p-4 rounded-lg border border-line">
               <div className="flex justify-between items-start">
                 <div>
-                  <p className="font-bold text-slate-800 text-lg">{order.model}</p>
-                  <p className="text-slate-600">Série: {order.serialNumber || 'N/A'}</p>
+                  <p className="font-bold text-ink text-lg">{order.model}</p>
+                  <p className="text-ink-2">Série: {order.serialNumber || 'N/A'}</p>
                 </div>
-                <span className={`px-2 py-1 rounded text-xs font-bold uppercase ${order.serviceType === 'Warranty' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'
+                <span className={`px-2 py-1 rounded text-xs font-bold uppercase ${order.serviceType === 'Warranty' ? 'bg-brand-100 text-brand-700' : 'bg-amber-100 text-amber-700'
                   }`}>
                   {order.serviceType === 'Warranty' ? 'Garantia' : 'Orçamento'}
                 </span>
               </div>
               <div className="mt-4">
-                <p className="text-xs font-bold text-slate-400 uppercase">Defeito Relatado</p>
-                <p className="text-slate-700">{order.faultDescription}</p>
+                <p className="text-xs font-bold text-muted uppercase">Defeito Relatado</p>
+                <p className="text-ink-2">{order.faultDescription}</p>
               </div>
               {order.accessories && order.accessories.length > 0 && (
-                <div className="mt-4 border-t border-slate-100 pt-2">
-                  <p className="text-xs font-bold text-slate-400 uppercase">Acessórios</p>
-                  <p className="text-slate-700 text-sm">{Array.isArray(order.accessories) ? order.accessories.join(', ') : order.accessories}</p>
+                <div className="mt-4 border-t border-line pt-2">
+                  <p className="text-xs font-bold text-muted uppercase">Acessórios</p>
+                  <p className="text-ink-2 text-sm">{Array.isArray(order.accessories) ? order.accessories.join(', ') : order.accessories}</p>
                 </div>
               )}
             </div>
@@ -391,8 +392,8 @@ const Quotes = () => {
           {/* Technical Report */}
           {order.technicalReport && (
             <div className="mb-8">
-              <h3 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-2">Relatório Técnico</h3>
-              <div className="bg-slate-50 p-4 rounded-lg border border-slate-100 text-slate-700 whitespace-pre-wrap">
+              <h3 className="text-sm font-bold text-muted uppercase tracking-wider mb-2">Relatório Técnico</h3>
+              <div className="bg-surface-2 p-4 rounded-lg border border-line text-ink-2 whitespace-pre-wrap">
                 {order.technicalReport}
               </div>
             </div>
@@ -400,91 +401,91 @@ const Quotes = () => {
 
           {/* Items Table */}
           <div className="mb-8">
-            <h3 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-2">Peças e Serviços</h3>
+            <h3 className="text-sm font-bold text-muted uppercase tracking-wider mb-2">Peças e Serviços</h3>
             <table className="w-full text-sm border-collapse">
               <thead>
-                <tr className="border-b-2 border-slate-100">
-                  <th className="text-left py-3 text-slate-600 font-bold">Código</th>
-                  <th className="text-left py-3 text-slate-600 font-bold">Descrição</th>
-                  <th className="text-right py-3 text-slate-600 font-bold">Qtd</th>
-                  <th className="text-right py-3 text-slate-600 font-bold">Unitário</th>
-                  <th className="text-right py-3 text-slate-600 font-bold">Total</th>
+                <tr className="border-b-2 border-line">
+                  <th className="text-left py-3 text-ink-2 font-bold">Código</th>
+                  <th className="text-left py-3 text-ink-2 font-bold">Descrição</th>
+                  <th className="text-right py-3 text-ink-2 font-bold">Qtd</th>
+                  <th className="text-right py-3 text-ink-2 font-bold">Unitário</th>
+                  <th className="text-right py-3 text-ink-2 font-bold">Total</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-line">
                 {order.items?.map((item: any, idx: number) => {
                   const part = parts.find((p: any) => p.id === item.partId);
                   return (
                     <tr key={idx}>
-                      <td className="py-3 text-slate-600 font-mono text-xs">{part?.code || '-'}</td>
-                      <td className="py-3 text-slate-800">
+                      <td className="py-3 text-ink-2 font-mono text-xs">{part?.code || '-'}</td>
+                      <td className="py-3 text-ink">
                         <span className="font-medium">{part?.name || 'Item Diverso'}</span>
-                        {!part && <span className="text-xs text-slate-400 ml-2">({item.partId})</span>}
+                        {!part && <span className="text-xs text-muted ml-2">({item.partId})</span>}
                       </td>
-                      <td className="py-3 text-right text-slate-600">{item.quantity}</td>
-                      <td className="py-3 text-right text-slate-600 whitespace-nowrap">R$ {item.unitPrice.toFixed(2)}</td>
-                      <td className="py-3 text-right text-slate-800 font-medium whitespace-nowrap">R$ {(item.unitPrice * item.quantity).toFixed(2)}</td>
+                      <td className="py-3 text-right text-ink-2">{item.quantity}</td>
+                      <td className="py-3 text-right text-ink-2 whitespace-nowrap">{brl(item.unitPrice)}</td>
+                      <td className="py-3 text-right text-ink font-medium whitespace-nowrap">{brl((item.unitPrice * item.quantity))}</td>
                     </tr>
                   );
                 })}
                 {/* Labor Description Detail */}
                 {order.laborCost > 0 && order.laborDescription && (
-                  <tr className="bg-slate-50/50">
-                    <td colSpan={5} className="py-2 text-sm text-slate-500 italic pl-4 border-l-2 border-slate-200">
+                  <tr className="bg-surface-2/50">
+                    <td colSpan={5} className="py-2 text-sm text-muted italic pl-4 border-l-2 border-line">
                       {order.laborDescription}
                     </td>
                   </tr>
                 )}
                 {/* Labor Row */}
                 {order.laborCost > 0 && (
-                  <tr className="bg-slate-50/50">
-                    <td colSpan={2} className="py-3 text-slate-800 font-medium">Mão de Obra Especializada</td>
-                    <td className="py-3 text-right text-slate-600">1</td>
-                    <td className="py-3 text-right text-slate-600 whitespace-nowrap">R$ {order.laborCost.toFixed(2)}</td>
-                    <td className="py-3 text-right text-slate-800 font-medium whitespace-nowrap">R$ {order.laborCost.toFixed(2)}</td>
+                  <tr className="bg-surface-2/50">
+                    <td colSpan={2} className="py-3 text-ink font-medium">Mão de Obra Especializada</td>
+                    <td className="py-3 text-right text-ink-2">1</td>
+                    <td className="py-3 text-right text-ink-2 whitespace-nowrap">{brl(order.laborCost)}</td>
+                    <td className="py-3 text-right text-ink font-medium whitespace-nowrap">{brl(order.laborCost)}</td>
                   </tr>
                 )}
                 {/* Shipping Row */}
                 {(order.shippingCost > 0 || order.shippingMethod) && (
-                  <tr className="bg-slate-50/50">
-                    <td colSpan={2} className="py-3 text-slate-800 font-medium">Frete: {order.shippingMethod || 'Envio'}</td>
-                    <td className="py-3 text-right text-slate-600">1</td>
-                    <td className="py-3 text-right text-slate-600 whitespace-nowrap">R$ {(order.shippingCost || 0).toFixed(2)}</td>
-                    <td className="py-3 text-right text-slate-800 font-medium whitespace-nowrap">R$ {(order.shippingCost || 0).toFixed(2)}</td>
+                  <tr className="bg-surface-2/50">
+                    <td colSpan={2} className="py-3 text-ink font-medium">Frete: {order.shippingMethod || 'Envio'}</td>
+                    <td className="py-3 text-right text-ink-2">1</td>
+                    <td className="py-3 text-right text-ink-2 whitespace-nowrap">{brl((order.shippingCost || 0))}</td>
+                    <td className="py-3 text-right text-ink font-medium whitespace-nowrap">{brl((order.shippingCost || 0))}</td>
                   </tr>
                 )}
               </tbody>
               <tfoot>
-                <tr className="border-t border-slate-200">
-                  <td colSpan={4} className="pt-4 text-right text-slate-600">Subtotal Peças</td>
-                  <td className="pt-4 text-right text-slate-800 whitespace-nowrap">R$ {sumItems(order.items).toFixed(2)}</td>
+                <tr className="border-t border-line">
+                  <td colSpan={4} className="pt-4 text-right text-ink-2">Subtotal Peças</td>
+                  <td className="pt-4 text-right text-ink whitespace-nowrap">{brl(sumItems(order.items))}</td>
                 </tr>
                 {order.discount > 0 && (
                   <tr>
                     <td colSpan={4} className="pt-2 text-right text-red-500">Desconto {order.discount}% (sobre peças)</td>
-                    <td className="pt-2 text-right text-red-500 whitespace-nowrap">- R$ {orderBreakdown(order).discountAmount.toFixed(2)}</td>
+                    <td className="pt-2 text-right text-red-500 whitespace-nowrap">- {brl(orderBreakdown(order).discountAmount)}</td>
                   </tr>
                 )}
                 {order.laborCost > 0 && (
                   <tr>
-                    <td colSpan={4} className="pt-2 text-right text-slate-600">Mão de Obra</td>
-                    <td className="pt-2 text-right text-slate-800 whitespace-nowrap">R$ {order.laborCost.toFixed(2)}</td>
+                    <td colSpan={4} className="pt-2 text-right text-ink-2">Mão de Obra</td>
+                    <td className="pt-2 text-right text-ink whitespace-nowrap">{brl(order.laborCost)}</td>
                   </tr>
                 )}
                 {order.shippingCost > 0 && (
                   <tr>
-                    <td colSpan={4} className="pt-2 text-right text-slate-600">Frete ({order.shippingMethod || 'Envio'})</td>
-                    <td className="pt-2 text-right text-slate-800 whitespace-nowrap">R$ {order.shippingCost.toFixed(2)}</td>
+                    <td colSpan={4} className="pt-2 text-right text-ink-2">Frete ({order.shippingMethod || 'Envio'})</td>
+                    <td className="pt-2 text-right text-ink whitespace-nowrap">{brl(order.shippingCost)}</td>
                   </tr>
                 )}
                 <tr className="border-t-2 border-slate-800">
-                  <td colSpan={4} className="pt-4 text-right font-bold text-slate-800 text-lg">TOTAL</td>
-                  <td className="pt-4 text-right font-bold text-emerald-600 text-lg whitespace-nowrap">R$ {total.toFixed(2)}</td>
+                  <td colSpan={4} className="pt-4 text-right font-bold text-ink text-lg">TOTAL</td>
+                  <td className="pt-4 text-right font-bold text-brand-700 text-lg whitespace-nowrap">{brl(total)}</td>
                 </tr>
                 {order.paymentMethod && (
                   <tr>
-                    <td colSpan={4} className="pt-3 text-right text-slate-600 font-medium">Forma de Pagamento</td>
-                    <td className="pt-3 text-right text-slate-800 font-semibold">{order.paymentMethod}</td>
+                    <td colSpan={4} className="pt-3 text-right text-ink-2 font-medium">Forma de Pagamento</td>
+                    <td className="pt-3 text-right text-ink font-semibold">{order.paymentMethod}</td>
                   </tr>
                 )}
               </tfoot>
@@ -492,32 +493,32 @@ const Quotes = () => {
           </div>
 
           {/* Terms & Signature */}
-          <div className="mt-12 pt-8 border-t border-slate-200">
+          <div className="mt-12 pt-8 border-t border-line">
             <div className="grid grid-cols-2 gap-12">
-              <div className="text-xs text-slate-400 text-justify">
+              <div className="text-xs text-muted text-justify">
                 <p className="mb-2"><strong>Condições:</strong> Validade deste orçamento é de 10 dias.</p>
                 <p>Toda manutenção e peças possuem garantia de 1 ano, exceto por mau uso.</p>
               </div>
               <div className="flex flex-col items-center justify-end">
-                <div className="w-full border-b border-slate-300 mb-2"></div>
-                <p className="text-sm font-medium text-slate-600">Assinatura do Responsável</p>
+                <div className="w-full border-b border-line-strong mb-2"></div>
+                <p className="text-sm font-medium text-ink-2">Assinatura do Responsável</p>
               </div>
             </div>
           </div>
         </div>
 
         {/* Footer */}
-        <div className="w-full mt-auto bg-gradient-to-r from-emerald-50 to-teal-50 border-t border-emerald-400 py-2">
+        <div className="w-full mt-auto bg-gradient-to-r from-brand-50 to-teal-50 border-t border-brand-400 py-2">
           <div className="max-w-4xl mx-auto px-8">
-            <div className="bg-white rounded shadow-sm border border-slate-200 p-3">
+            <div className="bg-surface rounded shadow-sm border border-line p-3">
               <div className="flex items-center justify-between">
                 <div className="flex-1">
-                  <p className="text-xs font-semibold text-slate-600 mb-1">Técnico Responsável</p>
-                  <p className="text-sm font-semibold text-emerald-600">{technicianData.name}</p>
+                  <p className="text-xs font-semibold text-ink-2 mb-1">Técnico Responsável</p>
+                  <p className="text-sm font-semibold text-brand-700">{technicianData.name}</p>
                 </div>
-                <div className="flex items-center gap-4 text-xs text-slate-600">
+                <div className="flex items-center gap-4 text-xs text-ink-2">
                   <div className="flex items-center gap-1">
-                    <svg className="w-3 h-3 text-slate-500" fill="currentColor" viewBox="0 0 20 20">
+                    <svg className="w-3 h-3 text-muted" fill="currentColor" viewBox="0 0 20 20">
                       <path d="M2.003 5.884L10 9.882l7.997-3.998A2 2 0 0016 4H4a2 2 0 00-1.997 1.884z" />
                       <path d="M18 8.118l-8 4-8-4V14a2 2 0 002 2h12a2 2 0 002-2V8.118z" />
                     </svg>
@@ -531,9 +532,9 @@ const Quotes = () => {
                   </div>
                 </div>
               </div>
-              <div className="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between">
-                <p className="text-[10px] text-slate-500">MCI Assistência Técnica • www.mci.tv</p>
-                <p className="text-[10px] text-slate-600 font-medium">Garantia de 1 ano em toda manutenção e peças</p>
+              <div className="mt-2 pt-2 border-t border-line flex items-center justify-between">
+                <p className="text-[10px] text-muted">MCI Assistência Técnica • www.mci.tv</p>
+                <p className="text-[10px] text-ink-2 font-medium">Garantia de 1 ano em toda manutenção e peças</p>
               </div>
             </div>
           </div>
@@ -593,9 +594,9 @@ const Quotes = () => {
       </div>
 
       {/* Sidebar: Select Order */}
-      <div className="w-full lg:w-80 bg-white rounded-xl shadow-sm border border-slate-100 flex flex-col overflow-hidden print:hidden max-h-96 lg:max-h-none">
-        <div className="p-4 border-b border-slate-100 bg-slate-50">
-          <h2 className="font-bold text-slate-800">Pendentes de Orçamento</h2>
+      <div className="w-full lg:w-80 bg-surface rounded-xl shadow-sm border border-line flex flex-col overflow-hidden print:hidden max-h-96 lg:max-h-none">
+        <div className="p-4 border-b border-line bg-surface-2">
+          <h2 className="font-bold text-ink">Pendentes de Orçamento</h2>
         </div>
         <div className="flex-1 overflow-y-auto p-2 space-y-2">
           {pendingOrders.map(order => (
@@ -603,20 +604,20 @@ const Quotes = () => {
               key={order.id}
               onClick={() => setSelectedOrderId(order.id)}
               className={`p-4 rounded-xl border transition-all cursor-pointer ${selectedOrderId === order.id
-                ? 'bg-emerald-50 border-emerald-200 shadow-sm'
-                : 'bg-white border-slate-200 hover:border-emerald-300'
+                ? 'bg-brand-50 border-brand-200 shadow-sm'
+                : 'bg-surface border-line hover:border-brand-300'
                 }`}
             >
               <div className="flex justify-between items-center mb-1">
-                <span className="font-mono text-xs font-medium text-slate-500">{order.id}</span>
-                <span className="text-[10px] uppercase font-bold tracking-wider text-amber-600 bg-amber-50 px-1 rounded">{order.status}</span>
+                <span className="font-mono text-xs font-medium text-muted">{order.id}</span>
+                <span className="text-[10px] uppercase font-bold tracking-wider text-amber-700 bg-amber-50 px-1 rounded">{order.status}</span>
               </div>
-              <h3 className="font-medium text-slate-800">{order.model}</h3>
-              <p className="text-xs text-slate-500 truncate">{order.faultDescription}</p>
+              <h3 className="font-medium text-ink">{order.model}</h3>
+              <p className="text-xs text-muted truncate">{order.faultDescription}</p>
             </div>
           ))}
           {pendingOrders.length === 0 && (
-            <div className="p-4 text-center text-slate-400 text-sm">
+            <div className="p-4 text-center text-muted text-sm">
               Nenhum equipamento aguardando orçamento.
             </div>
           )}
@@ -624,19 +625,19 @@ const Quotes = () => {
       </div>
 
       {/* Main Area: Quote Builder */}
-      <div className="flex-1 bg-white rounded-xl shadow-sm border border-slate-100 flex flex-col overflow-hidden">
+      <div className="flex-1 bg-surface rounded-xl shadow-sm border border-line flex flex-col overflow-hidden">
         {selectedOrder ? (
           <>
-            <div className="p-4 md:p-6 border-b border-slate-100 flex flex-col sm:flex-row justify-between items-start gap-4">
+            <div className="p-4 md:p-6 border-b border-line flex flex-col sm:flex-row justify-between items-start gap-4">
               <div>
-                <h1 className="text-xl md:text-2xl font-bold text-slate-800 mb-1">Orçamento #{selectedOrder.id}</h1>
-                <p className="text-slate-500 text-sm">
-                  Cliente: <span className="font-semibold text-slate-700">{selectedClient?.name}</span> •
-                  Modelo: <span className="font-semibold text-slate-700">{selectedOrder.model}</span>
+                <h1 className="text-xl md:text-2xl font-bold text-ink mb-1">Orçamento #{selectedOrder.id}</h1>
+                <p className="text-muted text-sm">
+                  Cliente: <span className="font-semibold text-ink-2">{selectedClient?.name}</span> •
+                  Modelo: <span className="font-semibold text-ink-2">{selectedOrder.model}</span>
                 </p>
               </div>
               <div className="flex flex-wrap gap-2 w-full sm:w-auto">
-                <button onClick={() => window.print()} className="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg" title="Imprimir">
+                <button onClick={() => window.print()} className="p-2 text-muted hover:text-ink hover:bg-surface-2 rounded-lg" title="Imprimir">
                   <Printer size={20} />
                 </button>
                 <button
@@ -647,13 +648,13 @@ const Quotes = () => {
                 </button>
                 <button
                   onClick={handleSaveQuote}
-                  className="flex items-center justify-center gap-2 bg-slate-100 text-slate-700 px-4 py-2 rounded-lg hover:bg-slate-200 font-medium text-sm flex-1 sm:flex-initial border border-slate-200"
+                  className="flex items-center justify-center gap-2 bg-surface-2 text-ink-2 px-4 py-2 rounded-lg hover:bg-line font-medium text-sm flex-1 sm:flex-initial border border-line"
                 >
                   <Save size={16} /> Salvar
                 </button>
                 <button
                   onClick={() => handleStatusChange(OrderStatus.WAITING_APPROVAL)}
-                  className="flex items-center justify-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 font-medium text-sm flex-1 sm:flex-initial"
+                  className="flex items-center justify-center gap-2 bg-brand-600 text-white px-4 py-2 rounded-lg hover:bg-brand-700 font-medium text-sm flex-1 sm:flex-initial"
                 >
                   <Send size={16} /> Enviar p/ Aprovação
                 </button>
@@ -663,9 +664,9 @@ const Quotes = () => {
             <div className="flex-1 overflow-y-auto p-6">
               {/* Technical Report Input */}
               <div className="mb-8">
-                <h3 className="font-bold text-slate-800 mb-4">Relatório Técnico</h3>
+                <h3 className="font-bold text-ink mb-4">Relatório Técnico</h3>
                 <textarea
-                  className="w-full h-32 p-4 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 resize-none"
+                  className="w-full h-32 p-4 border border-line rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 resize-none"
                   placeholder="Descreva o laudo técnico do equipamento..."
                   value={technicalReport}
                   onChange={(e) => handleTechnicalReportChange(e.target.value)}
@@ -676,7 +677,7 @@ const Quotes = () => {
               {/* Parts Selection */}
               <div className="mb-8">
                 <div className="flex justify-between items-center mb-4">
-                  <h3 className="font-bold text-slate-800">Peças e Componentes</h3>
+                  <h3 className="font-bold text-ink">Peças e Componentes</h3>
                   <div className="relative w-80">
                     <input
                       type="text"
@@ -687,7 +688,7 @@ const Quotes = () => {
                         setShowPartDropdown(true);
                       }}
                       onFocus={() => setShowPartDropdown(true)}
-                      className="w-full text-sm border-slate-200 rounded-lg p-2 pr-10"
+                      className="w-full text-sm border-line rounded-lg p-2 pr-10"
                     />
                     {partSearch && (
                       <button
@@ -695,21 +696,21 @@ const Quotes = () => {
                           setPartSearch('');
                           setShowPartDropdown(false);
                         }}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-muted hover:text-ink-2"
                       >
                         ✕
                       </button>
                     )}
                     {showPartDropdown && filteredParts.length > 0 && (
-                      <div className="absolute z-10 w-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg max-h-64 overflow-y-auto">
+                      <div className="absolute z-10 w-full mt-1 bg-surface border border-line rounded-lg shadow-lg max-h-64 overflow-y-auto">
                         {filteredParts.slice(0, 20).map(part => (
                           <button
                             key={part.id}
                             onClick={() => handleAddItem(part.id)}
-                            className="w-full text-left px-4 py-2 hover:bg-emerald-50 border-b border-slate-100 last:border-b-0"
+                            className="w-full text-left px-4 py-2 hover:bg-brand-50 border-b border-line last:border-b-0"
                           >
-                            <div className="font-medium text-slate-800">{part.name}</div>
-                            <div className="text-xs text-slate-500">Código: {part.code} • R$ {part.price.toFixed(2)}</div>
+                            <div className="font-medium text-ink">{part.name}</div>
+                            <div className="text-xs text-muted">Código: {part.code} • {brl(part.price)}</div>
                           </button>
                         ))}
                       </div>
@@ -718,7 +719,7 @@ const Quotes = () => {
                 </div>
 
                 <table className="w-full text-sm">
-                  <thead className="bg-slate-50 text-slate-500 font-medium">
+                  <thead className="bg-surface-2 text-muted font-medium">
                     <tr>
                       <th className="p-3 text-left">Código</th>
                       <th className="p-3 text-left">Item</th>
@@ -728,15 +729,15 @@ const Quotes = () => {
                       <th className="p-3 w-10"></th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-line">
                     {localItems.map((item, idx) => {
                       const part = parts.find(p => p.id === item.partId);
                       return (
                         <tr key={idx}>
-                          <td className="p-3 text-slate-500 font-mono text-sm">{part?.code || '-'}</td>
+                          <td className="p-3 text-muted font-mono text-sm">{part?.code || '-'}</td>
                           <td className="p-3">
-                            <div className="font-medium text-slate-800">{part ? part.name : 'Item Customizado / Excluído'}</div>
-                            {!part && <div className="text-xs text-slate-400">ID: {item.partId}</div>}
+                            <div className="font-medium text-ink">{part ? part.name : 'Item Customizado / Excluído'}</div>
+                            {!part && <div className="text-xs text-muted">ID: {item.partId}</div>}
                           </td>
                           <td className="p-3 text-right">
                             <input
@@ -756,9 +757,9 @@ const Quotes = () => {
                               onBlur={() => handleItemPriceBlur(idx)}
                             />
                           </td>
-                          <td className="p-3 text-right font-medium">R$ {(item.unitPrice * item.quantity).toFixed(2)}</td>
+                          <td className="p-3 text-right font-medium">{brl((item.unitPrice * item.quantity))}</td>
                           <td className="p-3 text-center">
-                            <button onClick={() => handleRemoveItem(idx)} className="text-slate-400 hover:text-red-500"><Trash2 size={16} /></button>
+                            <button onClick={() => handleRemoveItem(idx)} className="text-muted hover:text-red-500"><Trash2 size={16} /></button>
                           </td>
                         </tr>
                       )
@@ -771,7 +772,7 @@ const Quotes = () => {
               <div className="flex flex-col gap-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                   <div className="sm:col-span-2">
-                    <label className="block text-sm font-medium text-slate-700 mb-1">Método de Envio</label>
+                    <label className="block text-sm font-medium text-ink-2 mb-1">Método de Envio</label>
                     <select
                       className="w-full p-2 border rounded-lg text-sm"
                       value={selectedOrder.shippingMethod || ''}
@@ -786,7 +787,7 @@ const Quotes = () => {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">Frete (R$)</label>
+                    <label className="block text-sm font-medium text-ink-2 mb-1">Frete (R$)</label>
                     <input
                       type="number"
                       value={shippingCostLocal}
@@ -796,7 +797,7 @@ const Quotes = () => {
                     />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">Mão de Obra (R$)</label>
+                    <label className="block text-sm font-medium text-ink-2 mb-1">Mão de Obra (R$)</label>
                     <input
                       type="number"
                       value={laborCostLocal}
@@ -809,19 +810,19 @@ const Quotes = () => {
 
                 {/* Labor Description */}
                 <div className="mb-8">
-                  <h3 className="font-bold text-slate-800 mb-4">Descrição do Serviço / Mão de Obra</h3>
+                  <h3 className="font-bold text-ink mb-4">Descrição do Serviço / Mão de Obra</h3>
                   <textarea
-                    className="w-full h-32 p-4 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 resize-none"
+                    className="w-full h-32 p-4 border border-line rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 resize-none"
                     placeholder="Descreva detalhadamente o serviço a ser realizado..."
                     value={laborDescription}
                     onChange={(e) => handleLaborDescriptionChange(e.target.value)}
                     onBlur={handleLaborDescriptionBlur}
                   />
-                  <p className="text-xs text-slate-400 mt-2">Esta descrição aparecerá no orçamento impresso</p>
+                  <p className="text-xs text-muted mt-2">Esta descrição aparecerá no orçamento impresso</p>
                 </div>
 
                 <div className="w-full sm:w-48">
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Desconto sobre Peças (%)</label>
+                  <label className="block text-sm font-medium text-ink-2 mb-1">Desconto sobre Peças (%)</label>
                   <input
                     type="number"
                     min="0"
@@ -832,20 +833,20 @@ const Quotes = () => {
                     onBlur={handleDiscountBlur}
                     className="w-full p-2 border border-red-200 rounded-lg text-right font-medium text-red-600"
                   />
-                  <p className="text-xs text-slate-500 mt-1">Percentual aplicado ao valor das peças</p>
+                  <p className="text-xs text-muted mt-1">Percentual aplicado ao valor das peças</p>
                 </div>
 
-                <div className="w-full mt-4 border-t border-slate-100 pt-4">
-                  <h4 className="text-sm font-bold text-slate-800 mb-4 uppercase tracking-wider">Formas de Pagamento</h4>
+                <div className="w-full mt-4 border-t border-line pt-4">
+                  <h4 className="text-sm font-bold text-ink mb-4 uppercase tracking-wider">Formas de Pagamento</h4>
                   
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 mb-6">
                       {[
                           { id: 'Pix', icon: QrCode, color: 'text-teal-600', bg: 'bg-teal-50' },
-                          { id: 'Cartão de Crédito', icon: CreditCard, color: 'text-blue-600', bg: 'bg-blue-50' },
+                          { id: 'Cartão de Crédito', icon: CreditCard, color: 'text-brand-700', bg: 'bg-brand-50' },
                           { id: 'Cartão de Débito', icon: CreditCard, color: 'text-indigo-600', bg: 'bg-indigo-50' },
-                          { id: 'Dinheiro', icon: Banknote, color: 'text-emerald-600', bg: 'bg-emerald-50' },
+                          { id: 'Dinheiro', icon: Banknote, color: 'text-brand-700', bg: 'bg-brand-50' },
                           { id: 'Transferência', icon: Send, color: 'text-orange-600', bg: 'bg-orange-50' },
-                          { id: 'Boleto', icon: FileText, color: 'text-slate-600', bg: 'bg-slate-50' },
+                          { id: 'Boleto', icon: FileText, color: 'text-ink-2', bg: 'bg-surface-2' },
                       ].map((method) => {
                           const isSelected = selectedOrder.paymentMethod?.startsWith(method.id);
                           return (
@@ -858,8 +859,8 @@ const Quotes = () => {
                                 }}
                                 className={`flex flex-col items-center justify-center p-4 rounded-xl border-2 transition-all ${
                                     isSelected 
-                                    ? `border-emerald-500 ${method.bg} shadow-md scale-105` 
-                                    : 'border-slate-100 hover:border-slate-200 bg-white'
+                                    ? `border-brand-500 ${method.bg} shadow-md scale-105` 
+                                    : 'border-line hover:border-line bg-surface'
                                 }`}
                             >
                                 <method.icon className={`${method.color} mb-2`} size={24} />
@@ -870,8 +871,8 @@ const Quotes = () => {
                   </div>
 
                   {selectedOrder.paymentMethod?.startsWith('Cartão de Crédito') && (
-                      <div className="mb-6 p-4 bg-blue-50 rounded-xl border border-blue-100 animate-in fade-in slide-in-from-top-2 max-w-sm">
-                          <label className="block text-sm font-bold text-blue-900 mb-2">Parcelamento</label>
+                      <div className="mb-6 p-4 bg-brand-50 rounded-xl border border-brand-100 animate-in fade-in slide-in-from-top-2 max-w-sm">
+                          <label className="block text-sm font-bold text-brand-900 mb-2">Parcelamento</label>
                           <select 
                               value={installments} 
                               onChange={(e) => {
@@ -879,23 +880,23 @@ const Quotes = () => {
                                   setInstallments(val);
                                   updateOrder({ ...selectedOrder, paymentMethod: `Cartão de Crédito (${val}x)` });
                               }}
-                              className="w-full p-2 border border-blue-200 rounded-lg focus:ring-2 focus:ring-blue-500/20"
+                              className="w-full p-2 border border-brand-200 rounded-lg focus:ring-2 focus:ring-blue-500/20"
                           >
                               {[...Array(12)].map((_, i) => (
-                                  <option key={i+1} value={i+1}>{i+1}x {i === 0 ? '(À vista)' : `de R$ ${(calculateTotal() / (i+1)).toFixed(2)}`}</option>
+                                  <option key={i+1} value={i+1}>{i+1}x {i === 0 ? '(À vista)' : `de ${brl((calculateTotal() / (i+1)))}`}</option>
                               ))}
                           </select>
                       </div>
                   )}
 
-                  <div className="bg-slate-50 p-4 rounded-xl border border-slate-100">
-                    <label className="block text-sm font-bold text-slate-700 mb-3">Comprovante de Pagamento</label>
+                  <div className="bg-surface-2 p-4 rounded-xl border border-line">
+                    <label className="block text-sm font-bold text-ink-2 mb-3">Comprovante de Pagamento</label>
                     <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
                       <div className="relative overflow-hidden inline-block w-full sm:w-auto">
                         <button
                           type="button"
                           disabled={uploadingProof}
-                          className="bg-emerald-600 text-white px-4 py-2 rounded-lg font-bold text-sm hover:bg-emerald-700 transition-colors w-full sm:w-auto disabled:opacity-50"
+                          className="bg-brand-600 text-white px-4 py-2 rounded-lg font-bold text-sm hover:bg-brand-700 transition-colors w-full sm:w-auto disabled:opacity-50"
                         >
                           {uploadingProof ? 'Enviando...' : 'Escolher Arquivo'}
                         </button>
@@ -909,22 +910,22 @@ const Quotes = () => {
                       </div>
                       
                       {isLegacyBlobProof(selectedOrder.paymentProofUrl) ? (
-                        <p className="text-xs text-amber-600 max-w-xs">
+                        <p className="text-xs text-amber-700 max-w-xs">
                           O comprovante anterior foi perdido (era um link temporário do navegador). Envie o arquivo novamente.
                         </p>
                       ) : selectedOrder.paymentProofUrl ? (
-                        <div className="flex items-center gap-3 bg-white px-3 py-1.5 rounded-lg border border-emerald-200">
-                          <Check className="text-emerald-500" size={16} />
+                        <div className="flex items-center gap-3 bg-surface px-3 py-1.5 rounded-lg border border-brand-200">
+                          <Check className="text-brand-500" size={16} />
                           <button
                             type="button"
                             onClick={handleViewPaymentProof}
-                            className="text-sm font-medium text-blue-600 hover:underline flex items-center gap-1"
+                            className="text-sm font-medium text-brand-700 hover:underline flex items-center gap-1"
                           >
                             <FileText size={16} /> Ver Comprovante
                           </button>
                         </div>
                       ) : (
-                        <p className="text-xs text-slate-400">Nenhum arquivo enviado</p>
+                        <p className="text-xs text-muted">Nenhum arquivo enviado</p>
                       )}
                     </div>
                   </div>
@@ -933,37 +934,37 @@ const Quotes = () => {
             </div>
 
             {/* Total Footer */}
-            <div className="p-6 bg-slate-50 border-t border-slate-100 flex flex-col gap-2 items-end">
-              <div className="flex justify-between items-center gap-4 text-slate-500">
+            <div className="p-6 bg-surface-2 border-t border-line flex flex-col gap-2 items-end">
+              <div className="flex justify-between items-center gap-4 text-muted">
                 <span>Peças</span>
-                <span>R$ {sumItems(localItems).toFixed(2)}</span>
+                <span>{brl(sumItems(localItems))}</span>
               </div>
               {selectedOrder.discount && selectedOrder.discount > 0 && (
                 <div className="flex justify-between items-center gap-4 text-red-500">
                   <span>Desconto {selectedOrder.discount}% (sobre peças)</span>
-                  <span>- R$ {calculateDiscountAmount().toFixed(2)}</span>
+                  <span>- {brl(calculateDiscountAmount())}</span>
                 </div>
               )}
               {(selectedOrder.laborCost > 0) && (
-                <div className="flex justify-between items-center gap-4 text-slate-500">
+                <div className="flex justify-between items-center gap-4 text-muted">
                   <span>Mão de Obra</span>
-                  <span>R$ {selectedOrder.laborCost.toFixed(2)}</span>
+                  <span>{brl(selectedOrder.laborCost)}</span>
                 </div>
               )}
               {(selectedOrder.shippingCost > 0) && (
-                <div className="flex justify-between items-center gap-4 text-slate-500">
+                <div className="flex justify-between items-center gap-4 text-muted">
                   <span>Frete</span>
-                  <span>R$ {selectedOrder.shippingCost.toFixed(2)}</span>
+                  <span>{brl(selectedOrder.shippingCost)}</span>
                 </div>
               )}
               <div className="flex justify-end items-center gap-4 mt-2">
-                <span className="text-slate-500 text-lg">Total do Orçamento</span>
-                <span className="text-3xl font-bold text-slate-800">R$ {calculateTotal().toFixed(2)}</span>
+                <span className="text-muted text-lg">Total do Orçamento</span>
+                <span className="text-3xl font-bold text-ink">{brl(calculateTotal())}</span>
               </div>
             </div>
           </>
         ) : (
-          <div className="flex-1 flex flex-col items-center justify-center text-slate-400">
+          <div className="flex-1 flex flex-col items-center justify-center text-muted">
             <FileText size={64} className="mb-4 opacity-20" />
             <p>Selecione uma ordem de serviço para gerar o orçamento</p>
           </div>

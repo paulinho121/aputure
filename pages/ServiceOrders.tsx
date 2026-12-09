@@ -4,9 +4,10 @@ import { useApp } from '../context/AppContext';
 import { Search, Plus, ClipboardList, Camera, CheckSquare, Printer, Trash2, MessageCircle, CreditCard, Banknote, QrCode, Wallet, FileText, Send } from 'lucide-react';
 import { OrderStatus, ServiceOrder } from '../types';
 import ClientSearch from '../components/ClientSearch';
-import { orderBreakdown } from '../lib/money';
+import { orderBreakdown, brl } from '../lib/money';
 import { nextDocumentId } from '../lib/documents';
 import { QRCodeSVG } from 'qrcode.react';
+import { toast, confirmAction, ModalShell } from '../components/ui';
 
 const ServiceOrders = () => {
   const navigate = useNavigate();
@@ -47,7 +48,7 @@ const ServiceOrders = () => {
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedClientId) {
-      alert('Selecione um cliente');
+      toast.error('Selecione um cliente');
       return;
     }
 
@@ -57,7 +58,7 @@ const ServiceOrders = () => {
         id = await nextDocumentId('OS');
       } catch (err) {
         console.error('Error generating OS number:', err);
-        alert('Erro ao gerar número da OS. Tente novamente.');
+        toast.error('Erro ao gerar número da OS. Tente novamente.');
         return;
       }
 
@@ -84,7 +85,7 @@ const ServiceOrders = () => {
       setSelectedClientId('');
     } catch (err) {
       console.error('Unexpected error creating order:', err);
-      alert('Erro inesperado ao criar OS.');
+      toast.error('Erro inesperado ao criar OS.');
     }
   };
 
@@ -128,7 +129,7 @@ const ServiceOrders = () => {
       setEditOrder(null);
     } catch (err) {
       console.error('Error saving order edits:', err);
-      alert('Erro ao salvar as alterações da OS.');
+      toast.error('Erro ao salvar as alterações da OS.');
     }
   };
 
@@ -146,11 +147,11 @@ const ServiceOrders = () => {
 
   const handleInvoiceSubmit = () => {
     if (!invoiceNumber.trim()) {
-      alert('Por favor, digite o número da nota fiscal.');
+      toast.error('Por favor, digite o número da nota fiscal.');
       return;
     }
     if (!selectedPaymentMethod) {
-      alert('Por favor, selecione a forma de pagamento.');
+      toast.error('Por favor, selecione a forma de pagamento.');
       return;
     }
 
@@ -189,51 +190,51 @@ const ServiceOrders = () => {
     if (!order || !client) return null;
 
     return (
-      <div className="hidden print:block fixed inset-0 bg-white z-[9999] p-8">
+      <div className="hidden print:block fixed inset-0 bg-surface z-[9999] p-8">
         {/* Header */}
-        <div className="flex justify-between items-start border-b-2 border-slate-200 pb-6 mb-8">
+        <div className="flex justify-between items-start border-b-2 border-line pb-6 mb-8">
           <div className="flex items-center gap-4">
             <img src="/mci-logo.png" alt="MCI" className="h-16 w-auto object-contain" />
             <div>
-              <h1 className="text-2xl font-bold text-slate-800">ASSISTÊNCIA TÉCNICA</h1>
-              <p className="text-sm text-slate-500">Aputure • Amaran • Cream Source • Astera</p>
+              <h1 className="text-2xl font-bold text-ink">ASSISTÊNCIA TÉCNICA</h1>
+              <p className="text-sm text-muted">Aputure • Amaran • Cream Source • Astera</p>
             </div>
           </div>
           <div className="text-right">
-            <h2 className="text-xl font-bold text-slate-800">TERMO DE ENTRADA</h2>
-            <p className="text-slate-500 font-mono">#{order.id}</p>
-            <p className="text-sm text-slate-500 mt-1">{new Date(order.entryDate).toLocaleDateString()}</p>
+            <h2 className="text-xl font-bold text-ink">TERMO DE ENTRADA</h2>
+            <p className="text-muted font-mono">#{order.id}</p>
+            <p className="text-sm text-muted mt-1">{new Date(order.entryDate).toLocaleDateString()}</p>
           </div>
         </div>
 
         {/* Client and Equipment Info */}
         <div className="grid grid-cols-2 gap-8 mb-8">
           <div>
-            <h3 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-2">Dados do Cliente</h3>
-            <div className="bg-slate-50 p-4 rounded-lg border border-slate-100">
-              <p className="font-bold text-slate-800 text-lg">{client.name}</p>
-              <p className="text-slate-600">{client.document}</p>
-              <p className="text-slate-600">{client.email}</p>
-              <p className="text-slate-600">{client.phone}</p>
-              <p className="text-slate-500 text-sm mt-2">{client.address}</p>
+            <h3 className="text-sm font-bold text-muted uppercase tracking-wider mb-2">Dados do Cliente</h3>
+            <div className="bg-surface-2 p-4 rounded-lg border border-line">
+              <p className="font-bold text-ink text-lg">{client.name}</p>
+              <p className="text-ink-2">{client.document}</p>
+              <p className="text-ink-2">{client.email}</p>
+              <p className="text-ink-2">{client.phone}</p>
+              <p className="text-muted text-sm mt-2">{client.address}</p>
             </div>
           </div>
           <div>
-            <h3 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-2">Equipamento</h3>
-            <div className="bg-slate-50 p-4 rounded-lg border border-slate-100">
+            <h3 className="text-sm font-bold text-muted uppercase tracking-wider mb-2">Equipamento</h3>
+            <div className="bg-surface-2 p-4 rounded-lg border border-line">
               <div className="flex justify-between items-start">
                 <div>
-                  <p className="font-bold text-slate-800 text-lg">{order.model}</p>
-                  <p className="text-slate-600">Série: {order.serialNumber || 'N/A'}</p>
+                  <p className="font-bold text-ink text-lg">{order.model}</p>
+                  <p className="text-ink-2">Série: {order.serialNumber || 'N/A'}</p>
                 </div>
-                <span className={`px-2 py-1 rounded text-xs font-bold uppercase ${order.serviceType === 'Warranty' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'
+                <span className={`px-2 py-1 rounded text-xs font-bold uppercase ${order.serviceType === 'Warranty' ? 'bg-brand-100 text-brand-700' : 'bg-amber-100 text-amber-700'
                   }`}>
                   {order.serviceType === 'Warranty' ? 'Garantia' : 'Orçamento'}
                 </span>
               </div>
               <div className="mt-4">
-                <p className="text-xs font-bold text-slate-400 uppercase">Estado Físico</p>
-                <p className="text-slate-700">{order.condition}</p>
+                <p className="text-xs font-bold text-muted uppercase">Estado Físico</p>
+                <p className="text-ink-2">{order.condition}</p>
               </div>
             </div>
           </div>
@@ -241,33 +242,33 @@ const ServiceOrders = () => {
 
         {/* Fault Description */}
         <div className="mb-8">
-          <h3 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-2">Defeito Relatado</h3>
-          <div className="bg-slate-50 p-4 rounded-lg border border-slate-100">
-            <p className="text-slate-700">{order.faultDescription}</p>
+          <h3 className="text-sm font-bold text-muted uppercase tracking-wider mb-2">Defeito Relatado</h3>
+          <div className="bg-surface-2 p-4 rounded-lg border border-line">
+            <p className="text-ink-2">{order.faultDescription}</p>
           </div>
         </div>
 
         {/* Accessories Checklist */}
         <div className="mb-8">
-          <h3 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-2">Acessórios Recebidos</h3>
-          <div className="bg-slate-50 p-4 rounded-lg border border-slate-100">
+          <h3 className="text-sm font-bold text-muted uppercase tracking-wider mb-2">Acessórios Recebidos</h3>
+          <div className="bg-surface-2 p-4 rounded-lg border border-line">
             {order.accessories.length > 0 ? (
               <div className="flex flex-wrap gap-2">
                 {order.accessories.map((acc, idx) => (
-                  <span key={idx} className="px-3 py-1 bg-white border border-slate-200 rounded text-sm text-slate-700">
+                  <span key={idx} className="px-3 py-1 bg-surface border border-line rounded text-sm text-ink-2">
                     ✓ {acc}
                   </span>
                 ))}
               </div>
             ) : (
-              <p className="text-slate-400 italic">Nenhum acessório registrado</p>
+              <p className="text-muted italic">Nenhum acessório registrado</p>
             )}
           </div>
         </div>
 
         {/* Tracking QR Code */}
-        <div className="flex justify-between items-end mb-8 pt-8 border-t border-slate-100">
-          <div className="text-xs text-slate-400 text-justify max-w-[70%]">
+        <div className="flex justify-between items-end mb-8 pt-8 border-t border-line">
+          <div className="text-xs text-muted text-justify max-w-[70%]">
             <p className="mb-2"><strong>Condições:</strong> O equipamento será analisado e um orçamento será enviado para aprovação.</p>
             <p className="mb-2">Toda manutenção e peças possuem garantia de 1 ano, exceto por mau uso.</p>
             <p>Acompanhe seu reparo online apontando a câmera para o QR Code ao lado.</p>
@@ -278,27 +279,27 @@ const ServiceOrders = () => {
               size={80}
               level="M"
             />
-            <p className="text-[10px] font-bold text-slate-400">RASTREIO ONLINE</p>
+            <p className="text-[10px] font-bold text-muted">RASTREIO ONLINE</p>
           </div>
         </div>
 
         {/* Signature */}
         <div className="grid grid-cols-2 gap-12 mt-16">
           <div className="flex flex-col items-center">
-            <div className="w-full border-b border-slate-300 mb-2"></div>
-            <p className="text-sm font-medium text-slate-600">Assinatura do Cliente</p>
-            <p className="text-xs text-slate-400">{client.name}</p>
+            <div className="w-full border-b border-line-strong mb-2"></div>
+            <p className="text-sm font-medium text-ink-2">Assinatura do Cliente</p>
+            <p className="text-xs text-muted">{client.name}</p>
           </div>
           <div className="flex flex-col items-center">
-            <div className="w-full border-b border-slate-300 mb-2"></div>
-            <p className="text-sm font-medium text-slate-600">Técnico Responsável</p>
-            <p className="text-xs text-slate-400">MCI Assistência Técnica</p>
+            <div className="w-full border-b border-line-strong mb-2"></div>
+            <p className="text-sm font-medium text-ink-2">Técnico Responsável</p>
+            <p className="text-xs text-muted">MCI Assistência Técnica</p>
           </div>
         </div>
 
         {/* Footer */}
         <div className="fixed bottom-8 left-0 w-full text-center">
-          <p className="text-xs text-slate-400">MCI Assistência Técnica • www.mci.tv • {new Date().toLocaleDateString()}</p>
+          <p className="text-xs text-muted">MCI Assistência Técnica • www.mci.tv • {new Date().toLocaleDateString()}</p>
         </div>
       </div>
     );
@@ -307,60 +308,60 @@ const ServiceOrders = () => {
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <h1 className="text-2xl font-bold text-slate-800">Ordens de Serviço</h1>
+        <h1 className="text-2xl font-bold text-ink">Ordens de Serviço</h1>
         <button
           onClick={() => setShowNewModal(true)}
-          className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg flex items-center justify-center gap-2 transition-colors shadow-sm w-full sm:w-auto"
+          className="bg-brand-600 hover:bg-brand-700 text-white px-4 py-2 rounded-lg flex items-center justify-center gap-2 transition-colors shadow-sm w-full sm:w-auto"
         >
           <Plus size={18} />
           Nova Entrada
         </button>
       </div>
 
-      <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-100">
+      <div className="bg-surface p-4 rounded-xl shadow-sm border border-line">
         <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" size={18} />
           <input
             type="text"
             placeholder="Buscar OS, modelo ou serial..."
-            className="w-full pl-10 pr-4 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+            className="w-full pl-10 pr-4 py-2 border border-line rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
         </div>
       </div>
 
-      <div className="bg-white rounded-xl shadow-sm border border-slate-100 overflow-x-auto">
+      <div className="bg-surface rounded-xl shadow-sm border border-line overflow-x-auto">
         <table className="w-full text-left min-w-[768px]">
-          <thead className="bg-slate-50 border-b border-slate-100">
+          <thead className="bg-surface-2 border-b border-line">
             <tr>
-              <th className="p-3 md:p-4 font-semibold text-slate-600 text-sm">Nº OS</th>
-              <th className="p-3 md:p-4 font-semibold text-slate-600 text-sm">Cliente</th>
-              <th className="p-3 md:p-4 font-semibold text-slate-600 text-sm">Equipamento</th>
-              <th className="p-3 md:p-4 font-semibold text-slate-600 text-sm">Data Entrada</th>
-              <th className="p-3 md:p-4 font-semibold text-slate-600 text-sm">Status</th>
-              <th className="p-3 md:p-4 font-semibold text-slate-600 text-sm">Ações</th>
+              <th className="p-3 md:p-4 font-semibold text-ink-2 text-sm">Nº OS</th>
+              <th className="p-3 md:p-4 font-semibold text-ink-2 text-sm">Cliente</th>
+              <th className="p-3 md:p-4 font-semibold text-ink-2 text-sm">Equipamento</th>
+              <th className="p-3 md:p-4 font-semibold text-ink-2 text-sm">Data Entrada</th>
+              <th className="p-3 md:p-4 font-semibold text-ink-2 text-sm">Status</th>
+              <th className="p-3 md:p-4 font-semibold text-ink-2 text-sm">Ações</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-line">
             {filteredOrders.map(order => {
               const client = clients.find(c => c.id === order.clientId);
               return (
-                <tr key={order.id} className="hover:bg-slate-50 transition-colors">
-                  <td className="p-3 md:p-4 font-mono font-medium text-slate-800 text-sm">{order.id}</td>
-                  <td className="p-3 md:p-4 text-slate-600 text-sm">{client?.name || 'Desconhecido'}</td>
-                  <td className="p-3 md:p-4 text-slate-600">
-                    <div className="font-medium text-slate-800 text-sm">{order.model}</div>
-                    <div className="text-xs text-slate-400 font-mono">{order.serialNumber}</div>
+                <tr key={order.id} className="hover:bg-surface-2 transition-colors">
+                  <td className="p-3 md:p-4 font-mono font-medium text-ink text-sm">{order.id}</td>
+                  <td className="p-3 md:p-4 text-ink-2 text-sm">{client?.name || 'Desconhecido'}</td>
+                  <td className="p-3 md:p-4 text-ink-2">
+                    <div className="font-medium text-ink text-sm">{order.model}</div>
+                    <div className="text-xs text-muted font-mono">{order.serialNumber}</div>
                   </td>
-                  <td className="p-3 md:p-4 text-slate-600 text-sm">{new Date(order.entryDate).toLocaleDateString()}</td>
+                  <td className="p-3 md:p-4 text-ink-2 text-sm">{new Date(order.entryDate).toLocaleDateString()}</td>
                   <td className="p-3 md:p-4">
                     <span className={`px-2 py-1 text-xs rounded-full font-medium whitespace-nowrap ${order.status === OrderStatus.COMPLETED ? 'bg-green-100 text-green-700' :
                       order.status === OrderStatus.WAITING_APPROVAL ? 'bg-amber-100 text-amber-700' :
-                        order.status === OrderStatus.DIAGNOSING ? 'bg-blue-100 text-blue-700' :
+                        order.status === OrderStatus.DIAGNOSING ? 'bg-brand-100 text-brand-700' :
                           order.status === OrderStatus.WAITING_PARTS ? 'bg-purple-100 text-purple-700' :
                             order.status === OrderStatus.RETURN ? 'bg-rose-100 text-rose-700' :
-                              'bg-slate-100 text-slate-600'
+                              'bg-surface-2 text-ink-2'
                       }`}>
                       {order.status}
                     </span>
@@ -368,14 +369,13 @@ const ServiceOrders = () => {
                   <td className="p-3 md:p-4">
                     <button
                       onClick={() => setSelectedOrder(order)}
-                      className="text-emerald-600 hover:text-emerald-800 text-sm font-medium"
+                      className="text-brand-700 hover:text-brand-800 text-sm font-medium"
                     >
                       Detalhes
                     </button>
                     {user?.is_master && (
                       <button
-                        onClick={() => {
-                          if (window.confirm('Tem certeza que deseja excluir esta ordem de serviço? Esta ação não pode ser desfeita.')) {
+                        onClick={async () => { if (await confirmAction({ message: 'Tem certeza que deseja excluir esta ordem de serviço? Esta ação não pode ser desfeita.', danger: true, confirmLabel: 'Excluir' })) {
                             deleteOrder(order.id);
                           }
                         }}
@@ -395,11 +395,11 @@ const ServiceOrders = () => {
 
       {/* NEW ORDER MODAL */}
       {showNewModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl w-full max-w-4xl max-h-[90vh] overflow-y-auto shadow-2xl">
-            <div className="p-6 border-b sticky top-0 bg-white z-10 flex justify-between items-center">
+        <ModalShell onClose={() => setShowNewModal(false)}>
+          <div className="bg-surface rounded-2xl w-full max-w-4xl max-h-[90vh] overflow-y-auto shadow-2xl">
+            <div className="p-6 border-b sticky top-0 bg-surface z-10 flex justify-between items-center">
               <h2 className="text-xl font-bold">Nova Ordem de Serviço</h2>
-              <button onClick={() => setShowNewModal(false)} className="text-slate-500 hover:text-slate-800">✕</button>
+              <button onClick={() => setShowNewModal(false)} className="text-muted hover:text-ink">✕</button>
             </div>
             <div className="p-8">
               <form onSubmit={handleSubmitOrder} className="space-y-8">
@@ -407,7 +407,7 @@ const ServiceOrders = () => {
                 <div className="space-y-4">
                   <h2 className="text-lg font-bold border-b pb-2 flex items-center gap-2"><CheckSquare size={20} /> Cliente</h2>
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">Selecionar Cliente</label>
+                    <label className="block text-sm font-medium text-ink-2 mb-1">Selecionar Cliente</label>
                     <ClientSearch
                       clients={clients}
                       onSelect={setSelectedClientId}
@@ -422,7 +422,7 @@ const ServiceOrders = () => {
                 <div className="space-y-4">
                   <h2 className="text-lg font-bold border-b pb-2 flex items-center gap-2"><ClipboardList size={20} /> Tipo de Serviço</h2>
                   <div className="flex flex-col sm:flex-row gap-4">
-                    <label className={`flex-1 p-4 border rounded-xl cursor-pointer transition-all ${newOrder.serviceType === 'Paid' ? 'bg-blue-50 border-blue-500 ring-1 ring-blue-500' : 'hover:bg-slate-50'}`}>
+                    <label className={`flex-1 p-4 border rounded-xl cursor-pointer transition-all ${newOrder.serviceType === 'Paid' ? 'bg-brand-50 border-blue-500 ring-1 ring-blue-500' : 'hover:bg-surface-2'}`}>
                       <input
                         type="radio"
                         name="serviceType"
@@ -430,11 +430,11 @@ const ServiceOrders = () => {
                         checked={newOrder.serviceType === 'Paid'}
                         onChange={() => setNewOrder({ ...newOrder, serviceType: 'Paid' })}
                       />
-                      <div className="font-bold text-slate-800">Orçamento / Pago</div>
-                      <div className="text-sm text-slate-500">Serviço com custo para o cliente</div>
+                      <div className="font-bold text-ink">Orçamento / Pago</div>
+                      <div className="text-sm text-muted">Serviço com custo para o cliente</div>
                     </label>
 
-                    <label className={`flex-1 p-4 border rounded-xl cursor-pointer transition-all ${newOrder.serviceType === 'Warranty' ? 'bg-amber-50 border-amber-500 ring-1 ring-amber-500' : 'hover:bg-slate-50'}`}>
+                    <label className={`flex-1 p-4 border rounded-xl cursor-pointer transition-all ${newOrder.serviceType === 'Warranty' ? 'bg-amber-50 border-amber-500 ring-1 ring-amber-500' : 'hover:bg-surface-2'}`}>
                       <input
                         type="radio"
                         name="serviceType"
@@ -442,8 +442,8 @@ const ServiceOrders = () => {
                         checked={newOrder.serviceType === 'Warranty'}
                         onChange={() => setNewOrder({ ...newOrder, serviceType: 'Warranty' })}
                       />
-                      <div className="font-bold text-slate-800">Garantia</div>
-                      <div className="text-sm text-slate-500">Serviço coberto pela garantia</div>
+                      <div className="font-bold text-ink">Garantia</div>
+                      <div className="text-sm text-muted">Serviço coberto pela garantia</div>
                     </label>
                   </div>
                 </div>
@@ -453,20 +453,20 @@ const ServiceOrders = () => {
                   <h2 className="text-lg font-bold border-b pb-2 flex items-center gap-2"><ClipboardList size={20} /> Equipamento</h2>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-1">Modelo</label>
+                      <label className="block text-sm font-medium text-ink-2 mb-1">Modelo</label>
                       <input required type="text" placeholder="Ex: LS 600d Pro" className="w-full p-2 border rounded-lg" value={newOrder.model} onChange={e => setNewOrder({ ...newOrder, model: e.target.value })} />
                     </div>
                     <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-1">Nº Série</label>
+                      <label className="block text-sm font-medium text-ink-2 mb-1">Nº Série</label>
                       <input required type="text" className="w-full p-2 border rounded-lg font-mono" value={newOrder.serialNumber} onChange={e => setNewOrder({ ...newOrder, serialNumber: e.target.value })} />
                     </div>
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">Estado Físico / Condições</label>
+                    <label className="block text-sm font-medium text-ink-2 mb-1">Estado Físico / Condições</label>
                     <input required type="text" placeholder="Riscos, amassados, sujeira..." className="w-full p-2 border rounded-lg" value={newOrder.condition} onChange={e => setNewOrder({ ...newOrder, condition: e.target.value })} />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">Defeito Reclamado</label>
+                    <label className="block text-sm font-medium text-ink-2 mb-1">Defeito Reclamado</label>
                     <textarea required rows={3} className="w-full p-2 border rounded-lg" value={newOrder.faultDescription} onChange={e => setNewOrder({ ...newOrder, faultDescription: e.target.value })} />
                   </div>
                 </div>
@@ -481,8 +481,8 @@ const ServiceOrders = () => {
                         type="button"
                         onClick={() => handleAddAccessory(acc)}
                         className={`px-3 py-1 rounded-full text-sm border transition-colors ${(newOrder.accessories || []).includes(acc)
-                          ? 'bg-emerald-600 text-white border-emerald-600'
-                          : 'bg-white text-slate-600 border-slate-200 hover:border-emerald-400'
+                          ? 'bg-brand-600 text-white border-brand-600'
+                          : 'bg-surface text-ink-2 border-line hover:border-brand-400'
                           }`}
                       >
                         {acc}
@@ -505,7 +505,7 @@ const ServiceOrders = () => {
                           setAccessoryInput('');
                         }
                       }}
-                      className="bg-slate-200 px-3 rounded-lg text-sm font-medium hover:bg-slate-300"
+                      className="bg-line px-3 rounded-lg text-sm font-medium hover:bg-line-strong"
                     >
                       Adicionar
                     </button>
@@ -513,45 +513,45 @@ const ServiceOrders = () => {
                 </div>
 
                 <div className="flex justify-end pt-4">
-                  <button type="submit" className="bg-emerald-600 text-white px-8 py-3 rounded-lg font-bold text-lg hover:bg-emerald-700 shadow-lg shadow-emerald-500/30 transition-all">
+                  <button type="submit" className="bg-brand-600 text-white px-8 py-3 rounded-lg font-bold text-lg hover:bg-brand-700 shadow-lg shadow-brand-500/30 transition-all">
                     Gerar Ordem de Serviço
                   </button>
                 </div>
               </form>
             </div>
           </div >
-        </div >
+        </ModalShell>
       )}
 
       {/* VIEW/EDIT MODAL */}
       {
         selectedOrder && (
-          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-            <div className="bg-white rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden">
-              <div className="p-6 border-b bg-slate-50 flex justify-between items-center">
+          <ModalShell onClose={() => { setSelectedOrder(null); setIsEditing(false); }}>
+            <div className="bg-surface rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden">
+              <div className="p-6 border-b bg-surface-2 flex justify-between items-center">
                 <div>
-                  <h2 className="text-xl font-bold text-slate-800">Ordem de Serviço #{selectedOrder.id}</h2>
-                  <p className="text-sm text-slate-500">{new Date(selectedOrder.entryDate).toLocaleString()}</p>
+                  <h2 className="text-xl font-bold text-ink">Ordem de Serviço #{selectedOrder.id}</h2>
+                  <p className="text-sm text-muted">{new Date(selectedOrder.entryDate).toLocaleString()}</p>
                 </div>
                 <button onClick={() => {
                   setSelectedOrder(null);
                   setIsEditing(false);
                   setEditOrder(null);
-                }} className="text-slate-400 hover:text-slate-600">✕</button>
+                }} className="text-muted hover:text-ink-2">✕</button>
               </div>
 
               <div className="p-6 space-y-6 max-h-[70vh] overflow-y-auto">
                 {/* Status Control */}
-                <div className="bg-blue-50 p-4 rounded-xl border border-blue-100">
-                  <label className="block text-sm font-bold text-blue-900 mb-2">Status Atual</label>
+                <div className="bg-brand-50 p-4 rounded-xl border border-brand-100">
+                  <label className="block text-sm font-bold text-brand-900 mb-2">Status Atual</label>
                   <div className="flex gap-2 flex-wrap">
                     {Object.values(OrderStatus).map(status => (
                       <button
                         key={status}
                         onClick={() => handleStatusChange(status)}
                         className={`px-2 sm:px-3 py-1 rounded-full text-xs font-medium border transition-all ${selectedOrder.status === status
-                          ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
-                          : 'bg-white text-slate-600 border-slate-200 hover:border-blue-300'
+                          ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
+                          : 'bg-surface text-ink-2 border-line hover:border-brand-300'
                           }`}
                       >
                         {status}
@@ -562,7 +562,7 @@ const ServiceOrders = () => {
 
                 <div className="grid grid-cols-2 gap-6">
                   <div>
-                    <h3 className="text-sm font-bold text-slate-500 uppercase tracking-wider mb-2">Equipamento</h3>
+                    <h3 className="text-sm font-bold text-muted uppercase tracking-wider mb-2">Equipamento</h3>
                     {isEditing ? (
                       <div className="space-y-2">
                         <input
@@ -582,20 +582,20 @@ const ServiceOrders = () => {
                       </div>
                     ) : (
                       <>
-                        <p className="font-medium text-lg text-slate-800">{selectedOrder.model}</p>
-                        <p className="font-mono text-sm text-slate-500">{selectedOrder.serialNumber}</p>
+                        <p className="font-medium text-lg text-ink">{selectedOrder.model}</p>
+                        <p className="font-mono text-sm text-muted">{selectedOrder.serialNumber}</p>
                       </>
                     )}
                   </div>
                   <div>
-                    <h3 className="text-sm font-bold text-slate-500 uppercase tracking-wider mb-2">Cliente</h3>
+                    <h3 className="text-sm font-bold text-muted uppercase tracking-wider mb-2">Cliente</h3>
                     {isEditing ? (
-                      <div className="text-sm text-slate-600 bg-slate-100 p-2 rounded">
+                      <div className="text-sm text-ink-2 bg-surface-2 p-2 rounded">
                         {clients.find(c => c.id === editOrder?.clientId)?.name || 'Cliente Removido'}
-                        <p className="text-xs text-slate-400 mt-1">(Troca de cliente via edição não permitida)</p>
+                        <p className="text-xs text-muted mt-1">(Troca de cliente via edição não permitida)</p>
                       </div>
                     ) : (
-                      <p className="font-medium text-lg text-slate-800">
+                      <p className="font-medium text-lg text-ink">
                         {clients.find(c => c.id === selectedOrder.clientId)?.name || 'Cliente Removido'}
                       </p>
                     )}
@@ -604,26 +604,26 @@ const ServiceOrders = () => {
 
                 <div className="grid grid-cols-2 gap-6">
                   <div>
-                    <h3 className="text-sm font-bold text-slate-500 uppercase tracking-wider mb-2">Tipo de Serviço</h3>
+                    <h3 className="text-sm font-bold text-muted uppercase tracking-wider mb-2">Tipo de Serviço</h3>
                     {isEditing ? (
                       <div className="flex gap-2">
                         <button
                           type="button"
                           onClick={() => setEditOrder({ ...editOrder!, serviceType: 'Paid' })}
-                          className={`flex-1 py-1 rounded border text-xs font-bold transition-colors ${editOrder?.serviceType === 'Paid' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-600 border-slate-200'}`}
+                          className={`flex-1 py-1 rounded border text-xs font-bold transition-colors ${editOrder?.serviceType === 'Paid' ? 'bg-brand-600 text-white border-brand-600' : 'bg-surface text-ink-2 border-line'}`}
                         >
                           Orçamento
                         </button>
                         <button
                           type="button"
                           onClick={() => setEditOrder({ ...editOrder!, serviceType: 'Warranty' })}
-                          className={`flex-1 py-1 rounded border text-xs font-bold transition-colors ${editOrder?.serviceType === 'Warranty' ? 'bg-amber-600 text-white border-amber-600' : 'bg-white text-slate-600 border-slate-200'}`}
+                          className={`flex-1 py-1 rounded border text-xs font-bold transition-colors ${editOrder?.serviceType === 'Warranty' ? 'bg-amber-600 text-white border-amber-600' : 'bg-surface text-ink-2 border-line'}`}
                         >
                           Garantia
                         </button>
                       </div>
                     ) : (
-                      <span className={`px-2 py-1 rounded text-xs font-bold uppercase ${selectedOrder.serviceType === 'Warranty' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
+                      <span className={`px-2 py-1 rounded text-xs font-bold uppercase ${selectedOrder.serviceType === 'Warranty' ? 'bg-brand-100 text-brand-700' : 'bg-amber-100 text-amber-700'}`}>
                         {selectedOrder.serviceType === 'Warranty' ? 'Garantia' : 'Orçamento'}
                       </span>
                     )}
@@ -634,7 +634,7 @@ const ServiceOrders = () => {
                 </div>
 
                 <div>
-                  <h3 className="text-sm font-bold text-slate-500 uppercase tracking-wider mb-2">Defeito Reclamado</h3>
+                  <h3 className="text-sm font-bold text-muted uppercase tracking-wider mb-2">Defeito Reclamado</h3>
                   {isEditing ? (
                     <textarea
                       rows={3}
@@ -643,14 +643,14 @@ const ServiceOrders = () => {
                       onChange={e => setEditOrder({ ...editOrder!, faultDescription: e.target.value })}
                     />
                   ) : (
-                    <div className="bg-slate-50 p-3 rounded-lg text-slate-700 border border-slate-100">
+                    <div className="bg-surface-2 p-3 rounded-lg text-ink-2 border border-line">
                       {selectedOrder.faultDescription}
                     </div>
                   )}
                 </div>
 
                 <div>
-                  <h3 className="text-sm font-bold text-slate-500 uppercase tracking-wider mb-2">Estado Físico / Condições</h3>
+                  <h3 className="text-sm font-bold text-muted uppercase tracking-wider mb-2">Estado Físico / Condições</h3>
                   {isEditing ? (
                     <input
                       type="text"
@@ -659,14 +659,14 @@ const ServiceOrders = () => {
                       onChange={e => setEditOrder({ ...editOrder!, condition: e.target.value })}
                     />
                   ) : (
-                    <div className="bg-slate-50 p-3 rounded-lg text-slate-700 border border-slate-100">
+                    <div className="bg-surface-2 p-3 rounded-lg text-ink-2 border border-line">
                       {selectedOrder.condition || 'Não informado'}
                     </div>
                   )}
                 </div>
 
                 <div>
-                  <h3 className="text-sm font-bold text-slate-500 uppercase tracking-wider mb-2">Acessórios Checkados</h3>
+                  <h3 className="text-sm font-bold text-muted uppercase tracking-wider mb-2">Acessórios Checkados</h3>
                   {isEditing ? (
                     <div className="space-y-3">
                       <div className="flex flex-wrap gap-2">
@@ -676,8 +676,8 @@ const ServiceOrders = () => {
                             type="button"
                             onClick={() => handleEditAccessory(acc)}
                             className={`px-2 py-1 rounded-full text-xs border transition-colors ${(editOrder?.accessories || []).includes(acc)
-                              ? 'bg-emerald-600 text-white border-emerald-600'
-                              : 'bg-white text-slate-600 border-slate-200'
+                              ? 'bg-brand-600 text-white border-brand-600'
+                              : 'bg-surface text-ink-2 border-line'
                               }`}
                           >
                             {acc}
@@ -706,28 +706,28 @@ const ServiceOrders = () => {
                   ) : (
                     <div className="flex flex-wrap gap-2">
                       {selectedOrder.accessories.map(acc => (
-                        <span key={acc} className="px-2 py-1 bg-slate-100 text-slate-600 text-sm rounded-md border border-slate-200">
+                        <span key={acc} className="px-2 py-1 bg-surface-2 text-ink-2 text-sm rounded-md border border-line">
                           {acc}
                         </span>
                       ))}
-                      {selectedOrder.accessories.length === 0 && <span className="text-slate-400 italic">Nenhum acessório registrado</span>}
+                      {selectedOrder.accessories.length === 0 && <span className="text-muted italic">Nenhum acessório registrado</span>}
                     </div>
                   )}
                 </div>
               </div>
 
-              <div className="p-4 border-t bg-slate-50 flex flex-wrap justify-end gap-2">
+              <div className="p-4 border-t bg-surface-2 flex flex-wrap justify-end gap-2">
                 {isEditing ? (
                   <>
                     <button
                       onClick={handleCancelEdit}
-                      className="px-6 py-2 bg-slate-200 text-slate-700 rounded-lg hover:bg-slate-300 font-medium"
+                      className="px-6 py-2 bg-line text-ink-2 rounded-lg hover:bg-line-strong font-medium"
                     >
                       Cancelar
                     </button>
                     <button
                       onClick={handleSaveEdit}
-                      className="px-6 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 font-medium"
+                      className="px-6 py-2 bg-brand-600 text-white rounded-lg hover:bg-brand-700 font-medium"
                     >
                       Salvar Alterações
                     </button>
@@ -744,16 +744,16 @@ const ServiceOrders = () => {
                       onClick={() => {
                         const url = `${window.location.origin}/#/tracking/${selectedOrder.id}?token=${selectedOrder.trackingToken}`;
                         navigator.clipboard.writeText(url);
-                        alert('Link de rastreio copiado para o WhatsApp!');
+                        toast.success('Link de rastreio copiado para o WhatsApp!');
                       }}
-                      className="px-4 py-2 bg-emerald-100 text-emerald-700 rounded-lg hover:bg-emerald-200 font-bold text-sm flex items-center gap-2"
+                      className="px-4 py-2 bg-brand-100 text-brand-700 rounded-lg hover:bg-brand-200 font-bold text-sm flex items-center gap-2"
                     >
                       <MessageCircle size={18} />
                       Enviar Rastreio
                     </button>
                     <button
                       onClick={() => window.print()}
-                      className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium flex items-center gap-2"
+                      className="px-6 py-2 bg-brand-600 text-white rounded-lg hover:bg-brand-700 font-medium flex items-center gap-2"
                     >
                       <Printer size={18} />
                       Imprimir Termo
@@ -762,13 +762,13 @@ const ServiceOrders = () => {
                       onClick={() => {
                         navigate(`/quotes?orderId=${selectedOrder.id}`);
                       }}
-                      className="px-6 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 font-medium"
+                      className="px-6 py-2 bg-brand-600 text-white rounded-lg hover:bg-brand-700 font-medium"
                     >
                       Gerar Orçamento
                     </button>
                     <button
                       onClick={() => setSelectedOrder(null)}
-                      className="px-6 py-2 bg-slate-200 text-slate-700 rounded-lg hover:bg-slate-300 font-medium"
+                      className="px-6 py-2 bg-line text-ink-2 rounded-lg hover:bg-line-strong font-medium"
                     >
                       Fechar
                     </button>
@@ -779,31 +779,31 @@ const ServiceOrders = () => {
 
             {/* Printable Entry Receipt */}
             <PrintableEntryReceipt order={selectedOrder} />
-          </div>
+          </ModalShell>
         )
       }
 
       {/* INVOICE NUMBER MODAL */}
       {showInvoiceModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl">
-            <div className="p-6 border-b bg-emerald-50 flex justify-between items-center">
+        <ModalShell onClose={() => setShowInvoiceModal(false)}>
+          <div className="bg-surface rounded-2xl w-full max-w-md shadow-2xl">
+            <div className="p-6 border-b bg-brand-50 flex justify-between items-center">
               <div>
-                <h2 className="text-xl font-bold text-slate-800">Número da Nota Fiscal</h2>
-                <p className="text-sm text-slate-500">Ordem #{selectedOrder?.id}</p>
+                <h2 className="text-xl font-bold text-ink">Número da Nota Fiscal</h2>
+                <p className="text-sm text-muted">Ordem #{selectedOrder?.id}</p>
               </div>
-              <button onClick={handleInvoiceCancel} className="text-slate-400 hover:text-slate-600">✕</button>
+              <button onClick={handleInvoiceCancel} className="text-muted hover:text-ink-2">✕</button>
             </div>
 
             <div className="p-6 space-y-6 max-h-[70vh] overflow-y-auto">
               <div>
-                <label className="block text-sm font-bold text-slate-700 mb-2">
+                <label className="block text-sm font-bold text-ink-2 mb-2">
                   Número da Nota Fiscal
                 </label>
                 <input
                   type="text"
                   placeholder="Ex: NF-12345"
-                  className="w-full p-3 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                  className="w-full p-3 border border-line-strong rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
                   value={invoiceNumber}
                   onChange={(e) => setInvoiceNumber(e.target.value)}
                   onKeyDown={(e) => {
@@ -816,15 +816,15 @@ const ServiceOrders = () => {
               </div>
 
               <div>
-                <label className="block text-sm font-bold text-slate-700 mb-3">Forma de Pagamento</label>
+                <label className="block text-sm font-bold text-ink-2 mb-3">Forma de Pagamento</label>
                 <div className="grid grid-cols-2 gap-2">
                     {[
                         { id: 'Pix', icon: QrCode, color: 'text-teal-600', bg: 'bg-teal-50' },
-                        { id: 'Cartão de Crédito', icon: CreditCard, color: 'text-blue-600', bg: 'bg-blue-50' },
+                        { id: 'Cartão de Crédito', icon: CreditCard, color: 'text-brand-700', bg: 'bg-brand-50' },
                         { id: 'Cartão de Débito', icon: CreditCard, color: 'text-indigo-600', bg: 'bg-indigo-50' },
-                        { id: 'Dinheiro', icon: Banknote, color: 'text-emerald-600', bg: 'bg-emerald-50' },
+                        { id: 'Dinheiro', icon: Banknote, color: 'text-brand-700', bg: 'bg-brand-50' },
                         { id: 'Transferência', icon: Send, color: 'text-orange-600', bg: 'bg-orange-50' },
-                        { id: 'Boleto', icon: FileText, color: 'text-slate-600', bg: 'bg-slate-50' },
+                        { id: 'Boleto', icon: FileText, color: 'text-ink-2', bg: 'bg-surface-2' },
                     ].map((method) => (
                         <button
                             key={method.id}
@@ -832,8 +832,8 @@ const ServiceOrders = () => {
                             onClick={() => setSelectedPaymentMethod(method.id)}
                             className={`flex items-center gap-3 p-3 rounded-xl border-2 transition-all ${
                                 selectedPaymentMethod === method.id 
-                                ? `border-emerald-500 ${method.bg} shadow-sm` 
-                                : 'border-slate-100 hover:border-slate-200 bg-white'
+                                ? `border-brand-500 ${method.bg} shadow-sm` 
+                                : 'border-line hover:border-line bg-surface'
                             }`}
                         >
                             <method.icon className={method.color} size={20} />
@@ -843,16 +843,16 @@ const ServiceOrders = () => {
                 </div>
 
                 {selectedPaymentMethod === 'Cartão de Crédito' && (
-                    <div className="mt-4 p-4 bg-blue-50 rounded-xl border border-blue-100 animate-in fade-in slide-in-from-top-2">
-                        <label className="block text-sm font-bold text-blue-900 mb-2">Parcelamento</label>
+                    <div className="mt-4 p-4 bg-brand-50 rounded-xl border border-brand-100 animate-in fade-in slide-in-from-top-2">
+                        <label className="block text-sm font-bold text-brand-900 mb-2">Parcelamento</label>
                         <select 
                             value={installments} 
                             onChange={(e) => setInstallments(parseInt(e.target.value))}
-                            className="w-full p-2 border border-blue-200 rounded-lg focus:ring-2 focus:ring-blue-500/20"
+                            className="w-full p-2 border border-brand-200 rounded-lg focus:ring-2 focus:ring-blue-500/20"
                         >
                             {[...Array(12)].map((_, i) => {
                                 const total = selectedOrder ? orderBreakdown(selectedOrder).total : 0;
-                                return <option key={i+1} value={i+1}>{i+1}x {i === 0 ? '(À vista)' : `de R$ ${(total / (i+1)).toFixed(2)}`}</option>
+                                return <option key={i+1} value={i+1}>{i+1}x {i === 0 ? '(À vista)' : `de ${brl((total / (i+1)))}`}</option>
                             })}
                         </select>
                     </div>
@@ -860,22 +860,22 @@ const ServiceOrders = () => {
               </div>
             </div>
 
-            <div className="p-4 border-t bg-slate-50 flex justify-end gap-2">
+            <div className="p-4 border-t bg-surface-2 flex justify-end gap-2">
               <button
                 onClick={handleInvoiceCancel}
-                className="px-6 py-2 bg-slate-200 text-slate-700 rounded-lg hover:bg-slate-300 font-medium transition-colors"
+                className="px-6 py-2 bg-line text-ink-2 rounded-lg hover:bg-line-strong font-medium transition-colors"
               >
                 Cancelar
               </button>
               <button
                 onClick={handleInvoiceSubmit}
-                className="px-6 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 font-medium transition-colors shadow-sm"
+                className="px-6 py-2 bg-brand-600 text-white rounded-lg hover:bg-brand-700 font-medium transition-colors shadow-sm"
               >
                 Confirmar
               </button>
             </div>
           </div>
-        </div>
+        </ModalShell>
       )}
     </div >
   );
