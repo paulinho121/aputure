@@ -5,6 +5,7 @@ import { Part } from '../types';
 import InventoryMaintenance from '../components/inventory/InventoryMaintenance';
 import { toast, confirmAction, ModalShell } from '../components/ui';
 import { brl } from '../lib/money';
+import { can } from '../lib/permissions';
 import { availabilityOf, reservedByPart, type StockLevel } from '../lib/stock';
 import { StockMovementsModal } from '../components/inventory/StockMovementsModal';
 import { StockCountModal } from '../components/inventory/StockCountModal';
@@ -29,7 +30,7 @@ const emptyBulkEdit: BulkEditState = {
 };
 
 const Inventory = () => {
-  const { parts, orders, purchaseOrders, addPart, updatePart, deletePart, bulkDeleteParts, bulkUpdateParts, refreshParts, brands, addBrand } = useApp();
+  const { user, parts, orders, purchaseOrders, addPart, updatePart, deletePart, bulkDeleteParts, bulkUpdateParts, refreshParts, brands, addBrand } = useApp();
   const [activeTab, setActiveTab] = useState<'list' | 'maintenance'>('list');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('list');
   const [manufacturerFilter, setManufacturerFilter] = useState<string>('all'); // Add filter state
@@ -40,6 +41,8 @@ const Inventory = () => {
     name: '', code: '', category: '', quantity: 0, minStock: 0, price: 0, location: '', imageUrl: ''
   });
 
+  const canDelete = can(user, 'delete');
+  const canCount = can(user, 'inventory.adjust');
   const [alertsOnly, setAlertsOnly] = useState(false);
   const [movementsPart, setMovementsPart] = useState<Part | null>(null);
   const [showCount, setShowCount] = useState(false);
@@ -297,13 +300,13 @@ const Inventory = () => {
               <AlertCircle size={18} />
               <span>Só alertas ({alertCount})</span>
             </button>
-            <button
+            {canCount && <button
               type="button" onClick={() => setShowCount(true)}
               className="flex items-center gap-2 px-4 py-2 border border-line rounded-lg text-ink-2 hover:bg-surface-2 whitespace-nowrap"
             >
               <ClipboardList size={18} />
               <span>Contagem</span>
-            </button>
+            </button>}
             <label className="flex items-center gap-2 px-4 py-2 border border-line rounded-lg text-ink-2 hover:bg-surface-2 cursor-pointer select-none whitespace-nowrap">
               <input
                 type="checkbox"
@@ -336,12 +339,14 @@ const Inventory = () => {
                 >
                   <Edit2 size={14} /> Editar em massa
                 </button>
+                {canDelete && (
                 <button
                   onClick={handleBulkDelete}
                   className="flex items-center gap-1 px-3 py-2 text-sm bg-red-600 hover:bg-red-700 text-white rounded-lg font-medium transition-colors flex-1 sm:flex-initial justify-center"
                 >
                   <Trash2 size={14} /> Excluir selecionados
                 </button>
+                )}
               </div>
             </div>
           )}
@@ -401,12 +406,14 @@ const Inventory = () => {
                       >
                         <Edit2 size={12} /> Editar
                       </button>
+                      {canDelete && (
                       <button
                         onClick={async () => { if (await confirmAction({ message: 'Excluir esta peça definitivamente?', danger: true, confirmLabel: 'Excluir' })) deletePart(part.id) }}
                         className="text-xs text-red-400 hover:text-red-600 font-medium flex items-center gap-1 transition-colors"
                       >
                         <Trash2 size={12} /> Excluir
                       </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -480,6 +487,7 @@ const Inventory = () => {
                         >
                           <Edit2 size={16} />
                         </button>
+                        {canDelete && (
                         <button
                           onClick={async () => { if (await confirmAction({ message: 'Excluir esta peça definitivamente?', danger: true, confirmLabel: 'Excluir' })) deletePart(part.id) }}
                           className="p-1 text-muted hover:text-red-600 hover:bg-red-50 rounded transition-colors"
@@ -487,6 +495,7 @@ const Inventory = () => {
                         >
                           <Trash2 size={16} />
                         </button>
+                        )}
                       </td>
                     </tr>
                   ))}

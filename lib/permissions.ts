@@ -1,0 +1,38 @@
+import type { Role, User } from '../types';
+
+export const ROLES: Role[] = ['admin', 'tecnico', 'atendente'];
+
+export const ROLE_LABEL: Record<Role, string> = {
+  admin: 'Administrador',
+  tecnico: 'Técnico',
+  atendente: 'Atendente',
+};
+
+export const ROLE_HINT: Record<Role, string> = {
+  admin: 'Acesso total, inclusive equipe, relatórios e exclusões.',
+  tecnico: 'Trabalha na bancada: etapas, fotos, cronômetro e estoque.',
+  atendente: 'Balcão: OS, orçamentos, clientes e vendas; acompanha a bancada sem alterá-la.',
+};
+
+/**
+ * Matriz de permissões. `enforced` indica que o BANCO também barra a ação
+ * (migration_phase5_team.sql); as demais só mudam o que aparece na tela.
+ */
+export const PERMISSIONS = {
+  'orders.manage': { label: 'Criar e editar OS, orçamentos, clientes e vendas', roles: ['admin', 'tecnico', 'atendente'], enforced: false },
+  'bench.work': { label: 'Bancada: marcar etapas, fotos e cronômetro', roles: ['admin', 'tecnico'], enforced: true },
+  'inventory.adjust': { label: 'Contagem de inventário e ajuste de saldo', roles: ['admin', 'tecnico'], enforced: false },
+  'delete': { label: 'Excluir OS, vendas e peças', roles: ['admin'], enforced: true },
+  'reports.view': { label: 'Ver relatórios', roles: ['admin', 'atendente'], enforced: false },
+  'cloud.delete': { label: 'Excluir arquivos da Nuvem', roles: ['admin'], enforced: false },
+  'maintenance': { label: 'Manutenção do banco de dados', roles: ['admin'], enforced: false },
+  'team.manage': { label: 'Gerenciar equipe e perfis', roles: ['admin'], enforced: true },
+} as const satisfies Record<string, { label: string; roles: readonly Role[]; enforced: boolean }>;
+
+export type Permission = keyof typeof PERMISSIONS;
+
+export const roleCan = (role: Role | undefined | null, permission: Permission): boolean =>
+  !!role && (PERMISSIONS[permission].roles as readonly Role[]).includes(role);
+
+export const can = (user: Pick<User, 'role'> | null | undefined, permission: Permission): boolean =>
+  roleCan(user?.role, permission);

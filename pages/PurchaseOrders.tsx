@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
+import { can } from '../lib/permissions';
 import { Search, Plus, ShoppingCart, Trash2, MessageCircle, Printer, FileText, Send, Check, CreditCard, Banknote, QrCode, Wallet, Pencil } from 'lucide-react';
 import { PurchaseOrder, ServiceOrderItem } from '../types';
 import ClientSearch from '../components/ClientSearch';
@@ -431,6 +432,7 @@ const PurchaseOrders = () => {
                                         >
                                             <Pencil size={16} />
                                         </button>
+                                        {can(user, 'delete') && (
                                         <button 
                                             onClick={async () => { if (await confirmAction({ message: 'Excluir esta venda definitivamente?', danger: true, confirmLabel: 'Excluir' })) deletePurchaseOrder(order.id) }} 
                                             className="text-red-500 hover:text-red-700 transition-colors"
@@ -438,6 +440,7 @@ const PurchaseOrders = () => {
                                         >
                                             <Trash2 size={18} />
                                         </button>
+                                        )}
                                     </td>
                                 </tr>
                             );

@@ -1,32 +1,42 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { User as AuthUser } from '@supabase/supabase-js';
 import { supabase } from '../../lib/supabase';
-import type { User } from '../../types';
+import type { Role, User } from '../../types';
 
-// `role` ainda não vem do banco: o sistema tem um único perfil operacional.
-// Só `is_master` (tabela profiles) diferencia permissões hoje.
-const toUser = (u: AuthUser, isMaster = false): User => ({
+// Perfil (role/nome) vem da tabela profiles. Enquanto não carrega, vale o menor
+// acesso operacional ('tecnico'): a tela só libera o resto depois de `profileReady`.
+const toUser = (u: AuthUser, extra: Partial<Pick<User, 'role' | 'is_master' | 'name'>> = {}): User => ({
   id: u.id,
-  name: u.user_metadata?.name || 'Usuário',
+  name: extra.name || u.user_metadata?.name || 'Usuário',
   email: u.email || '',
-  role: 'admin',
-  is_master: isMaster,
+  role: extra.role ?? 'tecnico',
+  is_master: extra.is_master ?? false,
 });
+
+const ROLES: Role[] = ['admin', 'tecnico', 'atendente'];
 
 export function useAuthState() {
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const [profileReady, setProfileReady] = useState(false);
   const masterLoadedFor = useRef<string | null>(null);
 
   const loadMaster = useCallback(async (userId: string) => {
     if (masterLoadedFor.current === userId) return;
     masterLoadedFor.current = userId;
     try {
-      const { data } = await supabase.from('profiles').select('is_master').eq('id', userId).maybeSingle();
-      setUser((prev) => (prev && prev.id === userId ? { ...prev, is_master: !!data?.is_master } : prev));
+      const { data } = await supabase.from('profiles').select('is_master, role, full_name').eq('id', userId).maybeSingle();
+      const isMaster = !!data?.is_master;
+      const role: Role = isMaster ? 'admin' : ROLES.includes(data?.role) ? data.role : 'tecnico';
+      setUser((prev) => (prev && prev.id === userId
+        ? { ...prev, is_master: isMaster, role, name: (data?.full_name as string) || prev.name }
+        : prev));
+      setProfileReady(true);
     } catch (err) {
       masterLoadedFor.current = null;
       console.error('Falha ao carregar o perfil:', err);
+      // Sem perfil carregado a pessoa segue com o acesso mínimo; libera a tela mesmo assim.
+      setProfileReady(true);
     }
   }, []);
 
@@ -34,11 +44,14 @@ export function useAuthState() {
     (authUser: AuthUser | null | undefined) => {
       if (!authUser) {
         masterLoadedFor.current = null;
+        setProfileReady(false);
         setUser(null);
         return;
       }
-      // Renovação de token não deve "piscar" is_master de volta para falso.
-      setUser((prev) => (prev?.id === authUser.id ? { ...prev, ...toUser(authUser, prev.is_master) } : toUser(authUser)));
+      // Renovação de token não deve "piscar" perfil/nome de volta para o padrão.
+      setUser((prev) => (prev?.id === authUser.id
+        ? { ...prev, ...toUser(authUser, { role: prev.role, is_master: prev.is_master, name: prev.name }) }
+        : toUser(authUser)));
       // Não se faz chamada ao Supabase dentro do callback de auth (risco de deadlock).
       setTimeout(() => loadMaster(authUser.id), 0);
     },
@@ -78,5 +91,5 @@ export function useAuthState() {
     apply(null);
   }, [apply]);
 
-  return { user, authLoading, login, logout };
+  return { user, authLoading, profileReady, login, logout };
 }

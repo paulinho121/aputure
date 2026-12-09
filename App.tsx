@@ -14,7 +14,9 @@ import Maintenance from './pages/Maintenance';
 import PurchaseOrders from './pages/PurchaseOrders';
 import Cloud from './pages/Cloud';
 import Tracking from './pages/Tracking';
-import { Loader2 } from 'lucide-react';
+import Team from './pages/Team';
+import { Loader2, ShieldAlert } from 'lucide-react';
+import { can, type Permission } from './lib/permissions';
 import { Toaster, ConfirmHost } from './components/ui';
 
 // Galeria do sistema de design: existe só em desenvolvimento e não entra no build.
@@ -26,15 +28,25 @@ const SessionLoading = () => (
   </div>
 );
 
-const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
-  const { user, authLoading } = useApp();
+const NoAccess = () => (
+  <div className="mx-auto mt-16 max-w-md rounded-2xl border border-line bg-surface p-8 text-center shadow-card">
+    <ShieldAlert className="mx-auto mb-3 text-amber-600" size={32} aria-hidden />
+    <h1 className="text-lg font-semibold text-ink">Sem permissão para esta tela</h1>
+    <p className="mt-1 text-sm text-muted">Seu perfil não inclui este recurso. Peça a um administrador, em Equipe, para ajustar o seu acesso.</p>
+  </div>
+);
+
+const ProtectedRoute = ({ children, permission }: { children: React.ReactNode; permission?: Permission }) => {
+  const { user, authLoading, profileReady } = useApp();
   // Espera a sessão salva ser restaurada; sem isso, recarregar a página mandava
   // sempre para o login e depois para o início, perdendo a tela aberta.
   if (authLoading) return <SessionLoading />;
   if (!user) {
     return <Navigate to="/login" replace />;
   }
-  return <AppShell>{children}</AppShell>;
+  // A tela com restrição só é decidida depois de ler o perfil (evita piscar "sem permissão").
+  if (permission && !profileReady) return <SessionLoading />;
+  return <AppShell>{permission && !can(user, permission) ? <NoAccess /> : children}</AppShell>;
 };
 
 const AppContent = () => {
@@ -97,14 +109,20 @@ const AppContent = () => {
       } />
 
       <Route path="/reports" element={
-        <ProtectedRoute>
+        <ProtectedRoute permission="reports.view">
           <Reports />
         </ProtectedRoute>
       } />
 
       <Route path="/maintenance" element={
-        <ProtectedRoute>
+        <ProtectedRoute permission="maintenance">
           <Maintenance />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/team" element={
+        <ProtectedRoute permission="team.manage">
+          <Team />
         </ProtectedRoute>
       } />
     </Routes>

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
+import { can } from '../lib/permissions';
 import { Search, Plus, ClipboardList, Camera, CheckSquare, Printer, Trash2, MessageCircle, CreditCard, Banknote, QrCode, Wallet, FileText, Send, ClipboardCheck, History } from 'lucide-react';
 import { OrderStatus, ServiceOrder } from '../types';
 import ClientSearch from '../components/ClientSearch';
@@ -379,7 +380,7 @@ const ServiceOrders = () => {
                     >
                       Detalhes
                     </button>
-                    {user?.is_master && (
+                    {can(user, 'delete') && (
                       <button
                         onClick={async () => { if (await confirmAction({ message: 'Tem certeza que deseja excluir esta ordem de serviço? Esta ação não pode ser desfeita.', danger: true, confirmLabel: 'Excluir' })) {
                             deleteOrder(order.id);

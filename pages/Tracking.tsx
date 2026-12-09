@@ -3,7 +3,7 @@ import { useParams, useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { OrderStatus, ServiceOrder } from '../types';
 import { orderBreakdown, brl } from '../lib/money';
-import { CheckCircle2, Clock, Wrench, Package, Truck, MessageCircle, AlertCircle } from 'lucide-react';
+import { CheckCircle2, Clock, Wrench, Package, Truck, MessageCircle, AlertCircle, X } from 'lucide-react';
 import { toast, confirmAction } from '../components/ui';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -17,6 +17,9 @@ const Tracking = () => {
     const [settings, setSettings] = useState<any>(null);
     // Andamento do conserto exibido ao cliente: etapas visíveis e datas de cada status.
     const [repair, setRepair] = useState<{ steps: { phase: string; title: string; done: boolean; doneAt?: string }[]; history: { status: string; at: string }[] }>({ steps: [], history: [] });
+    // Fotos que o técnico liberou para o cliente (miniaturas entregues pelo banco, validadas pelo token).
+    const [photos, setPhotos] = useState<{ caption?: string; at: string; step?: string; image: string }[]>([]);
+    const [zoom, setZoom] = useState<number | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
@@ -83,6 +86,10 @@ const Tracking = () => {
                     history: data.history || [],
                 });
                 setOrder(mappedOrder as any);
+
+                // Fotos são um extra: se a função ainda não existir no banco, o resto da página segue normal.
+                supabase.rpc('get_tracking_photos', { p_order_id: osId, p_token: token })
+                    .then(({ data: ph, error: phErr }) => { if (!phErr && Array.isArray(ph)) setPhotos(ph); });
             } catch (err: any) {
                 console.error('Error fetching tracking data:', err);
                 setError('Ocorreu um erro ao buscar os dados. Tente novamente mais tarde.');
@@ -354,6 +361,30 @@ const Tracking = () => {
                                 </div>
                             ))}
                         </div>
+                    </div>
+                )}
+
+                {photos.length > 0 && (
+                    <div className="bg-surface p-6 rounded-2xl shadow-sm border border-line">
+                        <h3 className="text-sm font-bold text-ink mb-3">Fotos do reparo</h3>
+                        <ul className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                            {photos.map((p, i) => (
+                                <li key={i}>
+                                    <button type="button" onClick={() => setZoom(i)} aria-label={`Ampliar foto${p.caption ? ': ' + p.caption : ''}`}
+                                        className="block w-full overflow-hidden rounded-xl border border-line bg-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
+                                        <img src={p.image} alt={p.caption || 'Foto do reparo'} loading="lazy" className="aspect-square w-full object-cover" />
+                                    </button>
+                                    {(p.caption || p.step) && <p className="mt-1 text-xs text-muted line-clamp-2">{p.caption || p.step}</p>}
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                )}
+
+                {zoom !== null && photos[zoom] && (
+                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4" role="dialog" aria-modal="true" aria-label="Foto ampliada" onClick={() => setZoom(null)}>
+                        <button type="button" onClick={() => setZoom(null)} aria-label="Fechar" className="absolute right-4 top-4 rounded-full bg-white/15 p-2 text-white hover:bg-white/25"><X size={20} /></button>
+                        <img src={photos[zoom].image} alt={photos[zoom].caption || 'Foto do reparo'} className="max-h-full max-w-full rounded-lg object-contain" />
                     </div>
                 )}
 

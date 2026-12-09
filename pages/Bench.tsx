@@ -4,13 +4,17 @@ import {
   AlertTriangle, ArrowRight, Check, ChevronLeft, ClipboardCheck, EyeOff, History, ListChecks, MessageSquare, Plus, Send, Settings2, Wrench,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { OrderStatus, REPAIR_PHASES, type RepairStep, type RepairTemplate, type ServiceOrder } from '../types';
+import { OrderStatus, REPAIR_PHASES, type RepairPhoto, type RepairStep, type RepairTemplate, type ServiceOrder } from '../types';
 import {
   Badge, Button, Card, CardBody, CardHeader, EmptyState, Field, Input, PageHeader, Select, StatusBadge, Textarea, confirmAction, toast,
 } from '../components/ui';
 import { OrderTimeline } from '../components/workshop/OrderTimeline';
 import { NotifyClient } from '../components/workshop/NotifyClient';
 import { TemplatesModal } from '../components/workshop/TemplatesModal';
+import { WorkTimer } from '../components/workshop/WorkTimer';
+import { PhotoGallery, StepPhotoButton, usePhotoUpload } from '../components/workshop/PhotoGallery';
+import { fetchPhotos } from '../lib/photos';
+import { can } from '../lib/permissions';
 import {
   addStep, applyTemplate, deleteStep, fetchSteps, fetchTemplates, groupByPhase, setStepDone, stepsProgress, updateStep,
 } from '../lib/workshop';
@@ -51,12 +55,16 @@ const ProgressBar = ({ percent, className }: { percent: number; className?: stri
 // Uma etapa do roteiro
 // ---------------------------------------------------------------------------
 const StepRow = ({
-  step, onToggle, onPatch, onRemove,
+  step, onToggle, onPatch, onRemove, readOnly, photoCount, photoBusy, onPhoto,
 }: {
   step: RepairStep;
   onToggle: () => void;
   onPatch: (patch: Parameters<typeof updateStep>[1]) => void;
   onRemove: () => void;
+  readOnly: boolean;
+  photoCount: number;
+  photoBusy: boolean;
+  onPhoto: (files: FileList | null) => void;
 }) => {
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState(step.note ?? '');
@@ -66,11 +74,12 @@ const StepRow = ({
     <li className="rounded-lg border border-transparent hover:border-line">
       <div className="flex items-start gap-3 px-2 py-2.5">
         <button
-          type="button" role="checkbox" aria-checked={step.done} onClick={onToggle}
+          type="button" role="checkbox" aria-checked={step.done} onClick={onToggle} disabled={readOnly}
           aria-label={`${step.done ? 'Reabrir' : 'Concluir'}: ${step.title}`}
           className={cn(
             'mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500',
             step.done ? 'border-green-500 bg-green-500 text-white' : 'border-line-strong bg-surface text-transparent hover:border-brand-500 hover:text-brand-500',
+            readOnly && 'cursor-default opacity-80 hover:border-line-strong hover:text-transparent',
           )}
         >
           <Check size={16} strokeWidth={3} aria-hidden />
@@ -86,7 +95,9 @@ const StepRow = ({
             <p className="mt-0.5 text-xs text-muted">Concluída {fmtTime(step.doneAt)}{step.doneByName ? ` por ${step.doneByName}` : ''}</p>
           )}
           {step.note && !open && <p className="mt-1 line-clamp-2 text-xs text-amber-700">Nota: {step.note}</p>}
+          {photoCount > 0 && <p className="mt-1 text-xs text-muted">{photoCount} foto(s) anexada(s)</p>}
         </div>
+        {!readOnly && <StepPhotoButton stepTitle={step.title} busy={photoBusy} onPick={onPhoto} />}
         <button
           type="button" onClick={() => setOpen(!open)} aria-expanded={open}
           aria-label={`Detalhes da etapa: ${step.title}`}
@@ -101,13 +112,13 @@ const StepRow = ({
           <Field label="Nota interna (o cliente não vê)">
             {(p) => (
               <Textarea
-                {...p} rows={2} value={note} onChange={(e) => setNote(e.target.value)}
+                {...p} rows={2} value={note} readOnly={readOnly} onChange={(e) => setNote(e.target.value)}
                 onBlur={() => { if (note !== (step.note ?? '')) onPatch({ note }); }}
                 placeholder="Medições, observações, o que foi trocado…"
               />
             )}
           </Field>
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+          {!readOnly && <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={step.required} onChange={(e) => onPatch({ required: e.target.checked })} />
               Obrigatória para finalizar
@@ -117,7 +128,7 @@ const StepRow = ({
               Visível ao cliente
             </label>
             <button type="button" onClick={onRemove} className="ml-auto text-xs font-semibold text-red-600 hover:underline">Remover etapa</button>
-          </div>
+          </div>}
         </div>
       )}
     </li>
@@ -128,7 +139,8 @@ const StepRow = ({
 // Página
 // ---------------------------------------------------------------------------
 const Bench = () => {
-  const { orders, clients, parts, purchaseOrders, settings, updateOrder } = useApp();
+  const { user, orders, clients, parts, purchaseOrders, settings, updateOrder } = useApp();
+  const canWork = can(user, 'bench.work');
   const [params, setParams] = useSearchParams();
 
   const [tab, setTab] = useState<'open' | 'ready'>('open');
@@ -141,6 +153,7 @@ const Bench = () => {
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [notifyOpen, setNotifyOpen] = useState(false);
   const [timelineKey, setTimelineKey] = useState(0);
+  const [photos, setPhotos] = useState<RepairPhoto[]>([]);
   const [showTimeline, setShowTimeline] = useState(false);
   const [report, setReport] = useState('');
   const [busy, setBusy] = useState(false);
@@ -198,6 +211,14 @@ const Bench = () => {
   useEffect(() => { void loadTemplates(); }, [loadTemplates]);
 
   useEffect(() => { setReport(order?.technicalReport ?? ''); setShowApply(false); setShowTimeline(false); }, [order?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const reloadPhotos = useCallback(async () => {
+    if (!order) { setPhotos([]); return; }
+    try { setPhotos(await fetchPhotos(order.id)); } catch (err) { console.error('Falha ao carregar as fotos:', err); }
+    setTimelineKey((k) => k + 1);
+  }, [order?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setPhotos([]); void reloadPhotos(); }, [reloadPhotos]);
+  const stepPhoto = usePhotoUpload(order?.id ?? '', photos.length, reloadPhotos);
 
   const reloadSteps = async (id: string) => {
     const fresh = await fetchSteps([id]);
@@ -374,15 +395,20 @@ const Bench = () => {
                 </CardBody>
               </Card>
 
+              {user && order.status !== OrderStatus.DELIVERED && (
+                <WorkTimer orderId={order.id} userId={user.id} canWork={canWork} onChanged={() => setTimelineKey((k) => k + 1)} />
+              )}
+
               {/* Passo a passo */}
               <Card>
                 <CardHeader
                   title="Passo a passo do conserto"
                   description={progress.total ? `${progress.done} de ${progress.total} etapas concluídas${progress.requiredPending ? ` · faltam ${progress.requiredPending} obrigatória(s)` : ' · todas as obrigatórias feitas'}` : 'Aplique um roteiro para começar'}
-                  action={steps.length > 0 && <Button variant="ghost" size="sm" icon={<ListChecks size={14} />} onClick={() => setShowApply(!showApply)}>Trocar roteiro</Button>}
+                  action={canWork && steps.length > 0 && <Button variant="ghost" size="sm" icon={<ListChecks size={14} />} onClick={() => setShowApply(!showApply)}>Trocar roteiro</Button>}
                 />
                 <CardBody className="space-y-4">
-                  {(steps.length === 0 || showApply) && (
+                  {steps.length === 0 && !canWork && <p className="text-sm text-muted">Esta OS ainda não tem roteiro. O técnico define o passo a passo.</p>}
+                  {canWork && (steps.length === 0 || showApply) && (
                     <div className="rounded-lg border border-dashed border-line-strong bg-surface-2/40 p-4">
                       <p className="mb-3 text-sm text-ink-2">{steps.length === 0 ? 'Esta OS ainda não tem roteiro. Escolha um modelo; você pode ajustar as etapas depois.' : 'Escolha o novo roteiro:'}</p>
                       <div className="flex flex-wrap items-end gap-2">
@@ -412,14 +438,19 @@ const Bench = () => {
                         </div>
                         <ul className="divide-y divide-line/60">
                           {list.map((s) => (
-                            <StepRow key={s.id} step={s} onToggle={() => toggle(s)} onPatch={(patch) => patchStep(s, patch)} onRemove={() => removeStep(s)} />
+                            <StepRow
+                              key={s.id} step={s} readOnly={!canWork}
+                              onToggle={() => toggle(s)} onPatch={(patch) => patchStep(s, patch)} onRemove={() => removeStep(s)}
+                              photoCount={photos.filter((p) => p.stepId === s.id).length} photoBusy={stepPhoto.busy}
+                              onPhoto={(files) => stepPhoto.pick(files, { stepId: s.id })}
+                            />
                           ))}
                         </ul>
                       </div>
                     );
                   })}
 
-                  {steps.length > 0 && (
+                  {canWork && steps.length > 0 && (
                     <form onSubmit={(e) => { e.preventDefault(); void addCustom(); }} className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
                       <Select aria-label="Fase da nova etapa" value={newPhase} onChange={(e) => setNewPhase(e.target.value)} className="w-36">
                         {REPAIR_PHASES.map((p) => <option key={p}>{p}</option>)}
@@ -430,6 +461,8 @@ const Bench = () => {
                   )}
                 </CardBody>
               </Card>
+
+              <PhotoGallery orderId={order.id} photos={photos} steps={steps} canWork={canWork} onChanged={reloadPhotos} />
 
               {/* Peças */}
               {order.items.length > 0 && (
@@ -458,15 +491,15 @@ const Bench = () => {
               <Card>
                 <CardHeader title="Laudo técnico" description="Aparece para o cliente no acompanhamento." />
                 <CardBody className="space-y-3">
-                  <Textarea aria-label="Laudo técnico" rows={4} value={report} onChange={(e) => setReport(e.target.value)} placeholder="O que foi encontrado e o que foi feito…" />
-                  <div className="flex justify-end">
+                  <Textarea aria-label="Laudo técnico" rows={4} value={report} readOnly={!canWork} onChange={(e) => setReport(e.target.value)} placeholder="O que foi encontrado e o que foi feito…" />
+                  {canWork && <div className="flex justify-end">
                     <Button variant="secondary" size="sm" onClick={saveReport} loading={busy} disabled={report === (order.technicalReport ?? '')}>Salvar laudo</Button>
-                  </div>
+                  </div>}
                 </CardBody>
               </Card>
 
               {/* Avançar */}
-              <Card>
+              {canWork && <Card>
                 <CardBody className="flex flex-wrap items-center gap-3">
                   {action && (
                     <Button size="lg" icon={<ArrowRight size={18} />} onClick={() => move(action.to)} loading={busy} disabled={blockedFinish}>{action.label}</Button>
@@ -479,7 +512,7 @@ const Bench = () => {
                   )}
                   {blockedFinish && <p className="text-sm text-amber-700">Conclua as {progress.requiredPending} etapa(s) obrigatória(s) restantes para finalizar.</p>}
                 </CardBody>
-              </Card>
+              </Card>}
 
               {/* Histórico */}
               <Card>

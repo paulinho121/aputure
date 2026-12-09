@@ -88,7 +88,12 @@ export const purchase_order_items = [
 ];
 
 export const settings = [{ id: 'global', tech_name: 'MCI Assistência Técnica', tech_email: 'tecnico@mci.example', tech_phone: '5511999990000' }];
-export const profiles = [{ id: 'demo-user', is_master: true }];
+// Três pessoas para testar os perfis: troque em "Entrar como" (menu lateral, só no modo demo).
+export const profiles = [
+  { id: 'demo-user', email: 'demo@mci.example', full_name: 'Técnico Demo', role: 'admin', is_master: true },
+  { id: 'demo-tec', email: 'carlos@mci.example', full_name: 'Carlos Técnico', role: 'tecnico', is_master: false },
+  { id: 'demo-bal', email: 'ana@mci.example', full_name: 'Ana (balcão)', role: 'atendente', is_master: false },
+];
 
 export const storageFiles = [
   { name: 'Manual_LS600d.pdf', id: 'f1', created_at: ago(30), metadata: { size: 4_200_000, mimetype: 'application/pdf' } },
@@ -165,3 +170,25 @@ export const stock_movements = parts.map((p) => ({
   id: `mv-${p.id}`, part_id: p.id, part_name: p.name, part_code: p.code, delta: p.quantity, balance_after: p.quantity,
   reason: 'initial', ref_id: null, note: null, actor_name: 'demo@mci.example', created_at: ago(60),
 }));
+
+// ---------- Fase 5: tempo de trabalho e fotos ----------
+const hours = (h: number) => h * 3_600_000;
+const sess = (id: string, order_id: string, user_id: string, user_name: string, startAgo: number, durH: number) => ({
+  id, order_id, user_id, user_name, started_at: ago(startAgo), ended_at: new Date(Date.now() - startAgo * day + hours(durH)).toISOString(),
+});
+export const work_sessions = [
+  sess('ws1', 'OS-2026-0004', 'demo-tec', 'Carlos Técnico', 3, 1.5), sess('ws2', 'OS-2026-0004', 'demo-tec', 'Carlos Técnico', 2, 2.25),
+  sess('ws3', 'OS-2026-0004', 'demo-user', 'Técnico Demo', 1, 0.75), sess('ws4', 'OS-2026-0013', 'demo-tec', 'Carlos Técnico', 1, 3),
+  sess('ws5', 'OS-2026-0006', 'demo-user', 'Técnico Demo', 6, 4), sess('ws6', 'OS-2026-0009', 'demo-tec', 'Carlos Técnico', 5, 2.5),
+];
+
+// Miniaturas de mentira (SVG) só para o modo demo.
+const svg = (label: string, c1: string, c2: string) =>
+  'data:image/svg+xml;utf8,' + encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs><rect width="640" height="480" fill="url(#g)"/><rect x="170" y="150" width="300" height="180" rx="14" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="6"/><circle cx="260" cy="240" r="34" fill="#fff" fill-opacity=".55"/><rect x="320" y="215" width="110" height="14" rx="7" fill="#fff" fill-opacity=".55"/><rect x="320" y="245" width="70" height="14" rx="7" fill="#fff" fill-opacity=".4"/><text x="320" y="410" font-family="sans-serif" font-size="30" fill="#fff" text-anchor="middle">${label}</text></svg>`,
+  );
+export const repair_photos = [
+  { id: 'ph1', order_id: 'OS-2026-0004', step_id: null, path: 'OS-2026-0004/ph1.jpg', thumb: svg('Entrada do equipamento', '#475569', '#1e293b'), caption: 'Entrada do equipamento', visible_to_client: true, created_by_name: 'carlos@mci.example', created_at: ago(4) },
+  { id: 'ph2', order_id: 'OS-2026-0004', step_id: 'st-OS-2026-0004-2', path: 'OS-2026-0004/ph2.jpg', thumb: svg('Capacitor estufado', '#b45309', '#7c2d12'), caption: 'Capacitor estufado na fonte', visible_to_client: true, created_by_name: 'carlos@mci.example', created_at: ago(3) },
+  { id: 'ph3', order_id: 'OS-2026-0004', step_id: null, path: 'OS-2026-0004/ph3.jpg', thumb: svg('Medição interna', '#0f766e', '#134e4a'), caption: 'Medições (interna)', visible_to_client: false, created_by_name: 'demo@mci.example', created_at: ago(2.5) },
+];

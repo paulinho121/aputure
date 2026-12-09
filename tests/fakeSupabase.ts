@@ -44,7 +44,7 @@ export function createFakeSupabase(seed: Record<string, Row[]> = {}) {
 
       const rows = (tables[table] ??= []);
       const match = (r: Row) =>
-        filters.every(([c, k, v]) => (k === 'eq' ? r[c] === v : Array.isArray(v) && v.includes(r[c])));
+        filters.every(([c, k, v]) => (k === 'eq' ? r[c] === v : k === 'is' ? (v === null ? r[c] == null : r[c] === v) : Array.isArray(v) && v.includes(r[c])));
 
       if (op === 'insert') {
         const list = (Array.isArray(payload) ? payload : [payload]).map((p: Row) => ({ id: p.id ?? `gen-${seq++}`, ...p }));
@@ -83,6 +83,7 @@ export function createFakeSupabase(seed: Record<string, Row[]> = {}) {
       delete: () => { op = 'delete'; return b; },
       eq: (c: string, v: any) => { filters.push([c, 'eq', v]); return b; },
       in: (c: string, v: any[]) => { filters.push([c, 'in', v]); return b; },
+      is: (c: string, v: any) => { filters.push([c, 'is', v]); return b; },
       order: (c: string, o?: { ascending?: boolean }) => { orders.push([c, o?.ascending !== false]); return b; },
       range: (f: number, t: number) => { range = [f, t]; return b; },
       maybeSingle: () => { single = 'maybe'; return b; },

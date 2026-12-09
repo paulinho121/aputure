@@ -106,8 +106,41 @@ export interface User {
   id: string;
   name: string;
   email: string;
-  role: 'admin' | 'tech';
+  role: Role;
   is_master?: boolean;
+}
+
+/** Perfis de acesso (ver lib/permissions.ts). */
+export type Role = 'admin' | 'tecnico' | 'atendente';
+
+export interface TeamMember {
+  id: string;
+  email: string;
+  name?: string;
+  role: Role;
+}
+
+/** Intervalo de trabalho cronometrado de um técnico numa OS. */
+export interface WorkSession {
+  id: string;
+  orderId: string;
+  userId: string;
+  userName: string;
+  startedAt: string;
+  endedAt?: string;
+}
+
+/** Foto do reparo; `thumb` é a miniatura (data URL), `path` o arquivo original no bucket privado. */
+export interface RepairPhoto {
+  id: string;
+  orderId: string;
+  stepId?: string;
+  path: string;
+  thumb?: string;
+  caption?: string;
+  visibleToClient: boolean;
+  createdByName?: string;
+  createdAt: string;
 }
 // ---------- Fase 4: bancada, histórico e estoque avançado ----------
 

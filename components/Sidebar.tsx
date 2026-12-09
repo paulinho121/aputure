@@ -2,13 +2,16 @@ import React from 'react';
 import { NavLink } from 'react-router-dom';
 import {
   LayoutDashboard, Package, Users, Wrench, FileText, BarChart3, Database,
-  ShoppingCart, Cloud, LogOut, Sun, Moon, Monitor, ClipboardCheck,
+  ShoppingCart, Cloud, LogOut, Sun, Moon, Monitor, ClipboardCheck, UserCog,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { cn } from '../lib/cn';
 import { useTheme, type ThemeChoice } from '../lib/theme';
+import { ROLE_LABEL, can, type Permission } from '../lib/permissions';
 
-const groups = [
+type NavItem = { to: string; icon: typeof Wrench; label: string; permission?: Permission };
+
+const groups: { label: string; items: NavItem[] }[] = [
   {
     label: 'Operação',
     items: [
@@ -29,9 +32,10 @@ const groups = [
   {
     label: 'Gestão',
     items: [
-      { to: '/reports', icon: BarChart3, label: 'Relatórios' },
+      { to: '/reports', icon: BarChart3, label: 'Relatórios', permission: 'reports.view' },
+      { to: '/team', icon: UserCog, label: 'Equipe', permission: 'team.manage' },
       { to: '/cloud', icon: Cloud, label: 'Nuvem' },
-      { to: '/maintenance', icon: Database, label: 'Manutenção' },
+      { to: '/maintenance', icon: Database, label: 'Manutenção', permission: 'maintenance' },
     ],
   },
 ];
@@ -62,7 +66,7 @@ const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => {
       </div>
 
       <nav aria-label="Principal" className="flex-1 space-y-6 overflow-y-auto px-3 py-4">
-        {groups.map((group) => (
+        {groups.map((g) => ({ ...g, items: g.items.filter((i) => !i.permission || can(user, i.permission)) })).filter((g) => g.items.length > 0).map((group) => (
           <div key={group.label}>
             <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
               {group.label}
@@ -106,6 +110,21 @@ const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => {
             MODO DEMO · dados fictícios
           </p>
         )}
+        {import.meta.env.MODE === 'demo' && (
+          <label className="mb-2 block text-[11px] text-slate-400">
+            Entrar como
+            <select
+              aria-label="Entrar como (demo)"
+              className="mt-1 w-full rounded-md border border-white/10 bg-white/5 px-2 py-1.5 text-xs text-white"
+              value={localStorage.getItem('mci-demo-as') || 'demo-user'}
+              onChange={(e) => { localStorage.setItem('mci-demo-as', e.target.value); location.reload(); }}
+            >
+              <option value="demo-user" className="text-black">Administrador</option>
+              <option value="demo-tec" className="text-black">Técnico (Carlos)</option>
+              <option value="demo-bal" className="text-black">Atendente (Ana)</option>
+            </select>
+          </label>
+        )}
         <div role="radiogroup" aria-label="Tema" className="mb-2 grid grid-cols-3 gap-1 rounded-lg bg-white/5 p-1">
           {([['light', Sun, 'Claro'], ['system', Monitor, 'Automático'], ['dark', Moon, 'Escuro']] as [ThemeChoice, typeof Sun, string][]).map(
             ([value, Icon, label]) => (
@@ -136,6 +155,7 @@ const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => {
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium text-white">{user?.name || 'Técnico'}</p>
             <p className="truncate text-xs text-slate-400">{user?.email}</p>
+            {user && <p className="truncate text-[11px] font-medium text-brand-300">{ROLE_LABEL[user.role]}</p>}
           </div>
           <button
             onClick={() => {

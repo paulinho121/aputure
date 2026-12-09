@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { photoPathsOf, removePhotoFiles } from '../../lib/photos';
 import { supabase } from '../../lib/supabase';
 import {
   groupItemsBy, isMissingNewPartColumns, itemsPayload, orderFromRow, orderToRow,
@@ -169,9 +170,12 @@ export function useOrdersState({ parts, fetchParts }: { parts: Part[]; fetchPart
   // elas voltam ao estoque (a função devolve true nesse caso).
   const deleteOrder = useCallback(async (orderId: string) => {
     try {
+      // Os arquivos das fotos não somem sozinhos com a OS: guarda os caminhos para limpar o bucket depois.
+      const photoPaths = await photoPathsOf(orderId).catch(() => [] as string[]);
       const { data: returned, error } = await supabase.rpc('delete_service_order', { p_order_id: orderId });
       if (error) throw error;
       setOrders((prev) => prev.filter((o) => o.id !== orderId));
+      void removePhotoFiles(photoPaths);
       if (returned === true) {
         await fetchParts();
         toast.info('Peças da OS devolvidas ao estoque.');

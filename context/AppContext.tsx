@@ -16,6 +16,8 @@ interface AppContextType {
   user: User | null;
   /** Verdadeiro enquanto a sessão salva ainda está sendo restaurada. */
   authLoading: boolean;
+  /** Verdadeiro quando o perfil de acesso (admin/técnico/atendente) já foi lido do banco. */
+  profileReady: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
 
@@ -87,6 +89,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   const value: AppContextType = {
     user: auth.user,
     authLoading: auth.authLoading,
+    profileReady: auth.profileReady,
     login: auth.login,
     logout: auth.logout,
 

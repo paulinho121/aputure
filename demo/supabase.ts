@@ -16,11 +16,21 @@ const fake = createFakeSupabase({
   settings: seed.settings, profiles: seed.profiles,
   repair_templates: seed.repair_templates, repair_steps: seed.repair_steps,
   order_events: seed.order_events, stock_movements: seed.stock_movements,
+  work_sessions: seed.work_sessions, repair_photos: seed.repair_photos,
 });
-fake.signedInAs('demo@mci.example', 'Técnico Demo', 'demo-user');
+
+// "Entrar como" (menu lateral): troca de pessoa/perfil para testar o que cada um vê.
+const DEMO_USERS: Record<string, { email: string; name: string }> = {
+  'demo-user': { email: 'demo@mci.example', name: 'Técnico Demo' },
+  'demo-tec': { email: 'carlos@mci.example', name: 'Carlos Técnico' },
+  'demo-bal': { email: 'ana@mci.example', name: 'Ana (balcão)' },
+};
+const asId = (typeof localStorage !== 'undefined' && localStorage.getItem('mci-demo-as')) || 'demo-user';
+const me = DEMO_USERS[asId] ? asId : 'demo-user';
+fake.signedInAs(DEMO_USERS[me].email, DEMO_USERS[me].name, me);
 
 const T = fake.tables;
-const ACTOR = 'demo@mci.example';
+const ACTOR = DEMO_USERS[me].email;
 const ok = (data: unknown = true) => ({ data, error: null });
 const fail = (message: string) => ({ data: null, error: { message } });
 const counters: Record<string, number> = { OS: 13, OC: 3 };
@@ -84,6 +94,16 @@ fake.onWrite((table, op, before, after) => {
     after!.done_by_name = after!.done ? ACTOR : null;
     log('service', after!.order_id, 'step', `${after!.done ? 'Concluiu' : 'Reabriu'}: ${after!.title}`, { step_id: after!.id, done: after!.done });
   }
+  if (table === 'repair_photos') {
+    if (op === 'insert') {
+      after!.created_by_name ??= ACTOR;
+      after!.created_at ??= stamp();
+      log('service', after!.order_id, 'photo', `Foto anexada${after!.caption ? ': ' + after!.caption : ''}`, { photo_id: after!.id });
+    }
+    if (op === 'update' && before!.visible_to_client !== after!.visible_to_client) {
+      log('service', after!.order_id, 'photo', `${after!.visible_to_client ? 'Foto liberada para o cliente' : 'Foto ocultada do cliente'}${after!.caption ? ': ' + after!.caption : ''}`, { photo_id: after!.id });
+    }
+  }
   if (table === 'parts') {
     if (op === 'insert' && Number(after!.quantity)) {
       T.stock_movements.push({ id: `mv-${seq++}`, part_id: after!.id, part_name: after!.name, part_code: after!.code, delta: Number(after!.quantity), balance_after: Number(after!.quantity), reason: 'initial', ref_id: null, note: null, actor_name: ACTOR, created_at: stamp() });
@@ -96,6 +116,18 @@ fake.onWrite((table, op, before, after) => {
 });
 
 // ---------- Funções do banco ----------
+function closeOpenWork() {
+  let secs = 0;
+  for (const w of T.work_sessions.filter((x) => x.user_id === me && !x.ended_at)) {
+    const s = new Date(w.started_at).getTime();
+    const end = Math.min(Date.now(), s + 12 * 3600_000);
+    w.ended_at = new Date(end).toISOString();
+    secs = Math.floor((end - s) / 1000);
+    if (secs >= 60) log('service', w.order_id, 'work', `Trabalhou ${secs >= 3600 ? `${Math.floor(secs / 3600)} h ${String(Math.floor((secs % 3600) / 60)).padStart(2, '0')} min` : `${Math.floor(secs / 60)} min`} (${w.user_name})`, { seconds: secs });
+  }
+  return secs;
+}
+
 const signature = (items: Item[]) =>
   JSON.stringify(items.map((i) => [i.part_id, Number(i.quantity), Number(i.unit_price)]).sort());
 
@@ -152,6 +184,52 @@ Object.assign(fake.rpcHandlers, {
   deduct_purchase_order_stock: (a: any) => deduct('purchase_order_items', 'purchase_order_id', 'purchase_orders', a.p_order_id),
   delete_service_order: (a: any) => removeOrder('service_order_items', 'service_order_id', 'service_orders', a.p_order_id),
   delete_purchase_order: (a: any) => removeOrder('purchase_order_items', 'purchase_order_id', 'purchase_orders', a.p_order_id),
+
+  // ----- Fase 5: cronômetro, equipe e fotos -----
+  start_work: ({ p_order_id }: any) => {
+    if (!['admin', 'tecnico'].includes(T.profiles.find((p) => p.id === me)?.role)) return fail('Seu perfil não permite cronometrar trabalho');
+    if (!T.service_orders.some((o) => o.id === p_order_id)) return fail(`OS ${p_order_id} não encontrada`);
+    closeOpenWork();
+    const id = `ws-${seq++}`;
+    T.work_sessions.push({ id, order_id: p_order_id, user_id: me, user_name: ACTOR, started_at: stamp(), ended_at: null });
+    return ok(id);
+  },
+  stop_work: () => ok(closeOpenWork()),
+  work_summary: ({ p_from, p_to }: any) => {
+    const admin = T.profiles.find((p) => p.id === me)?.is_master;
+    const from = new Date(p_from).getTime(), to = new Date(p_to).getTime(), now = Date.now();
+    const rows = T.work_sessions.filter((w) => admin || w.user_id === me).map((w): any => {
+      const s = new Date(w.started_at).getTime();
+      const e = w.ended_at ? new Date(w.ended_at).getTime() : Math.min(now, s + 12 * 3600_000);
+      return { ...w, secs: Math.max(0, Math.floor((Math.min(e, to) - Math.max(s, from)) / 1000)) };
+    }).filter((w) => w.secs > 0);
+    const users = new Map<string, any>(); const orders = new Map<string, number>();
+    rows.forEach((w) => {
+      const u = users.get(w.user_id) ?? { user_id: w.user_id, user_name: w.user_name, seconds: 0, ids: new Set() };
+      u.seconds += w.secs; u.ids.add(w.order_id); users.set(w.user_id, u);
+      orders.set(w.order_id, (orders.get(w.order_id) ?? 0) + w.secs);
+    });
+    return ok({
+      by_user: [...users.values()].map(({ ids, ...u }) => ({ ...u, orders: ids.size })).sort((a, b) => b.seconds - a.seconds),
+      by_order: [...orders].map(([order_id, seconds]) => ({ order_id, seconds })).sort((a, b) => b.seconds - a.seconds),
+    });
+  },
+  set_user_role: ({ p_user_id, p_role, p_name }: any) => {
+    if (!T.profiles.find((p) => p.id === me)?.is_master) return fail('Apenas administradores podem alterar perfis');
+    const p = T.profiles.find((x) => x.id === p_user_id);
+    if (!p) return fail('Usuário não encontrado');
+    if (p.is_master && p_role !== 'admin' && T.profiles.filter((x) => x.is_master).length <= 1) return fail('O sistema precisa de pelo menos um administrador');
+    p.role = p_role; p.is_master = p_role === 'admin';
+    if (p_name != null) p.full_name = String(p_name).trim() || null;
+    return ok(null);
+  },
+  get_tracking_photos: ({ p_order_id, p_token }: any) => {
+    const o = T.service_orders.find((x) => x.id === p_order_id && x.tracking_token === p_token);
+    if (!o) return ok([]);
+    return ok(T.repair_photos.filter((p) => p.order_id === o.id && p.visible_to_client && p.thumb).map((p) => ({
+      caption: p.caption, at: p.created_at, step: T.repair_steps.find((s) => s.id === p.step_id)?.title ?? null, image: p.thumb,
+    })));
+  },
 
   add_order_note: ({ p_order_type, p_order_id, p_kind, p_summary, p_data }: any) => {
     if (!['note', 'notified'].includes(p_kind)) return fail('Tipo de evento inválido: ' + p_kind);
@@ -220,9 +298,11 @@ Object.assign(fake.rpcHandlers, {
 
 // Armazenamento de arquivos (Nuvem e comprovantes), só em memória.
 const files = [...seed.storageFiles];
+const uploaded = new Map<string, string>(); // arquivo enviado nesta sessão → link local para exibir
 const bucket = () => ({
   list: async () => ({ data: files, error: null }),
   upload: async (name: string, file: File) => {
+    if (file instanceof Blob) uploaded.set(name, URL.createObjectURL(file));
     files.unshift({ name, id: `f${files.length + 1}`, created_at: new Date().toISOString(), metadata: { size: file.size, mimetype: file.type } });
     return { data: { path: name }, error: null };
   },
@@ -231,7 +311,10 @@ const bucket = () => ({
     return { data: null, error: null };
   },
   download: async () => ({ data: new Blob(['demo']), error: null }),
-  createSignedUrl: async () => ({ data: { signedUrl: 'about:blank' }, error: null }),
+  createSignedUrl: async (name: string) => ({
+    data: { signedUrl: uploaded.get(name) ?? T.repair_photos.find((p) => p.path === name)?.thumb ?? 'about:blank' },
+    error: null,
+  }),
   getPublicUrl: (name: string) => ({ data: { publicUrl: `about:blank#${name}` } }),
 });
 

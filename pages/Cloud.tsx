@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../context/AppContext';
+import { can } from '../lib/permissions';
 import { 
   File, FileText, Image, FileArchive, Search, Plus, 
   Trash2, Download, Upload, MoreVertical, FolderOpen, 
@@ -184,7 +185,7 @@ const Cloud = () => {
                                 </div>
                                 <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                                     <button onClick={() => handleDownload(file.name)} className="p-1.5 text-muted hover:text-brand-700 hover:bg-brand-50 rounded" title="Download"><Download size={16} /></button>
-                                    {user?.is_master && (
+                                    {can(user, 'cloud.delete') && (
                                         <button onClick={() => handleDelete(file.name)} className="p-1.5 text-muted hover:text-red-500 hover:bg-red-50 rounded" title="Excluir"><Trash2 size={16} /></button>
                                     )}
                                 </div>
