@@ -13,13 +13,23 @@ import Maintenance from './pages/Maintenance';
 import PurchaseOrders from './pages/PurchaseOrders';
 import Cloud from './pages/Cloud';
 import Tracking from './pages/Tracking';
+import { Loader2 } from 'lucide-react';
 import { Toaster } from './components/ui';
 
 // Galeria do sistema de design: existe só em desenvolvimento e não entra no build.
 const DesignKit = import.meta.env.DEV ? React.lazy(() => import('./pages/DesignKit')) : null;
 
+const SessionLoading = () => (
+  <div className="flex min-h-screen items-center justify-center bg-canvas" role="status" aria-label="Carregando">
+    <Loader2 className="animate-spin text-brand-600" size={28} />
+  </div>
+);
+
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
-  const { user } = useApp();
+  const { user, authLoading } = useApp();
+  // Espera a sessão salva ser restaurada; sem isso, recarregar a página mandava
+  // sempre para o login e depois para o início, perdendo a tela aberta.
+  if (authLoading) return <SessionLoading />;
   if (!user) {
     return <Navigate to="/login" replace />;
   }
@@ -27,11 +37,11 @@ const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
 };
 
 const AppContent = () => {
-  const { user } = useApp();
+  const { user, authLoading } = useApp();
 
   return (
     <Routes>
-      <Route path="/login" element={user ? <Navigate to="/" /> : <Login />} />
+      <Route path="/login" element={authLoading ? <SessionLoading /> : user ? <Navigate to="/" /> : <Login />} />
       <Route path="/tracking/:osId" element={<Tracking />} />
       {DesignKit && (
         <Route path="/kit" element={<AppShell><Suspense fallback={null}><DesignKit /></Suspense></AppShell>} />

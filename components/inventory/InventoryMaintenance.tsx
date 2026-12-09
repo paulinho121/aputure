@@ -19,7 +19,6 @@ const InventoryMaintenance: React.FC<InventoryMaintenanceProps> = ({ onUpdate })
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     useEffect(() => {
-        console.log('InventoryMaintenance mounted');
     }, []);
 
     const handleDragOver = (e: React.DragEvent) => {
@@ -182,7 +181,6 @@ const InventoryMaintenance: React.FC<InventoryMaintenanceProps> = ({ onUpdate })
                 fullText += pageText + "\n";
             }
 
-            console.log("PDF Extracted Text:", fullText);
             // DEBUG: Show first 500 chars in logs to help the user identify it
             setLogs(prev => [`Texto extraído (amostra): ${fullText.substring(0, 100)}...`, ...prev]);
 

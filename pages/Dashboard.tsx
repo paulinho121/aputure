@@ -7,6 +7,7 @@ import {
 } from 'recharts';
 import { Wrench, Package, AlertTriangle, Clock, LayoutDashboard, DollarSign, PieChart as PieIcon, BarChart as BarIcon, Users } from 'lucide-react';
 import Billing from '../components/dashboard/Billing';
+import { isInProgress } from '../lib/status';
 
 const StatCard = ({ title, value, icon, color }: any) => (
   <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-100 flex items-start justify-between">
@@ -25,7 +26,7 @@ const DashboardOverview = ({ activeRepairs, pendingQuotes, lowStock, partsLength
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         <StatCard
           title="Em Manutenção"
           value={activeRepairs}
@@ -55,6 +56,12 @@ const DashboardOverview = ({ activeRepairs, pendingQuotes, lowStock, partsLength
           value={partsLength}
           icon={<Package size={24} />}
           color="bg-slate-600"
+        />
+        <StatCard
+          title="Estoque Baixo"
+          value={lowStock}
+          icon={<AlertTriangle size={24} />}
+          color={lowStock > 0 ? "bg-red-500" : "bg-slate-400"}
         />
       </div>
 
@@ -149,9 +156,8 @@ const Dashboard = () => {
   const { orders, parts, clients, purchaseOrders } = useApp();
   const [activeTab, setActiveTab] = useState<'overview' | 'billing'>('overview');
 
-  const activeRepairs = orders.filter(o =>
-    [OrderStatus.DIAGNOSING, OrderStatus.IN_REPAIR, OrderStatus.WAITING_APPROVAL].includes(o.status)
-  ).length;
+  // "Em andamento" vem de lib/status (inclui Aguardando Peça, que antes sumia da contagem).
+  const activeRepairs = orders.filter(o => isInProgress(o.status)).length;
 
   const pendingQuotes = orders.filter(o => o.status === OrderStatus.WAITING_APPROVAL).length;
 

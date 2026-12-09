@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { OrderStatus, ServiceOrderItem } from '../types';
 import { FileText, Plus, Trash2, Printer, Send, CreditCard, Banknote, QrCode, Wallet, Check, Save, Sparkles } from 'lucide-react';
+import { orderBreakdown, sumItems } from '../lib/money';
 import { uploadPaymentProof, openPaymentProof, removePaymentProof, isLegacyBlobProof } from '../lib/storage';
 
 const Quotes = () => {
@@ -253,19 +254,10 @@ const Quotes = () => {
     }
   };
 
-  const calculateTotal = () => {
-    if (!selectedOrder) return 0;
-    const partsTotal = localItems.reduce((acc, item) => acc + (item.unitPrice * item.quantity), 0);
-    const discountAmount = partsTotal * ((selectedOrder.discount || 0) / 100);
-    const partsWithDiscount = partsTotal - discountAmount;
-    return partsWithDiscount + (selectedOrder.laborCost || 0) + (selectedOrder.shippingCost || 0);
-  };
-
-  const calculateDiscountAmount = () => {
-    if (!selectedOrder) return 0;
-    const partsTotal = localItems.reduce((acc, item) => acc + (item.unitPrice * item.quantity), 0);
-    return partsTotal * ((selectedOrder.discount || 0) / 100);
-  };
+  // Valores do orçamento em edição (itens locais + dados da OS), pela regra única de lib/money.
+  const breakdown = selectedOrder ? orderBreakdown({ ...selectedOrder, items: localItems }) : null;
+  const calculateTotal = () => breakdown?.total ?? 0;
+  const calculateDiscountAmount = () => breakdown?.discountAmount ?? 0;
 
   const handleStatusChange = (status: OrderStatus) => {
     if (selectedOrder) {
@@ -465,12 +457,12 @@ const Quotes = () => {
               <tfoot>
                 <tr className="border-t border-slate-200">
                   <td colSpan={4} className="pt-4 text-right text-slate-600">Subtotal Peças</td>
-                  <td className="pt-4 text-right text-slate-800 whitespace-nowrap">R$ {order.items.reduce((acc: number, item: any) => acc + (item.unitPrice * item.quantity), 0).toFixed(2)}</td>
+                  <td className="pt-4 text-right text-slate-800 whitespace-nowrap">R$ {sumItems(order.items).toFixed(2)}</td>
                 </tr>
                 {order.discount > 0 && (
                   <tr>
                     <td colSpan={4} className="pt-2 text-right text-red-500">Desconto {order.discount}% (sobre peças)</td>
-                    <td className="pt-2 text-right text-red-500 whitespace-nowrap">- R$ {(order.items.reduce((acc: number, item: any) => acc + (item.unitPrice * item.quantity), 0) * (order.discount / 100)).toFixed(2)}</td>
+                    <td className="pt-2 text-right text-red-500 whitespace-nowrap">- R$ {orderBreakdown(order).discountAmount.toFixed(2)}</td>
                   </tr>
                 )}
                 {order.laborCost > 0 && (
@@ -944,7 +936,7 @@ const Quotes = () => {
             <div className="p-6 bg-slate-50 border-t border-slate-100 flex flex-col gap-2 items-end">
               <div className="flex justify-between items-center gap-4 text-slate-500">
                 <span>Peças</span>
-                <span>R$ {localItems.reduce((acc, item) => acc + (item.unitPrice * item.quantity), 0).toFixed(2)}</span>
+                <span>R$ {sumItems(localItems).toFixed(2)}</span>
               </div>
               {selectedOrder.discount && selectedOrder.discount > 0 && (
                 <div className="flex justify-between items-center gap-4 text-red-500">

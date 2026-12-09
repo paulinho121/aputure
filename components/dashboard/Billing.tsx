@@ -1,10 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { ServiceOrder, OrderStatus, PurchaseOrder } from '../../types';
+import { ServiceOrder, PurchaseOrder } from '../../types';
 import {
     BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell,
     LineChart, Line, AreaChart, Area
 } from 'recharts';
 import { DollarSign, TrendingUp, CreditCard, Calendar, Filter, X } from 'lucide-react';
+import { summarizeFinance } from '../../lib/finance';
+import { brl } from '../../lib/money';
 
 interface BillingProps {
     orders: ServiceOrder[];
@@ -58,101 +60,13 @@ const Billing: React.FC<BillingProps> = ({ orders, purchaseOrders }) => {
         });
     }, [purchaseOrders, startDate, endDate]);
 
-    const stats = useMemo(() => {
-        // Filter pertinent orders from the time-filtered list
-        const completedOrders = filteredOrders.filter(o => o.status === OrderStatus.COMPLETED || o.status === OrderStatus.DELIVERED);
-        const inProgressOrders = filteredOrders.filter(o =>
-            [OrderStatus.DIAGNOSING, OrderStatus.WAITING_APPROVAL, OrderStatus.IN_REPAIR].includes(o.status)
-        );
+    // Toda a regra (desconto %, garantia fora da receita, ordem cronológica) vive em lib/finance.
+    const stats = useMemo(
+        () => summarizeFinance(filteredOrders, filteredPurchaseOrders),
+        [filteredOrders, filteredPurchaseOrders]
+    );
 
-        // Detailed Breakdown Calculation
-        let warrantyRevenue = 0;
-        let partsRevenue = 0;
-        let laborRevenue = 0;
-        let shippingRevenue = 0;
-
-        completedOrders.forEach(order => {
-            const partsCost = order.items?.reduce((sum, item) => sum + (item.unitPrice * item.quantity), 0) || 0;
-            const laborCost = order.laborCost || 0;
-            const shippingCost = order.shippingCost || 0;
-            const discount = order.discount || 0;
-
-            // Calculate total for this order
-            const orderTotal = partsCost + laborCost + shippingCost - discount;
-
-            if (order.serviceType === 'Warranty') {
-                warrantyRevenue += orderTotal;
-            } else {
-                partsRevenue += partsCost;
-                laborRevenue += laborCost;
-                shippingRevenue += shippingCost;
-            }
-        });
-
-        // Add Purchase Orders Revenue
-        const completedPurchaseOrders = filteredPurchaseOrders.filter(o => o.status === 'Pago' || o.status === 'Entregue');
-        completedPurchaseOrders.forEach(order => {
-            partsRevenue += order.totalAmount;
-        });
-
-        const totalRevenue = warrantyRevenue + partsRevenue + laborRevenue + shippingRevenue;
-
-        // Pending Revenue Calculation
-        const pendingRevenue = inProgressOrders.reduce((acc, order) => {
-            const partsCost = order.items?.reduce((sum, item) => sum + (item.unitPrice * item.quantity), 0) || 0;
-            return acc + (order.laborCost || 0) + partsCost + (order.shippingCost || 0);
-        }, 0) + filteredPurchaseOrders.filter(o => o.status === 'Pendente').reduce((acc, order) => acc + order.totalAmount, 0);
-
-        const totalCompletedCount = completedOrders.length + completedPurchaseOrders.length;
-        const averageTicket = totalCompletedCount > 0 ? totalRevenue / totalCompletedCount : 0;
-
-        // Monthly data simulation (grouping by entryDate)
-        const monthlyData = [...filteredOrders, ...filteredPurchaseOrders.map(o => ({ ...o, isPurchaseOrder: true }))].reduce((acc: any, order: any) => {
-            const date = new Date(order.entryDate);
-            const mouthYear = `${date.toLocaleString('default', { month: 'short' })}/${date.getFullYear()}`;
-
-            if (!acc[mouthYear]) {
-                acc[mouthYear] = { name: mouthYear, revenue: 0, pending: 0 };
-            }
-
-            if (order.isPurchaseOrder) {
-                if (order.status === 'Pago' || order.status === 'Entregue') {
-                    acc[mouthYear].revenue += order.totalAmount;
-                } else if (order.status === 'Pendente') {
-                    acc[mouthYear].pending += order.totalAmount;
-                }
-            } else {
-                const partsCost = order.items?.reduce((sum, item) => sum + (item.unitPrice * item.quantity), 0) || 0;
-                const total = (order.laborCost || 0) + partsCost + (order.shippingCost || 0) - (order.discount || 0);
-
-                if (order.status === OrderStatus.COMPLETED || order.status === OrderStatus.DELIVERED) {
-                    acc[mouthYear].revenue += total;
-                } else if ([OrderStatus.DIAGNOSING, OrderStatus.WAITING_APPROVAL, OrderStatus.IN_REPAIR].includes(order.status)) {
-                    acc[mouthYear].pending += total;
-                }
-            }
-
-            return acc;
-        }, {});
-
-        return {
-            totalRevenue,
-            pendingRevenue,
-            averageTicket,
-            warrantyRevenue,
-            partsRevenue,
-            laborRevenue,
-            shippingRevenue,
-            chartData: Object.values(monthlyData)
-        };
-    }, [filteredOrders]);
-
-    const formatCurrency = (value: number) => {
-        return new Intl.NumberFormat('pt-BR', {
-            style: 'currency',
-            currency: 'BRL'
-        }).format(value);
-    };
+    const formatCurrency = brl;
 
     const clearFilters = () => {
         setStartDate('');
@@ -203,14 +117,14 @@ const Billing: React.FC<BillingProps> = ({ orders, purchaseOrders }) => {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 <StatCard
                     title="Faturamento Total"
-                    value={formatCurrency(stats.totalRevenue)}
+                    value={formatCurrency(stats.revenue.total)}
                     subtext={startDate || endDate ? "No período selecionado" : "Ordens finalizadas ou entregues"}
                     icon={<DollarSign size={24} />}
                     color="bg-emerald-500"
                 />
                 <StatCard
                     title="Faturamento Pendente"
-                    value={formatCurrency(stats.pendingRevenue)}
+                    value={formatCurrency(stats.pending)}
                     subtext={startDate || endDate ? "No período selecionado" : "Ordens em andamento"}
                     icon={<TrendingUp size={24} />}
                     color="bg-blue-500"
@@ -225,20 +139,20 @@ const Billing: React.FC<BillingProps> = ({ orders, purchaseOrders }) => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-100">
-                    <p className="text-xs text-slate-500 font-medium mb-1">Em Garantia</p>
-                    <h3 className="text-xl font-bold text-slate-800">{formatCurrency(stats.warrantyRevenue)}</h3>
+                    <p className="text-xs text-slate-500 font-medium mb-1">Custo de Garantia</p>
+                    <h3 className="text-xl font-bold text-slate-800">{formatCurrency(stats.warrantyCost)}</h3>
                 </div>
                 <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-100">
                     <p className="text-xs text-slate-500 font-medium mb-1">Em Peças</p>
-                    <h3 className="text-xl font-bold text-slate-800">{formatCurrency(stats.partsRevenue)}</h3>
+                    <h3 className="text-xl font-bold text-slate-800">{formatCurrency(stats.revenue.parts)}</h3>
                 </div>
                 <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-100">
                     <p className="text-xs text-slate-500 font-medium mb-1">Em Mão de Obra</p>
-                    <h3 className="text-xl font-bold text-slate-800">{formatCurrency(stats.laborRevenue)}</h3>
+                    <h3 className="text-xl font-bold text-slate-800">{formatCurrency(stats.revenue.labor)}</h3>
                 </div>
                 <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-100">
                     <p className="text-xs text-slate-500 font-medium mb-1">Em Frete</p>
-                    <h3 className="text-xl font-bold text-slate-800">{formatCurrency(stats.shippingRevenue)}</h3>
+                    <h3 className="text-xl font-bold text-slate-800">{formatCurrency(stats.revenue.shipping)}</h3>
                 </div>
             </div>
 
@@ -246,7 +160,7 @@ const Billing: React.FC<BillingProps> = ({ orders, purchaseOrders }) => {
                 <h2 className="text-lg font-bold text-slate-800 mb-6">Receita Mensal</h2>
                 <div className="h-80">
                     <ResponsiveContainer width="100%" height="100%">
-                        <AreaChart data={stats.chartData}>
+                        <AreaChart data={stats.monthly}>
                             <defs>
                                 <linearGradient id="colorRevenue" x1="0" y1="0" x2="0" y2="1">
                                     <stop offset="5%" stopColor="#10b981" stopOpacity={0.1} />

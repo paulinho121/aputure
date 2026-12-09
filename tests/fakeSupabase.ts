@@ -1,0 +1,110 @@
+/**
+ * Supabase falso em memória: só o que os hooks do sistema usam. Registra cada
+ * chamada para os testes conferirem o que foi enviado ao banco.
+ */
+type Row = Record<string, any>;
+type Result = { data: any; error: { message: string } | null };
+
+export interface Call { table: string; op: string; payload?: any; filters: [string, string, any][]; range?: [number, number] }
+
+export function createFakeSupabase(seed: Record<string, Row[]> = {}) {
+  const tables: Record<string, Row[]> = JSON.parse(JSON.stringify(seed));
+  const calls: Call[] = [];
+  const rpcCalls: { name: string; args: any }[] = [];
+  const rpcHandlers: Record<string, (args: any) => Result | void> = {};
+  const failures: { table?: string; op?: string; rpc?: string; message: string; times?: number }[] = [];
+  let authListener: ((event: string, session: any) => void) | null = null;
+  let session: any = null;
+  let seq = 1000;
+
+  const takeFailure = (match: (f: (typeof failures)[number]) => boolean) => {
+    const i = failures.findIndex(match);
+    if (i < 0) return null;
+    const f = failures[i];
+    if (f.times !== undefined && --f.times <= 0) failures.splice(i, 1);
+    return { message: f.message };
+  };
+
+  function builder(table: string) {
+    let op: 'select' | 'insert' | 'update' | 'delete' = 'select';
+    let payload: any;
+    const filters: [string, string, any][] = [];
+    let range: [number, number] | undefined;
+    let single: 'single' | 'maybe' | null = null;
+    let orders: string[] = [];
+
+    const run = (): Result => {
+      calls.push({ table, op, payload, filters: [...filters], range });
+      const err = takeFailure((f) => (!f.table || f.table === table) && (!f.op || f.op === op) && !f.rpc);
+      if (err) return { data: null, error: err };
+
+      const rows = (tables[table] ??= []);
+      const match = (r: Row) =>
+        filters.every(([c, k, v]) => (k === 'eq' ? r[c] === v : Array.isArray(v) && v.includes(r[c])));
+
+      if (op === 'insert') {
+        const list = (Array.isArray(payload) ? payload : [payload]).map((p: Row) => ({ id: p.id ?? `gen-${seq++}`, ...p }));
+        rows.push(...list);
+        return { data: single ? list[0] : list, error: null };
+      }
+      if (op === 'update') {
+        rows.filter(match).forEach((r) => Object.assign(r, payload));
+        return { data: null, error: null };
+      }
+      if (op === 'delete') {
+        tables[table] = rows.filter((r) => !match(r));
+        return { data: null, error: null };
+      }
+      let out = rows.filter(match);
+      void orders;
+      if (range) out = out.slice(range[0], range[1] + 1);
+      if (single === 'maybe') return { data: out[0] ?? null, error: null };
+      if (single === 'single') return { data: out[0] ?? null, error: out[0] ? null : { message: 'no rows' } };
+      return { data: out, error: null };
+    };
+
+    const b: any = {
+      select: () => b,
+      insert: (p: any) => { op = 'insert'; payload = p; return b; },
+      update: (p: any) => { op = 'update'; payload = p; return b; },
+      delete: () => { op = 'delete'; return b; },
+      eq: (c: string, v: any) => { filters.push([c, 'eq', v]); return b; },
+      in: (c: string, v: any[]) => { filters.push([c, 'in', v]); return b; },
+      order: (c: string) => { orders.push(c); return b; },
+      range: (f: number, t: number) => { range = [f, t]; return b; },
+      maybeSingle: () => { single = 'maybe'; return b; },
+      single: () => { single = 'single'; return b; },
+      then: (resolve: any, reject: any) => Promise.resolve(run()).then(resolve, reject),
+    };
+    return b;
+  }
+
+  const client = {
+    from: builder,
+    rpc: (name: string, args: any) => {
+      rpcCalls.push({ name, args });
+      const err = takeFailure((f) => f.rpc === name);
+      if (err) return Promise.resolve({ data: null, error: err });
+      return Promise.resolve(rpcHandlers[name]?.(args) ?? { data: true, error: null });
+    },
+    auth: {
+      getSession: async () => ({ data: { session }, error: null }),
+      onAuthStateChange: (cb: any) => {
+        authListener = cb;
+        return { data: { subscription: { unsubscribe: () => { authListener = null; } } } };
+      },
+      signInWithPassword: async ({ email }: any) => {
+        session = { user: { id: 'u1', email, user_metadata: { name: 'Técnico' } } };
+        authListener?.('SIGNED_IN', session);
+        return { data: { user: session.user }, error: null };
+      },
+      signOut: async () => { session = null; authListener?.('SIGNED_OUT', null); return { error: null }; },
+    },
+  };
+
+  return {
+    client, tables, calls, rpcCalls, rpcHandlers,
+    failOn: (f: (typeof failures)[number]) => failures.push(f),
+    signedInAs: (email = 'a@b.c') => { session = { user: { id: 'u1', email, user_metadata: { name: 'Técnico' } } }; },
+  };
+}

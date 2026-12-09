@@ -1,0 +1,265 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { supabase } from '../../lib/supabase';
+import {
+  groupItemsBy, isMissingNewPartColumns, itemsPayload, orderFromRow, orderToRow,
+  partToLegacyRow, partToRow, purchaseOrderFromRow, purchaseOrderToRow,
+} from '../../lib/mappers';
+import { fetchAll } from '../../lib/fetchAll';
+import { deductsStock, purchaseDeductsStock } from '../../lib/status';
+import { toast } from '../../components/ui/Toast';
+import type { Part, PurchaseOrder, ServiceOrder, ServiceOrderItem } from '../../types';
+import { loadFailed } from './loadError';
+
+const errText = (err: any) => err?.message || String(err);
+
+/** Troca (ou insere no topo) um documento na lista, mantendo a ordem. */
+const upsert = <T extends { id: string }>(list: T[], item: T): T[] =>
+  list.some((x) => x.id === item.id) ? list.map((x) => (x.id === item.id ? item : x)) : [item, ...list];
+
+export function useOrdersState({ parts, fetchParts }: { parts: Part[]; fetchParts: () => Promise<void> }) {
+  const [orders, setOrders] = useState<ServiceOrder[]>([]);
+  const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>([]);
+
+  // As funções abaixo são estáveis, mas precisam ver o estado mais recente.
+  const ordersRef = useRef(orders);
+  const purchaseRef = useRef(purchaseOrders);
+  const partsRef = useRef(parts);
+  useEffect(() => {
+    ordersRef.current = orders;
+    purchaseRef.current = purchaseOrders;
+    partsRef.current = parts;
+  });
+
+  // ---------- Leitura ----------
+  const fetchOrders = useCallback(async () => {
+    try {
+      const [rows, itemRows] = await Promise.all([
+        fetchAll((f, t) => supabase.from('service_orders').select('*').order('created_at', { ascending: false }).order('id').range(f, t)),
+        fetchAll((f, t) => supabase.from('service_order_items').select('*').order('id').range(f, t)),
+      ]);
+      const items = groupItemsBy(itemRows, 'service_order_id');
+      setOrders(rows.map((o) => orderFromRow(o, items.get(o.id) ?? [])));
+    } catch (err) {
+      loadFailed('as ordens de serviço', err);
+    }
+  }, []);
+
+  const fetchPurchaseOrders = useCallback(async () => {
+    try {
+      const [rows, itemRows] = await Promise.all([
+        fetchAll((f, t) => supabase.from('purchase_orders').select('*').order('created_at', { ascending: false }).order('id').range(f, t)),
+        fetchAll((f, t) => supabase.from('purchase_order_items').select('*').order('id').range(f, t)),
+      ]);
+      const items = groupItemsBy(itemRows, 'purchase_order_id');
+      setPurchaseOrders(rows.map((o) => purchaseOrderFromRow(o, items.get(o.id) ?? [])));
+    } catch (err) {
+      loadFailed('as ordens de compra', err);
+    }
+  }, []);
+
+  /** Recarrega só um documento (em vez de baixar todos a cada alteração). */
+  const refreshOrder = useCallback(async (id: string) => {
+    const [{ data: row, error }, { data: itemRows, error: itemsError }] = await Promise.all([
+      supabase.from('service_orders').select('*').eq('id', id).maybeSingle(),
+      supabase.from('service_order_items').select('*').eq('service_order_id', id),
+    ]);
+    if (error || itemsError) throw error || itemsError;
+    if (row) setOrders((prev) => upsert(prev, orderFromRow(row, groupItemsBy(itemRows, 'service_order_id').get(id) ?? [])));
+  }, []);
+
+  const refreshPurchaseOrder = useCallback(async (id: string) => {
+    const [{ data: row, error }, { data: itemRows, error: itemsError }] = await Promise.all([
+      supabase.from('purchase_orders').select('*').eq('id', id).maybeSingle(),
+      supabase.from('purchase_order_items').select('*').eq('purchase_order_id', id),
+    ]);
+    if (error || itemsError) throw error || itemsError;
+    if (row) setPurchaseOrders((prev) => upsert(prev, purchaseOrderFromRow(row, groupItemsBy(itemRows, 'purchase_order_id').get(id) ?? [])));
+  }, []);
+
+  // ---------- Peças legadas ----------
+  // Rede de segurança: se uma peça usada numa OS/OC ainda não existe na tabela
+  // `parts` (dados antigos das tabelas por marca), copia do estoque local.
+  const ensurePartsExist = useCallback(async (items: ServiceOrderItem[]) => {
+    const ids = [...new Set(items.map((i) => i.partId))];
+    if (ids.length === 0) return;
+
+    const { data: existingRows } = await supabase.from('parts').select('id').in('id', ids);
+    const existingIds = new Set((existingRows || []).map((r: { id: string }) => r.id));
+
+    for (const partId of ids.filter((id) => !existingIds.has(id))) {
+      const part = partsRef.current.find((p) => p.id === partId);
+      if (!part) continue;
+
+      let { error } = await supabase.from('parts').insert({ id: part.id, ...partToRow({ ...part, manufacturer: part.manufacturer || 'Aputure' }) });
+      if (error && isMissingNewPartColumns(error.message)) {
+        ({ error } = await supabase.from('parts').insert({ id: part.id, ...partToLegacyRow(part) }));
+      }
+      if (error) console.error(`Falha ao migrar a peça ${part.name} para "parts":`, error);
+    }
+  }, []);
+
+  // ---------- Ordens de Serviço ----------
+  const addOrder = useCallback(
+    async (order: ServiceOrder): Promise<boolean> => {
+      try {
+        const { error: orderError } = await supabase
+          .from('service_orders')
+          .insert({ id: order.id, entry_date: order.entryDate, ...orderToRow(order) });
+        if (orderError) throw orderError;
+
+        if (order.items?.length) {
+          await ensurePartsExist(order.items);
+          const { error: itemsError } = await supabase.rpc('replace_service_order_items', {
+            p_order_id: order.id,
+            p_items: itemsPayload(order.items),
+          });
+          if (itemsError) {
+            await supabase.from('service_orders').delete().eq('id', order.id); // não deixa OS sem as peças
+            throw itemsError;
+          }
+        }
+
+        await refreshOrder(order.id);
+        return true;
+      } catch (err) {
+        console.error('Erro ao salvar OS:', err);
+        toast.error('Erro ao salvar ordem de serviço: ' + errText(err));
+        return false;
+      }
+    },
+    [ensurePartsExist, refreshOrder],
+  );
+
+  const updateOrder = useCallback(
+    async (order: ServiceOrder): Promise<boolean> => {
+      try {
+        const old = ordersRef.current.find((o) => o.id === order.id);
+
+        const { error: orderError } = await supabase.from('service_orders').update(orderToRow(order)).eq('id', order.id);
+        if (orderError) throw orderError;
+
+        const items = order.items || [];
+        await ensurePartsExist(items);
+        const { error: itemsError } = await supabase.rpc('replace_service_order_items', {
+          p_order_id: order.id,
+          p_items: itemsPayload(items),
+        });
+        if (itemsError) throw itemsError;
+
+        // Ao entrar num status que consome peças, baixa o estoque (idempotente no banco).
+        if (deductsStock(order.status) && !old?.stockDeducted) {
+          const { error: stockError } = await supabase.rpc('deduct_service_order_stock', { p_order_id: order.id });
+          if (stockError) throw stockError;
+        }
+
+        await refreshOrder(order.id);
+        // O estoque só muda se a OS consome (ou já consumiu) peças.
+        if (deductsStock(order.status) || old?.stockDeducted) await fetchParts();
+        return true;
+      } catch (err) {
+        console.error('Erro ao atualizar OS:', err);
+        toast.error('Erro ao atualizar ordem de serviço: ' + errText(err));
+        return false;
+      }
+    },
+    [ensurePartsExist, refreshOrder, fetchParts],
+  );
+
+  const deleteOrder = useCallback(async (orderId: string) => {
+    try {
+      const { error: itemsError } = await supabase.from('service_order_items').delete().eq('service_order_id', orderId);
+      if (itemsError) throw itemsError;
+      const { error } = await supabase.from('service_orders').delete().eq('id', orderId);
+      if (error) throw error;
+      setOrders((prev) => prev.filter((o) => o.id !== orderId));
+    } catch (err) {
+      console.error('Erro ao excluir OS:', err);
+      toast.error('Erro ao excluir ordem de serviço: ' + errText(err));
+    }
+  }, []);
+
+  // ---------- Ordens de Compra ----------
+  const addPurchaseOrder = useCallback(
+    async (order: PurchaseOrder): Promise<boolean> => {
+      try {
+        const { error: orderError } = await supabase
+          .from('purchase_orders')
+          .insert({ id: order.id, entry_date: order.entryDate, ...purchaseOrderToRow(order) });
+        if (orderError) throw orderError;
+
+        if (order.items?.length) {
+          await ensurePartsExist(order.items);
+          const { error: itemsError } = await supabase.rpc('replace_purchase_order_items', {
+            p_order_id: order.id,
+            p_items: itemsPayload(order.items),
+          });
+          if (itemsError) {
+            await supabase.from('purchase_orders').delete().eq('id', order.id);
+            throw itemsError;
+          }
+        }
+
+        await refreshPurchaseOrder(order.id);
+        return true;
+      } catch (err) {
+        console.error('Erro ao salvar OC:', err);
+        toast.error('Erro ao salvar ordem de compra: ' + errText(err));
+        return false;
+      }
+    },
+    [ensurePartsExist, refreshPurchaseOrder],
+  );
+
+  const updatePurchaseOrder = useCallback(
+    async (order: PurchaseOrder): Promise<boolean> => {
+      try {
+        const old = purchaseRef.current.find((o) => o.id === order.id);
+
+        const { error: orderError } = await supabase.from('purchase_orders').update(purchaseOrderToRow(order)).eq('id', order.id);
+        if (orderError) throw orderError;
+
+        const items = order.items || [];
+        await ensurePartsExist(items);
+        const { error: itemsError } = await supabase.rpc('replace_purchase_order_items', {
+          p_order_id: order.id,
+          p_items: itemsPayload(items),
+        });
+        if (itemsError) throw itemsError;
+
+        if (purchaseDeductsStock(order.status) && !old?.stockDeducted) {
+          const { error: stockError } = await supabase.rpc('deduct_purchase_order_stock', { p_order_id: order.id });
+          if (stockError) throw stockError;
+        }
+
+        await refreshPurchaseOrder(order.id);
+        if (purchaseDeductsStock(order.status) || old?.stockDeducted) await fetchParts();
+        return true;
+      } catch (err) {
+        console.error('Erro ao atualizar OC:', err);
+        toast.error('Erro ao atualizar ordem de compra: ' + errText(err));
+        return false;
+      }
+    },
+    [ensurePartsExist, refreshPurchaseOrder, fetchParts],
+  );
+
+  const deletePurchaseOrder = useCallback(async (orderId: string) => {
+    const { error } = await supabase.from('purchase_orders').delete().eq('id', orderId);
+    if (error) {
+      console.error('Erro ao excluir OC:', error);
+      toast.error('Erro ao excluir ordem de compra: ' + error.message);
+      return;
+    }
+    setPurchaseOrders((prev) => prev.filter((o) => o.id !== orderId));
+  }, []);
+
+  const reset = useCallback(() => {
+    setOrders([]);
+    setPurchaseOrders([]);
+  }, []);
+
+  return {
+    orders, purchaseOrders, fetchOrders, fetchPurchaseOrders,
+    addOrder, updateOrder, deleteOrder, addPurchaseOrder, updatePurchaseOrder, deletePurchaseOrder, reset,
+  };
+}

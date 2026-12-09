@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 import { DollarSign, AlertTriangle, CheckCircle, TrendingUp } from 'lucide-react';
-import { OrderStatus } from '../types';
+import { summarizeFinance } from '../lib/finance';
 
 const Reports = () => {
     const { orders } = useApp();
@@ -51,38 +51,16 @@ const Reports = () => {
         });
     }, [orders, dateFilter, customStart, customEnd]);
 
+    // Mesma regra do Faturamento (lib/finance): desconto em %, garantia fora da receita.
+    // Aqui entram só as OS; as vendas de peças aparecem no Faturamento do painel.
     const metrics = useMemo(() => {
-        const completedOrders = filteredOrders.filter(o => o.status === OrderStatus.COMPLETED || o.status === OrderStatus.DELIVERED);
-        const paidOrders = completedOrders.filter(o => o.serviceType === 'Paid' || !o.serviceType);
-        const warrantyOrders = completedOrders.filter(o => o.serviceType === 'Warranty');
-
-        // Revenue Breakdowns (Paid Orders only)
-        const revenue = paidOrders.reduce((acc, order) => {
-            const partsCost = order.items?.reduce((pSum, item) => pSum + (item.unitPrice * item.quantity), 0) || 0;
-            const labor = order.laborCost || 0;
-            const shipping = order.shippingCost || 0;
-            const discountAmount = partsCost * ((order.discount || 0) / 100);
-
-            return {
-                parts: acc.parts + (partsCost - discountAmount),
-                labor: acc.labor + labor,
-                shipping: acc.shipping + shipping,
-                total: acc.total + (partsCost - discountAmount) + labor + shipping
-            };
-        }, { parts: 0, labor: 0, shipping: 0, total: 0 });
-
-        // Warranty Value (Cost absorbed)
-        const warrantyValue = warrantyOrders.reduce((sum, order) => {
-            const partsCost = order.items?.reduce((pSum, item) => pSum + (item.unitPrice * item.quantity), 0) || 0;
-            return sum + partsCost + (order.laborCost || 0) + (order.shippingCost || 0);
-        }, 0);
-
+        const f = summarizeFinance(filteredOrders);
         return {
-            revenue,
-            warrantyValue,
-            countPaid: paidOrders.length,
-            countWarranty: warrantyOrders.length,
-            countTotal: completedOrders.length
+            revenue: f.revenue,
+            warrantyValue: f.warrantyCost,
+            countPaid: f.paidCount,
+            countWarranty: f.warrantyCount,
+            countTotal: f.paidCount + f.warrantyCount
         };
     }, [filteredOrders]);
 

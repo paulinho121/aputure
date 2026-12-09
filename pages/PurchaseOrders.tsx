@@ -4,6 +4,7 @@ import { Search, Plus, ShoppingCart, Trash2, MessageCircle, Printer, FileText, S
 import { PurchaseOrder, ServiceOrderItem } from '../types';
 import ClientSearch from '../components/ClientSearch';
 import { nextDocumentId } from '../lib/documents';
+import { purchaseBreakdown } from '../lib/money';
 
 const PurchaseOrders = () => {
     const { clients, parts, purchaseOrders, addPurchaseOrder, updatePurchaseOrder, deletePurchaseOrder, user } = useApp();
@@ -79,12 +80,9 @@ const PurchaseOrders = () => {
     const handleEditUpdateQty = (idx: number, qty: number) =>
         setEditItems(prev => prev.map((item, i) => i === idx ? { ...item, quantity: Math.max(1, qty) } : item));
 
-    const calcEditSubtotal = () => editItems.reduce((acc, item) => acc + item.unitPrice * item.quantity, 0);
-
-    const calcEditTotal = () => {
-        const sub = calcEditSubtotal();
-        return sub - sub * (editDiscountPercentage / 100) + editShippingCost;
-    };
+    const editTotals = () => purchaseBreakdown({ items: editItems, discountPercentage: editDiscountPercentage, shippingCost: editShippingCost });
+    const calcEditSubtotal = () => editTotals().subtotal;
+    const calcEditTotal = () => editTotals().total;
 
     const handleSaveEdit = async () => {
         if (!editingOrder) return;
@@ -136,15 +134,10 @@ const PurchaseOrders = () => {
         setOrderItems(orderItems.map((item, i) => i === idx ? { ...item, quantity: qty } : item));
     };
 
-    const calculateSubtotal = () => {
-        return orderItems.reduce((acc, item) => acc + (item.unitPrice * item.quantity), 0);
-    };
-
-    const calculateNewTotal = () => {
-        const subtotal = calculateSubtotal();
-        const discountAmount = subtotal * (discountPercentage / 100);
-        return subtotal - discountAmount + shippingCost;
-    };
+    // Valores pela regra única de lib/money (desconto % nos itens + frete).
+    const draftTotals = () => purchaseBreakdown({ items: orderItems, discountPercentage, shippingCost });
+    const calculateSubtotal = () => draftTotals().subtotal;
+    const calculateNewTotal = () => draftTotals().total;
 
     const handleSubmitOrder = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -318,7 +311,7 @@ const PurchaseOrders = () => {
                                 {order.discountPercentage && order.discountPercentage > 0 ? (
                                     <tr className="text-rose-600">
                                         <td colSpan={3} className="p-3 text-right">Desconto ({order.discountPercentage}%)</td>
-                                        <td className="p-3 text-right">- R$ {(order.items.reduce((acc, item) => acc + (item.unitPrice * item.quantity), 0) * (order.discountPercentage / 100)).toFixed(2)}</td>
+                                        <td className="p-3 text-right">- R$ {purchaseBreakdown(order).discountAmount.toFixed(2)}</td>
                                     </tr>
                                 ) : null}
                                 {order.shippingCost && order.shippingCost > 0 ? (
@@ -586,7 +579,7 @@ const PurchaseOrders = () => {
                                             <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold">%</span>
                                         </div>
                                         <div className="text-sm text-slate-500 font-medium">
-                                            Economia: R$ {(calculateSubtotal() * (discountPercentage / 100)).toFixed(2)}
+                                            Economia: R$ {draftTotals().discountAmount.toFixed(2)}
                                         </div>
                                     </div>
                                 </div>
@@ -710,7 +703,7 @@ const PurchaseOrders = () => {
                                             {selectedOrder.discountPercentage && selectedOrder.discountPercentage > 0 && (
                                                 <div className="flex justify-between text-[10px] text-rose-600 font-bold uppercase">
                                                     <span>Desconto ({selectedOrder.discountPercentage}%)</span>
-                                                    <span>- R$ {(selectedOrder.items.reduce((acc, item) => acc + (item.unitPrice * item.quantity), 0) * (selectedOrder.discountPercentage / 100)).toFixed(2)}</span>
+                                                    <span>- R$ {purchaseBreakdown(selectedOrder).discountAmount.toFixed(2)}</span>
                                                 </div>
                                             )}
                                             {selectedOrder.shippingCost && selectedOrder.shippingCost > 0 && (
@@ -932,7 +925,7 @@ const PurchaseOrders = () => {
                                             <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold">%</span>
                                         </div>
                                         <div className="text-sm text-slate-500">
-                                            Economia: R$ {(calcEditSubtotal() * (editDiscountPercentage / 100)).toFixed(2)}
+                                            Economia: R$ {editTotals().discountAmount.toFixed(2)}
                                         </div>
                                     </div>
                                 </div>
@@ -974,7 +967,7 @@ const PurchaseOrders = () => {
                                 {editDiscountPercentage > 0 && (
                                     <div className="flex justify-between text-sm text-rose-600">
                                         <span>Desconto ({editDiscountPercentage}%)</span>
-                                        <span>- R$ {(calcEditSubtotal() * (editDiscountPercentage / 100)).toFixed(2)}</span>
+                                        <span>- R$ {editTotals().discountAmount.toFixed(2)}</span>
                                     </div>
                                 )}
                                 {editShippingCost > 0 && (

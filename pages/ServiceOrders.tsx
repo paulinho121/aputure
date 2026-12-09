@@ -4,6 +4,7 @@ import { useApp } from '../context/AppContext';
 import { Search, Plus, ClipboardList, Camera, CheckSquare, Printer, Trash2, MessageCircle, CreditCard, Banknote, QrCode, Wallet, FileText, Send } from 'lucide-react';
 import { OrderStatus, ServiceOrder } from '../types';
 import ClientSearch from '../components/ClientSearch';
+import { orderBreakdown } from '../lib/money';
 import { nextDocumentId } from '../lib/documents';
 import { QRCodeSVG } from 'qrcode.react';
 
@@ -850,8 +851,8 @@ const ServiceOrders = () => {
                             className="w-full p-2 border border-blue-200 rounded-lg focus:ring-2 focus:ring-blue-500/20"
                         >
                             {[...Array(12)].map((_, i) => {
-                                const total = selectedOrder?.laborCost || 0; // Simplified total calculation here or use props
-                                return <option key={i+1} value={i+1}>{i+1}x {i === 0 ? '(À vista)' : ''}</option>
+                                const total = selectedOrder ? orderBreakdown(selectedOrder).total : 0;
+                                return <option key={i+1} value={i+1}>{i+1}x {i === 0 ? '(À vista)' : `de R$ ${(total / (i+1)).toFixed(2)}`}</option>
                             })}
                         </select>
                     </div>

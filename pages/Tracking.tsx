@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { OrderStatus, ServiceOrder } from '../types';
+import { orderBreakdown } from '../lib/money';
 import { CheckCircle2, Clock, Wrench, Package, Truck, MessageCircle, AlertCircle } from 'lucide-react';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -165,6 +166,9 @@ const Tracking = () => {
 
     const currentStepIndex = steps.findIndex(s => s.status === order.status);
 
+    // Valores pela regra única do sistema (desconto em % sobre as peças).
+    const pricing = orderBreakdown({ ...order, items: (order as any).itemsWithDetails || [] });
+
     return (
         <div className="min-h-screen bg-slate-50 pb-20">
             {/* Header */}
@@ -230,7 +234,7 @@ const Tracking = () => {
                             {(order.discount || 0) > 0 && (
                                 <div className="flex justify-between items-center text-sm border-b border-slate-50 pb-2 pt-2 text-red-500">
                                     <p className="font-medium">Desconto</p>
-                                    <p className="font-medium">- R$ {(((order as any).itemsWithDetails?.reduce((acc: number, i: any) => acc + (i.quantity * i.unitPrice), 0) || 0) * (order.discount! / 100)).toFixed(2)}</p>
+                                    <p className="font-medium">- R$ {pricing.discountAmount.toFixed(2)}</p>
                                 </div>
                             )}
                         </div>
@@ -238,7 +242,7 @@ const Tracking = () => {
                         <div className="bg-slate-50 p-4 rounded-xl flex justify-between items-center mb-6">
                             <p className="text-slate-600 font-medium">Total</p>
                             <p className="text-xl font-bold text-emerald-600">
-                                R$ {(((order as any).itemsWithDetails?.reduce((acc: number, i: any) => acc + (i.quantity * i.unitPrice), 0) || 0) * (1 - (order.discount || 0) / 100) + order.laborCost + (order.shippingCost || 0)).toFixed(2)}
+                                R$ {pricing.total.toFixed(2)}
                             </p>
                         </div>
 
