@@ -1,14 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { OrderStatus, ServiceOrderItem } from '../types';
-import { FileText, Plus, Trash2, Printer, Send, CreditCard, Banknote, QrCode, Wallet, Check, Save, Sparkles } from 'lucide-react';
+import { FileText, Trash2, Printer, Send, CreditCard, Banknote, QrCode, Check, Save, Sparkles, Search, X } from 'lucide-react';
 import { orderBreakdown, sumItems, brl } from '../lib/money';
 import { uploadPaymentProof, openPaymentProof, removePaymentProof, isLegacyBlobProof } from '../lib/storage';
-import { toast } from '../components/ui';
+import { toast, Badge, Button, IconButton, Card, CardHeader, CardBody, Field, Input, Select, Textarea, StatusBadge, PageHeader, EmptyState } from '../components/ui';
+import { availabilityOf, pendingParts, pendingQty, reservedByPart } from '../lib/stock';
 
 const Quotes = () => {
-  const { orders, parts, updateOrder, clients, user } = useApp();
+  const { orders, parts, updateOrder, clients, user, purchaseOrders } = useApp();
   const [searchParams] = useSearchParams();
   const [selectedOrderId, setSelectedOrderId] = useState(searchParams.get('orderId') || '');
   const [partSearch, setPartSearch] = useState('');
@@ -21,6 +22,8 @@ const Quotes = () => {
   const [localItems, setLocalItems] = useState<ServiceOrderItem[]>([]);
   const [installments, setInstallments] = useState(1);
   const [uploadingProof, setUploadingProof] = useState(false);
+  const [orderSearch, setOrderSearch] = useState('');
+  const reservedAll = useMemo(() => reservedByPart(orders, purchaseOrders), [orders, purchaseOrders]);
 
   useEffect(() => {
     const id = searchParams.get('orderId');
@@ -107,7 +110,8 @@ const Quotes = () => {
     const search = partSearch.toLowerCase();
     const name = part.name?.toLowerCase() || '';
     const code = part.code?.toLowerCase() || '';
-    return name.includes(search) || code.includes(search);
+    const fab = part.skuManufacturer?.toLowerCase() || '';
+    return name.includes(search) || code.includes(search) || fab.includes(search);
   });
 
   const handleRemoveItem = (index: number) => {
@@ -543,8 +547,44 @@ const Quotes = () => {
     );
   };
 
+  const selectedCard = (id: string) => (selectedOrderId === id);
+  const duplicateCount = localItems.length - new Set(localItems.map((i) => i.partId)).size;
+  const filteredPending = pendingOrders.filter((o) => {
+    const q = orderSearch.trim().toLowerCase();
+    if (!q) return true;
+    const cname = clients.find((c) => c.id === o.clientId)?.name ?? '';
+    return [o.id, o.model, o.faultDescription, cname].some((v) => (v || '').toLowerCase().includes(q));
+  });
+  const entryDate = selectedOrder?.entryDate ? new Date(selectedOrder.entryDate) : null;
+  const entryLabel = entryDate && !isNaN(entryDate.getTime()) ? entryDate.toLocaleDateString('pt-BR') : '—';
+
+  // Estoque por linha: o que sobra para este orçamento = saldo físico − reservas de OUTROS documentos.
+  const ownPending = selectedOrder ? pendingParts(selectedOrder) : new Map<string, number>();
+  const freeFor = (partId: string) => {
+    const part = parts.find((p) => p.id === partId);
+    if (!part) return null;
+    const others = (reservedAll.get(partId) ?? 0) - (ownPending.get(partId) ?? 0);
+    return (Number(part.quantity) || 0) - others;
+  };
+
+  const PAYMENT_METHODS = [
+    { id: 'Pix', icon: QrCode },
+    { id: 'Cartão de Crédito', icon: CreditCard },
+    { id: 'Cartão de Débito', icon: CreditCard },
+    { id: 'Dinheiro', icon: Banknote },
+    { id: 'Transferência', icon: Send },
+    { id: 'Boleto', icon: FileText },
+  ];
+
+  const summaryRows = selectedOrder ? [
+    { label: 'Peças', value: brl(sumItems(localItems)) },
+    ...(breakdown && breakdown.discountAmount > 0 ? [{ label: `Desconto ${selectedOrder.discount}% (peças)`, value: `− ${brl(calculateDiscountAmount())}`, negative: true }] : []),
+    ...(selectedOrder.laborCost > 0 ? [{ label: 'Mão de obra', value: brl(selectedOrder.laborCost) }] : []),
+    ...((selectedOrder.shippingCost || 0) > 0 ? [{ label: 'Frete', value: brl(selectedOrder.shippingCost || 0) }] : []),
+  ] : [];
+
   return (
-    <div className="min-h-[calc(100vh-2rem)] flex flex-col lg:flex-row gap-4 lg:gap-6">
+    <div className="space-y-6">
       <style>{`
         @media print {
           body * {
@@ -593,382 +633,325 @@ const Quotes = () => {
         />
       </div>
 
-      {/* Sidebar: Select Order */}
-      <div className="w-full lg:w-80 bg-surface rounded-xl shadow-sm border border-line flex flex-col overflow-hidden print:hidden max-h-96 lg:max-h-none">
-        <div className="p-4 border-b border-line bg-surface-2">
-          <h2 className="font-bold text-ink">Pendentes de Orçamento</h2>
-        </div>
-        <div className="flex-1 overflow-y-auto p-2 space-y-2">
-          {pendingOrders.map(order => (
-            <div
-              key={order.id}
-              onClick={() => setSelectedOrderId(order.id)}
-              className={`p-4 rounded-xl border transition-all cursor-pointer ${selectedOrderId === order.id
-                ? 'bg-brand-50 border-brand-200 shadow-sm'
-                : 'bg-surface border-line hover:border-brand-300'
-                }`}
-            >
-              <div className="flex justify-between items-center mb-1">
-                <span className="font-mono text-xs font-medium text-muted">{order.id}</span>
-                <span className="text-[10px] uppercase font-bold tracking-wider text-amber-700 bg-amber-50 px-1 rounded">{order.status}</span>
-              </div>
-              <h3 className="font-medium text-ink">{order.model}</h3>
-              <p className="text-xs text-muted truncate">{order.faultDescription}</p>
-            </div>
-          ))}
-          {pendingOrders.length === 0 && (
-            <div className="p-4 text-center text-muted text-sm">
-              Nenhum equipamento aguardando orçamento.
-            </div>
-          )}
-        </div>
+      <div className="print:hidden">
+        <PageHeader title="Orçamentos" description="Monte o orçamento das OS em análise e envie para a aprovação do cliente." />
       </div>
 
-      {/* Main Area: Quote Builder */}
-      <div className="flex-1 bg-surface rounded-xl shadow-sm border border-line flex flex-col overflow-hidden">
-        {selectedOrder ? (
-          <>
-            <div className="p-4 md:p-6 border-b border-line flex flex-col sm:flex-row justify-between items-start gap-4">
-              <div>
-                <h1 className="text-xl md:text-2xl font-bold text-ink mb-1">Orçamento #{selectedOrder.id}</h1>
-                <p className="text-muted text-sm">
-                  Cliente: <span className="font-semibold text-ink-2">{selectedClient?.name}</span> •
-                  Modelo: <span className="font-semibold text-ink-2">{selectedOrder.model}</span>
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2 w-full sm:w-auto">
-                <button onClick={() => window.print()} className="p-2 text-muted hover:text-ink hover:bg-surface-2 rounded-lg" title="Imprimir">
-                  <Printer size={20} />
-                </button>
-                <button
-                  onClick={handleCleanupDuplicates}
-                  className="flex items-center justify-center gap-2 bg-amber-50 text-amber-700 px-4 py-2 rounded-lg hover:bg-amber-100 font-medium text-sm flex-1 sm:flex-initial border border-amber-200"
-                >
-                  <Sparkles size={16} /> Limpar Duplicatas
-                </button>
-                <button
-                  onClick={handleSaveQuote}
-                  className="flex items-center justify-center gap-2 bg-surface-2 text-ink-2 px-4 py-2 rounded-lg hover:bg-line font-medium text-sm flex-1 sm:flex-initial border border-line"
-                >
-                  <Save size={16} /> Salvar
-                </button>
-                <button
-                  onClick={() => handleStatusChange(OrderStatus.WAITING_APPROVAL)}
-                  className="flex items-center justify-center gap-2 bg-brand-600 text-white px-4 py-2 rounded-lg hover:bg-brand-700 font-medium text-sm flex-1 sm:flex-initial"
-                >
-                  <Send size={16} /> Enviar p/ Aprovação
-                </button>
-              </div>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-6">
-              {/* Technical Report Input */}
-              <div className="mb-8">
-                <h3 className="font-bold text-ink mb-4">Relatório Técnico</h3>
-                <textarea
-                  className="w-full h-32 p-4 border border-line rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 resize-none"
-                  placeholder="Descreva o laudo técnico do equipamento..."
-                  value={technicalReport}
-                  onChange={(e) => handleTechnicalReportChange(e.target.value)}
-                  onBlur={handleTechnicalReportBlur}
+      <div className="flex flex-col items-start gap-4 lg:flex-row lg:gap-6 print:hidden">
+        {/* Fila de OS */}
+        <aside className="w-full shrink-0 lg:sticky lg:top-4 lg:w-80" aria-label="OS pendentes de orçamento">
+          <Card className="overflow-hidden">
+            <CardHeader title="Pendentes de orçamento" description={`${pendingOrders.length} ${pendingOrders.length === 1 ? 'OS' : 'OS'} em análise ou aguardando aprovação`} />
+            <div className="border-b border-line p-3">
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" size={16} aria-hidden />
+                <input
+                  type="search" aria-label="Filtrar OS" placeholder="OS, modelo, cliente…"
+                  value={orderSearch} onChange={(e) => setOrderSearch(e.target.value)}
+                  className="h-9 w-full rounded-lg border border-line-strong bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-muted focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/25"
                 />
               </div>
-
-              {/* Parts Selection */}
-              <div className="mb-8">
-                <div className="flex justify-between items-center mb-4">
-                  <h3 className="font-bold text-ink">Peças e Componentes</h3>
-                  <div className="relative w-80">
-                    <input
-                      type="text"
-                      placeholder="Buscar por nome ou código..."
-                      value={partSearch}
-                      onChange={(e) => {
-                        setPartSearch(e.target.value);
-                        setShowPartDropdown(true);
-                      }}
-                      onFocus={() => setShowPartDropdown(true)}
-                      className="w-full text-sm border-line rounded-lg p-2 pr-10"
-                    />
-                    {partSearch && (
-                      <button
-                        onClick={() => {
-                          setPartSearch('');
-                          setShowPartDropdown(false);
-                        }}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 text-muted hover:text-ink-2"
-                      >
-                        ✕
-                      </button>
-                    )}
-                    {showPartDropdown && filteredParts.length > 0 && (
-                      <div className="absolute z-10 w-full mt-1 bg-surface border border-line rounded-lg shadow-lg max-h-64 overflow-y-auto">
-                        {filteredParts.slice(0, 20).map(part => (
-                          <button
-                            key={part.id}
-                            onClick={() => handleAddItem(part.id)}
-                            className="w-full text-left px-4 py-2 hover:bg-brand-50 border-b border-line last:border-b-0"
-                          >
-                            <div className="font-medium text-ink">{part.name}</div>
-                            <div className="text-xs text-muted">Código: {part.code} • {brl(part.price)}</div>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                <table className="w-full text-sm">
-                  <thead className="bg-surface-2 text-muted font-medium">
-                    <tr>
-                      <th className="p-3 text-left">Código</th>
-                      <th className="p-3 text-left">Item</th>
-                      <th className="p-3 text-right">Qtd</th>
-                      <th className="p-3 text-right">Unitário</th>
-                      <th className="p-3 text-right">Total</th>
-                      <th className="p-3 w-10"></th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-line">
-                    {localItems.map((item, idx) => {
-                      const part = parts.find(p => p.id === item.partId);
-                      return (
-                        <tr key={idx}>
-                          <td className="p-3 text-muted font-mono text-sm">{part?.code || '-'}</td>
-                          <td className="p-3">
-                            <div className="font-medium text-ink">{part ? part.name : 'Item Customizado / Excluído'}</div>
-                            {!part && <div className="text-xs text-muted">ID: {item.partId}</div>}
-                          </td>
-                          <td className="p-3 text-right">
-                            <input
-                              type="number"
-                              className="w-16 p-1 border rounded text-right text-sm"
-                              value={item.quantity}
-                              onChange={(e) => handleItemQtyChange(idx, parseInt(e.target.value) || 1)}
-                            />
-                          </td>
-                          <td className="p-3 text-right">
-                            <input
-                              type="number"
-                              step="0.01"
-                              className="w-24 p-1 border rounded text-right text-sm font-medium"
-                              value={item.unitPrice}
-                              onChange={(e) => handleItemPriceChange(idx, e.target.value)}
-                              onBlur={() => handleItemPriceBlur(idx)}
-                            />
-                          </td>
-                          <td className="p-3 text-right font-medium">{brl((item.unitPrice * item.quantity))}</td>
-                          <td className="p-3 text-center">
-                            <button onClick={() => handleRemoveItem(idx)} className="text-muted hover:text-red-500"><Trash2 size={16} /></button>
-                          </td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Labor and Shipping */}
-              <div className="flex flex-col gap-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                  <div className="sm:col-span-2">
-                    <label className="block text-sm font-medium text-ink-2 mb-1">Método de Envio</label>
-                    <select
-                      className="w-full p-2 border rounded-lg text-sm"
-                      value={selectedOrder.shippingMethod || ''}
-                      onChange={(e) => handleShippingChangeLocal(e.target.value)}
+            </div>
+            <ul className="max-h-96 space-y-1.5 overflow-y-auto p-2 lg:max-h-[calc(100vh-17rem)]">
+              {filteredPending.map((order) => {
+                const active = selectedCard(order.id);
+                const cname = clients.find((c) => c.id === order.clientId)?.name;
+                return (
+                  <li key={order.id}>
+                    <button
+                      type="button" onClick={() => setSelectedOrderId(order.id)} aria-current={active ? 'true' : undefined}
+                      className={`w-full rounded-lg border p-3 text-left transition-colors ${active ? 'border-brand-500 bg-brand-50 ring-1 ring-brand-500 dark:bg-brand-500/10' : 'border-line bg-surface hover:border-line-strong hover:bg-surface-2'}`}
                     >
-                      <option value="">Selecione...</option>
-                      <option value="Correios - PAC">Correios - PAC</option>
-                      <option value="Correios - Sedex">Correios - Sedex</option>
-                      <option value="Transportadora">Transportadora</option>
-                      <option value="Retirada">Retirada no Local</option>
-                      <option value="Entrega Própria">Entrega Própria</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-ink-2 mb-1">Frete (R$)</label>
-                    <input
-                      type="number"
-                      value={shippingCostLocal}
-                      onChange={(e) => setShippingCostLocal(e.target.value)}
-                      onBlur={handleShippingBlur}
-                      className="w-full p-2 border rounded-lg text-right font-medium"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-ink-2 mb-1">Mão de Obra (R$)</label>
-                    <input
-                      type="number"
-                      value={laborCostLocal}
-                      onChange={(e) => setLaborCostLocal(e.target.value)}
-                      onBlur={handleLaborBlur}
-                      className="w-full p-2 border rounded-lg text-right font-medium"
-                    />
-                  </div>
-                </div>
-
-                {/* Labor Description */}
-                <div className="mb-8">
-                  <h3 className="font-bold text-ink mb-4">Descrição do Serviço / Mão de Obra</h3>
-                  <textarea
-                    className="w-full h-32 p-4 border border-line rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 resize-none"
-                    placeholder="Descreva detalhadamente o serviço a ser realizado..."
-                    value={laborDescription}
-                    onChange={(e) => handleLaborDescriptionChange(e.target.value)}
-                    onBlur={handleLaborDescriptionBlur}
-                  />
-                  <p className="text-xs text-muted mt-2">Esta descrição aparecerá no orçamento impresso</p>
-                </div>
-
-                <div className="w-full sm:w-48">
-                  <label className="block text-sm font-medium text-ink-2 mb-1">Desconto sobre Peças (%)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    max="100"
-                    step="0.1"
-                    value={discountLocal}
-                    onChange={(e) => setDiscountLocal(e.target.value)}
-                    onBlur={handleDiscountBlur}
-                    className="w-full p-2 border border-red-200 rounded-lg text-right font-medium text-red-600"
-                  />
-                  <p className="text-xs text-muted mt-1">Percentual aplicado ao valor das peças</p>
-                </div>
-
-                <div className="w-full mt-4 border-t border-line pt-4">
-                  <h4 className="text-sm font-bold text-ink mb-4 uppercase tracking-wider">Formas de Pagamento</h4>
-                  
-                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 mb-6">
-                      {[
-                          { id: 'Pix', icon: QrCode, color: 'text-teal-600', bg: 'bg-teal-50' },
-                          { id: 'Cartão de Crédito', icon: CreditCard, color: 'text-brand-700', bg: 'bg-brand-50' },
-                          { id: 'Cartão de Débito', icon: CreditCard, color: 'text-indigo-600', bg: 'bg-indigo-50' },
-                          { id: 'Dinheiro', icon: Banknote, color: 'text-brand-700', bg: 'bg-brand-50' },
-                          { id: 'Transferência', icon: Send, color: 'text-orange-600', bg: 'bg-orange-50' },
-                          { id: 'Boleto', icon: FileText, color: 'text-ink-2', bg: 'bg-surface-2' },
-                      ].map((method) => {
-                          const isSelected = selectedOrder.paymentMethod?.startsWith(method.id);
-                          return (
-                            <button
-                                key={method.id}
-                                type="button"
-                                onClick={() => {
-                                    const finalMethod = method.id === 'Cartão de Crédito' ? `${method.id} (${installments}x)` : method.id;
-                                    updateOrder({ ...selectedOrder, paymentMethod: finalMethod });
-                                }}
-                                className={`flex flex-col items-center justify-center p-4 rounded-xl border-2 transition-all ${
-                                    isSelected 
-                                    ? `border-brand-500 ${method.bg} shadow-md scale-105` 
-                                    : 'border-line hover:border-line bg-surface'
-                                }`}
-                            >
-                                <method.icon className={`${method.color} mb-2`} size={24} />
-                                <span className="text-[10px] font-bold uppercase text-center leading-tight">{method.id}</span>
-                            </button>
-                          );
-                      })}
-                  </div>
-
-                  {selectedOrder.paymentMethod?.startsWith('Cartão de Crédito') && (
-                      <div className="mb-6 p-4 bg-brand-50 rounded-xl border border-brand-100 animate-in fade-in slide-in-from-top-2 max-w-sm">
-                          <label className="block text-sm font-bold text-brand-900 mb-2">Parcelamento</label>
-                          <select 
-                              value={installments} 
-                              onChange={(e) => {
-                                  const val = parseInt(e.target.value);
-                                  setInstallments(val);
-                                  updateOrder({ ...selectedOrder, paymentMethod: `Cartão de Crédito (${val}x)` });
-                              }}
-                              className="w-full p-2 border border-brand-200 rounded-lg focus:ring-2 focus:ring-blue-500/20"
-                          >
-                              {[...Array(12)].map((_, i) => (
-                                  <option key={i+1} value={i+1}>{i+1}x {i === 0 ? '(À vista)' : `de ${brl((calculateTotal() / (i+1)))}`}</option>
-                              ))}
-                          </select>
+                      <div className="mb-1.5 flex items-center justify-between gap-2">
+                        <span className="font-mono text-xs font-medium text-muted">{order.id}</span>
+                        <StatusBadge status={order.status} />
                       </div>
-                  )}
+                      <p className="font-semibold leading-snug text-ink">{order.model}</p>
+                      {cname && <p className="truncate text-xs text-ink-2">{cname}</p>}
+                      <p className="mt-0.5 line-clamp-2 text-xs text-muted">{order.faultDescription}</p>
+                    </button>
+                  </li>
+                );
+              })}
+              {filteredPending.length === 0 && (
+                <li className="px-3 py-8 text-center text-sm text-muted">
+                  {pendingOrders.length === 0 ? 'Nenhum equipamento aguardando orçamento.' : 'Nenhuma OS encontrada para essa busca.'}
+                </li>
+              )}
+            </ul>
+          </Card>
+        </aside>
 
-                  <div className="bg-surface-2 p-4 rounded-xl border border-line">
-                    <label className="block text-sm font-bold text-ink-2 mb-3">Comprovante de Pagamento</label>
-                    <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
-                      <div className="relative overflow-hidden inline-block w-full sm:w-auto">
-                        <button
-                          type="button"
-                          disabled={uploadingProof}
-                          className="bg-brand-600 text-white px-4 py-2 rounded-lg font-bold text-sm hover:bg-brand-700 transition-colors w-full sm:w-auto disabled:opacity-50"
-                        >
-                          {uploadingProof ? 'Enviando...' : 'Escolher Arquivo'}
-                        </button>
-                        <input
-                          type="file"
-                          accept="image/jpeg,image/png,image/webp,application/pdf"
-                          disabled={uploadingProof}
-                          onChange={handlePaymentProofUpload}
-                          className="absolute inset-0 opacity-0 cursor-pointer"
-                        />
+        {/* Montagem do orçamento */}
+        <div className="min-w-0 flex-1">
+          {selectedOrder ? (
+            <div className="grid items-start gap-4 min-[1700px]:grid-cols-[minmax(0,1fr)_340px]">
+              <div className="min-w-0 space-y-4">
+                {/* Cabeçalho da OS */}
+                <Card className="overflow-hidden">
+                  <div className="flex flex-wrap items-start justify-between gap-4 p-5">
+                    <div className="min-w-0">
+                      <h2 className="text-2xl font-bold tracking-tight text-ink">Orçamento #{selectedOrder.id}</h2>
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <StatusBadge status={selectedOrder.status} />
+                        <Badge tone={selectedOrder.serviceType === 'Warranty' ? 'brand' : 'neutral'}>{selectedOrder.serviceType === 'Warranty' ? 'Garantia' : 'Serviço pago'}</Badge>
                       </div>
-                      
-                      {isLegacyBlobProof(selectedOrder.paymentProofUrl) ? (
-                        <p className="text-xs text-amber-700 max-w-xs">
-                          O comprovante anterior foi perdido (era um link temporário do navegador). Envie o arquivo novamente.
-                        </p>
-                      ) : selectedOrder.paymentProofUrl ? (
-                        <div className="flex items-center gap-3 bg-surface px-3 py-1.5 rounded-lg border border-brand-200">
-                          <Check className="text-brand-500" size={16} />
-                          <button
-                            type="button"
-                            onClick={handleViewPaymentProof}
-                            className="text-sm font-medium text-brand-700 hover:underline flex items-center gap-1"
-                          >
-                            <FileText size={16} /> Ver Comprovante
-                          </button>
-                        </div>
-                      ) : (
-                        <p className="text-xs text-muted">Nenhum arquivo enviado</p>
-                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <IconButton label="Imprimir orçamento" variant="secondary" onClick={() => window.print()}><Printer size={18} /></IconButton>
+                      <Button variant="secondary" icon={<Save size={16} />} onClick={handleSaveQuote}>Salvar</Button>
+                      <Button icon={<Send size={16} />} onClick={() => handleStatusChange(OrderStatus.WAITING_APPROVAL)}>Enviar p/ aprovação</Button>
                     </div>
                   </div>
-                </div>
-              </div>
-            </div>
+                  <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-t border-line bg-surface-2/60 px-5 py-4 md:grid-cols-4">
+                    <div className="min-w-0"><dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Cliente</dt><dd className="mt-0.5 truncate text-sm font-medium text-ink" title={selectedClient?.name}>{selectedClient?.name || '—'}</dd></div>
+                    <div className="min-w-0"><dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Equipamento</dt><dd className="mt-0.5 truncate text-sm font-medium text-ink">{selectedOrder.model}</dd></div>
+                    <div className="min-w-0"><dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Nº de série</dt><dd className="mt-0.5 truncate font-mono text-[13px] text-ink">{selectedOrder.serialNumber || '—'}</dd></div>
+                    <div className="min-w-0"><dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Entrada</dt><dd className="mt-0.5 text-sm font-medium text-ink">{entryLabel}</dd></div>
+                    <div className="col-span-2 min-w-0 md:col-span-4"><dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Defeito relatado</dt><dd className="mt-0.5 text-sm text-ink-2">{selectedOrder.faultDescription || '—'}</dd></div>
+                  </dl>
+                </Card>
 
-            {/* Total Footer */}
-            <div className="p-6 bg-surface-2 border-t border-line flex flex-col gap-2 items-end">
-              <div className="flex justify-between items-center gap-4 text-muted">
-                <span>Peças</span>
-                <span>{brl(sumItems(localItems))}</span>
+                {/* Laudo */}
+                <Card>
+                  <CardHeader title="Relatório técnico" description="Laudo do equipamento. Aparece no orçamento impresso." />
+                  <CardBody>
+                    <Textarea
+                      aria-label="Relatório técnico" rows={5} placeholder="Descreva o laudo técnico do equipamento…"
+                      value={technicalReport}
+                      onChange={(e) => handleTechnicalReportChange(e.target.value)}
+                      onBlur={handleTechnicalReportBlur}
+                      className="resize-y"
+                    />
+                  </CardBody>
+                </Card>
+
+                {/* Peças */}
+                <Card>
+                  <CardHeader
+                    title="Peças e componentes"
+                    description="O orçamento aprovado reserva as peças; o saldo só baixa quando o técnico confirma o uso na bancada."
+                    action={duplicateCount > 0 ? <Button variant="ghost" size="sm" icon={<Sparkles size={14} />} onClick={handleCleanupDuplicates}>Limpar duplicatas</Button> : undefined}
+                  />
+                  <CardBody className="space-y-4">
+                    <div
+                      className="relative"
+                      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setShowPartDropdown(false); }}
+                      onKeyDown={(e) => { if (e.key === 'Escape') setShowPartDropdown(false); }}
+                    >
+                      <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" size={16} aria-hidden />
+                      <input
+                        type="text" role="combobox" aria-expanded={showPartDropdown && filteredParts.length > 0} aria-label="Buscar peça para adicionar"
+                        placeholder="Adicionar peça: nome, SKU interno ou do fabricante…"
+                        value={partSearch}
+                        onChange={(e) => { setPartSearch(e.target.value); setShowPartDropdown(true); }}
+                        onFocus={() => setShowPartDropdown(true)}
+                        className="h-10 w-full rounded-lg border border-line-strong bg-surface pl-9 pr-9 text-sm text-ink placeholder:text-muted focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/25"
+                      />
+                      {partSearch && (
+                        <button type="button" aria-label="Limpar busca" onClick={() => { setPartSearch(''); setShowPartDropdown(false); }} className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted hover:text-ink">
+                          <X size={14} aria-hidden />
+                        </button>
+                      )}
+                      {showPartDropdown && partSearch.trim() !== '' && (
+                        <div className="absolute z-20 mt-1 max-h-72 w-full overflow-y-auto rounded-lg border border-line bg-surface shadow-lg">
+                          {filteredParts.length === 0 && <p className="px-4 py-3 text-sm text-muted">Nenhuma peça encontrada.</p>}
+                          {filteredParts.slice(0, 20).map((part) => {
+                            const a = availabilityOf(part, reservedAll);
+                            return (
+                              <button key={part.id} type="button" onClick={() => handleAddItem(part.id)} className="flex w-full items-center justify-between gap-3 border-b border-line px-4 py-2.5 text-left last:border-b-0 hover:bg-surface-2 focus:bg-surface-2 focus:outline-none">
+                                <span className="min-w-0">
+                                  <span className="block truncate text-sm font-medium text-ink">{part.name}</span>
+                                  <span className="block truncate font-mono text-xs text-muted">{part.code}{part.skuManufacturer ? ` · fab. ${part.skuManufacturer}` : ''}</span>
+                                </span>
+                                <span className="shrink-0 text-right">
+                                  <span className="block text-sm font-semibold tabular-nums text-ink">{brl(part.price)}</span>
+                                  <span className={`block text-xs tabular-nums ${a.available <= 0 ? 'font-semibold text-red-600' : 'text-muted'}`}>{a.available <= 0 ? 'sem saldo livre' : `disp. ${a.available}`}</span>
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="overflow-x-auto rounded-xl border border-line">
+                      <table className="w-full min-w-[640px] text-left text-sm">
+                        <thead className="bg-surface-2 text-[11px] font-semibold uppercase tracking-wide text-muted">
+                          <tr>
+                            <th scope="col" className="px-4 py-2.5">Item</th>
+                            <th scope="col" className="w-24 px-3 py-2.5 text-right">Qtd</th>
+                            <th scope="col" className="w-32 px-3 py-2.5 text-right">Unitário</th>
+                            <th scope="col" className="w-32 px-3 py-2.5 text-right">Total</th>
+                            <th scope="col" className="w-12 px-2 py-2.5"><span className="sr-only">Remover</span></th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-line">
+                          {localItems.map((item, idx) => {
+                            const part = parts.find((p) => p.id === item.partId);
+                            const free = freeFor(item.partId);
+                            const need = pendingQty(item);
+                            const short = free !== null && need > free;
+                            return (
+                              <tr key={`${item.partId}-${idx}`}>
+                                <td className="px-4 py-3">
+                                  <p className="font-medium text-ink">{part ? part.name : 'Item customizado / excluído'}</p>
+                                  <p className="font-mono text-xs text-muted">{part ? `${part.code}${part.skuManufacturer ? ` · fab. ${part.skuManufacturer}` : ''}` : `ID: ${item.partId}`}</p>
+                                  {part && free !== null && (
+                                    short
+                                      ? <p className="mt-1"><Badge tone="warning" dot>Faltam {need - Math.max(0, free)} un · disp. {Math.max(0, free)}</Badge></p>
+                                      : <p className="mt-0.5 text-xs text-muted">disp. {free} un</p>
+                                  )}
+                                </td>
+                                <td className="px-3 py-3 text-right">
+                                  <Input aria-label={`Quantidade de ${part?.name ?? 'item'}`} type="number" min={1} className="ml-auto w-20 text-right tabular-nums" value={item.quantity} onChange={(e) => handleItemQtyChange(idx, parseInt(e.target.value) || 1)} />
+                                </td>
+                                <td className="px-3 py-3 text-right">
+                                  <Input aria-label={`Valor unitário de ${part?.name ?? 'item'}`} type="number" min={0} step="0.01" className="ml-auto w-28 text-right font-medium tabular-nums" value={item.unitPrice} onChange={(e) => handleItemPriceChange(idx, e.target.value)} onBlur={() => handleItemPriceBlur(idx)} />
+                                </td>
+                                <td className="whitespace-nowrap px-3 py-3 text-right font-semibold tabular-nums text-ink">{brl(item.unitPrice * item.quantity)}</td>
+                                <td className="px-2 py-3 text-center"><IconButton size="sm" label={`Remover ${part?.name ?? 'item'}`} className="hover:!text-red-600" onClick={() => handleRemoveItem(idx)}><Trash2 size={16} /></IconButton></td>
+                              </tr>
+                            );
+                          })}
+                          {localItems.length === 0 && (
+                            <tr><td colSpan={5} className="px-4 py-10 text-center text-sm text-muted">Nenhuma peça adicionada. Use a busca acima para incluir peças no orçamento.</td></tr>
+                          )}
+                        </tbody>
+                        {localItems.length > 0 && (
+                          <tfoot>
+                            <tr className="border-t border-line bg-surface-2/60">
+                              <td colSpan={3} className="px-4 py-2.5 text-right text-sm text-ink-2">Subtotal das peças</td>
+                              <td className="whitespace-nowrap px-3 py-2.5 text-right font-semibold tabular-nums text-ink">{brl(sumItems(localItems))}</td>
+                              <td />
+                            </tr>
+                          </tfoot>
+                        )}
+                      </table>
+                    </div>
+                  </CardBody>
+                </Card>
+
+                {/* Serviço, envio e desconto */}
+                <Card>
+                  <CardHeader title="Serviço, envio e desconto" />
+                  <CardBody className="space-y-5">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                      <Field label="Mão de obra (R$)">{(p) => <Input {...p} type="number" min={0} step="0.01" className="text-right font-medium tabular-nums" value={laborCostLocal} onChange={(e) => setLaborCostLocal(e.target.value)} onBlur={handleLaborBlur} />}</Field>
+                      <Field label="Desconto nas peças (%)">{(p) => <Input {...p} type="number" min={0} max={100} step="0.1" className="text-right font-medium tabular-nums" value={discountLocal} onChange={(e) => setDiscountLocal(e.target.value)} onBlur={handleDiscountBlur} />}</Field>
+                      <Field label="Método de envio">
+                        {(p) => (
+                          <Select {...p} value={selectedOrder.shippingMethod || ''} onChange={(e) => handleShippingChangeLocal(e.target.value)}>
+                            <option value="">Selecione…</option>
+                            <option value="Correios - PAC">Correios - PAC</option>
+                            <option value="Correios - Sedex">Correios - Sedex</option>
+                            <option value="Transportadora">Transportadora</option>
+                            <option value="Retirada">Retirada no local</option>
+                            <option value="Entrega Própria">Entrega própria</option>
+                          </Select>
+                        )}
+                      </Field>
+                      <Field label="Frete (R$)">{(p) => <Input {...p} type="number" min={0} step="0.01" className="text-right font-medium tabular-nums" value={shippingCostLocal} onChange={(e) => setShippingCostLocal(e.target.value)} onBlur={handleShippingBlur} />}</Field>
+                    </div>
+                    <Field label="Descrição do serviço / mão de obra" hint="Esta descrição aparece no orçamento impresso.">
+                      {(p) => <Textarea {...p} rows={4} placeholder="Descreva detalhadamente o serviço a ser realizado…" className="resize-y" value={laborDescription} onChange={(e) => handleLaborDescriptionChange(e.target.value)} onBlur={handleLaborDescriptionBlur} />}
+                    </Field>
+                  </CardBody>
+                </Card>
+
+                {/* Pagamento */}
+                <Card>
+                  <CardHeader title="Forma de pagamento" />
+                  <CardBody className="space-y-5">
+                    <div role="radiogroup" aria-label="Forma de pagamento" className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+                      {PAYMENT_METHODS.map((method) => {
+                        const isSelected = !!selectedOrder.paymentMethod?.startsWith(method.id);
+                        return (
+                          <button
+                            key={method.id} type="button" role="radio" aria-checked={isSelected}
+                            onClick={() => updateOrder({ ...selectedOrder, paymentMethod: method.id === 'Cartão de Crédito' ? `${method.id} (${installments}x)` : method.id })}
+                            className={`flex flex-col items-center justify-center gap-2 rounded-xl border px-2 py-4 text-center transition-colors ${isSelected ? 'border-brand-500 bg-brand-50 text-brand-700 ring-1 ring-brand-500 dark:bg-brand-500/15 dark:text-brand-300' : 'border-line-strong bg-surface text-ink-2 hover:bg-surface-2'}`}
+                          >
+                            <method.icon size={22} aria-hidden />
+                            <span className="text-xs font-semibold leading-tight">{method.id}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {selectedOrder.paymentMethod?.startsWith('Cartão de Crédito') && (
+                      <Field label="Parcelamento" className="max-w-sm">
+                        {(p) => (
+                          <Select {...p} value={installments} onChange={(e) => { const val = parseInt(e.target.value); setInstallments(val); updateOrder({ ...selectedOrder, paymentMethod: `Cartão de Crédito (${val}x)` }); }}>
+                            {[...Array(12)].map((_, i) => (
+                              <option key={i + 1} value={i + 1}>{i + 1}x {i === 0 ? '(à vista)' : `de ${brl(calculateTotal() / (i + 1))}`}</option>
+                            ))}
+                          </Select>
+                        )}
+                      </Field>
+                    )}
+
+                    <div className="rounded-xl border border-line bg-surface-2/60 p-4">
+                      <p className="mb-3 text-sm font-semibold text-ink">Comprovante de pagamento</p>
+                      <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
+                        <label className={`relative inline-flex h-10 cursor-pointer items-center justify-center rounded-lg border border-line-strong bg-surface px-4 text-sm font-semibold text-ink shadow-sm transition-colors hover:bg-surface-2 focus-within:ring-2 focus-within:ring-brand-500/40 ${uploadingProof ? 'pointer-events-none opacity-50' : ''}`}>
+                          {uploadingProof ? 'Enviando…' : 'Escolher arquivo'}
+                          <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" disabled={uploadingProof} onChange={handlePaymentProofUpload} className="sr-only" />
+                        </label>
+                        {isLegacyBlobProof(selectedOrder.paymentProofUrl) ? (
+                          <p className="max-w-xs text-xs text-amber-700 dark:text-amber-300">O comprovante anterior foi perdido (era um link temporário do navegador). Envie o arquivo novamente.</p>
+                        ) : selectedOrder.paymentProofUrl ? (
+                          <button type="button" onClick={handleViewPaymentProof} className="inline-flex items-center gap-2 rounded-lg border border-brand-200 bg-surface px-3 py-2 text-sm font-semibold text-brand-700 hover:underline dark:border-brand-500/30 dark:text-brand-300">
+                            <Check size={16} aria-hidden /> <FileText size={16} aria-hidden /> Ver comprovante
+                          </button>
+                        ) : (
+                          <p className="text-xs text-muted">Nenhum arquivo enviado.</p>
+                        )}
+                      </div>
+                    </div>
+                  </CardBody>
+                </Card>
               </div>
-              {selectedOrder.discount && selectedOrder.discount > 0 && (
-                <div className="flex justify-between items-center gap-4 text-red-500">
-                  <span>Desconto {selectedOrder.discount}% (sobre peças)</span>
-                  <span>- {brl(calculateDiscountAmount())}</span>
-                </div>
-              )}
-              {(selectedOrder.laborCost > 0) && (
-                <div className="flex justify-between items-center gap-4 text-muted">
-                  <span>Mão de Obra</span>
-                  <span>{brl(selectedOrder.laborCost)}</span>
-                </div>
-              )}
-              {(selectedOrder.shippingCost > 0) && (
-                <div className="flex justify-between items-center gap-4 text-muted">
-                  <span>Frete</span>
-                  <span>{brl(selectedOrder.shippingCost)}</span>
-                </div>
-              )}
-              <div className="flex justify-end items-center gap-4 mt-2">
-                <span className="text-muted text-lg">Total do Orçamento</span>
-                <span className="text-3xl font-bold text-ink">{brl(calculateTotal())}</span>
-              </div>
+
+              {/* Resumo */}
+              <aside aria-label="Resumo do orçamento" className="min-[1700px]:sticky min-[1700px]:top-4">
+                <Card className="overflow-hidden">
+                  <CardHeader title="Resumo do orçamento" />
+                  <dl className="space-y-2.5 px-5 py-4 text-sm">
+                    {summaryRows.map((r) => (
+                      <div key={r.label} className="flex items-center justify-between gap-4">
+                        <dt className="text-ink-2">{r.label}</dt>
+                        <dd className={`tabular-nums ${'negative' in r && r.negative ? 'text-red-600' : 'text-ink'}`}>{r.value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <div className="border-t border-line bg-surface-2/60 px-5 py-4">
+                    <div className="flex items-end justify-between gap-4">
+                      <span className="text-sm font-semibold text-ink-2">Total</span>
+                      <span className="text-3xl font-bold tabular-nums tracking-tight text-ink">{brl(calculateTotal())}</span>
+                    </div>
+                    {selectedOrder.paymentMethod && <p className="mt-2 text-xs text-muted">Pagamento: {selectedOrder.paymentMethod}</p>}
+                  </div>
+                  <div className="flex flex-col gap-2 border-t border-line p-4">
+                    <Button icon={<Send size={16} />} onClick={() => handleStatusChange(OrderStatus.WAITING_APPROVAL)}>Enviar p/ aprovação</Button>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button variant="secondary" icon={<Save size={16} />} onClick={handleSaveQuote}>Salvar</Button>
+                      <Button variant="secondary" icon={<Printer size={16} />} onClick={() => window.print()}>Imprimir</Button>
+                    </div>
+                  </div>
+                </Card>
+              </aside>
             </div>
-          </>
-        ) : (
-          <div className="flex-1 flex flex-col items-center justify-center text-muted">
-            <FileText size={64} className="mb-4 opacity-20" />
-            <p>Selecione uma ordem de serviço para gerar o orçamento</p>
-          </div>
-        )}
+          ) : (
+            <Card>
+              <EmptyState
+                icon={<FileText size={24} aria-hidden />}
+                title="Selecione uma OS para montar o orçamento"
+                description="Escolha uma ordem de serviço na lista ao lado para lançar laudo, peças, mão de obra e forma de pagamento."
+              />
+            </Card>
+          )}
+        </div>
       </div>
     </div>
   );
