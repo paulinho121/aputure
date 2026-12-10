@@ -150,3 +150,26 @@ describe('envio de foto', () => {
     expect(fake.calls.find((c) => c.table === 'repair_photos' && c.op === 'insert')!.payload).toMatchObject({ order_id: 'OS-9', kind: 'entry', thumb: prepared.thumb });
   });
 });
+
+describe('reservas para o almoxarife (sem dados de cliente)', () => {
+  it('as reservas do banco viram OS/vendas mínimas e as contas de estoque funcionam igual', async () => {
+    const { reservationDocsFromJson, reservedByPart, reservationsOf } = await import('../lib/stock');
+    const { orders, purchaseOrders } = reservationDocsFromJson([
+      { kind: 'os', id: 'OS-1', status: 'Em Reparo', items: [{ part_id: 'p1', qty: 3 }, { part_id: 'p2', qty: 1 }] },
+      { kind: 'os', id: 'OS-2', status: 'Aguardando Peça', items: [{ part_id: 'p1', qty: 2 }] },
+      { kind: 'oc', id: 'OC-1', status: 'Pendente', items: [{ part_id: 'p1', qty: 4 }] },
+    ]);
+    expect(orders).toHaveLength(2);
+    expect(purchaseOrders).toHaveLength(1);
+    const r = reservedByPart(orders, purchaseOrders);
+    expect(r.get('p1')).toBe(9);
+    expect(r.get('p2')).toBe(1);
+    expect(reservationsOf('p1', orders, purchaseOrders).map((x) => [x.kind, x.id, x.qty, x.clientId])).toEqual([['os', 'OS-1', 3, ''], ['os', 'OS-2', 2, ''], ['oc', 'OC-1', 4, '']]);
+  });
+
+  it('resposta vazia ou estranha não quebra', async () => {
+    const { reservationDocsFromJson } = await import('../lib/stock');
+    expect(reservationDocsFromJson(null)).toEqual({ orders: [], purchaseOrders: [] });
+    expect(reservationDocsFromJson({ x: 1 })).toEqual({ orders: [], purchaseOrders: [] });
+  });
+});

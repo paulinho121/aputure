@@ -14,7 +14,7 @@ const toUser = (u: AuthUser, extra: Partial<Pick<User, 'role' | 'is_master' | 'n
   is_master: extra.is_master ?? false,
 });
 
-const ROLES: Role[] = ['admin', 'tecnico', 'atendente', 'cliente'];
+const ROLES: Role[] = ['admin', 'tecnico', 'atendente', 'almoxarife', 'cliente'];
 
 export function useAuthState() {
   const [user, setUser] = useState<User | null>(null);

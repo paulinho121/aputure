@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PERMISSIONS, ROLES, can, roleCan, type Permission } from '../lib/permissions';
+import { PERMISSIONS, ROLES, can, isStaffRole, roleCan, type Permission } from '../lib/permissions';
 import { MAX_SESSION_SECONDS, formatDuration, memberFromRow, secondsByUser, sessionSeconds, totalSeconds } from '../lib/team';
 import { fitWithin } from '../lib/image';
 import type { WorkSession } from '../types';
@@ -34,8 +34,23 @@ describe('perfis de acesso', () => {
 
   it('só ações que o banco realmente barra são marcadas como garantidas', () => {
     const enforced = (Object.keys(PERMISSIONS) as Permission[]).filter((p) => PERMISSIONS[p].enforced).sort();
-    expect(enforced).toEqual(['bench.work', 'delete', 'inventory.photo', 'team.manage', 'warranty.review']);
-    expect(ROLES).toHaveLength(3); // só perfis da equipe; "cliente" não entra na gestão
+    expect(enforced).toEqual(['bench.work', 'delete', 'inventory.adjust', 'inventory.photo', 'shop.access', 'stock.receive', 'stock.view', 'team.manage', 'warranty.review']);
+    expect(ROLES).toEqual(['admin', 'tecnico', 'atendente', 'almoxarife']); // só perfis da equipe; "cliente" não entra na gestão
+  });
+
+  it('almoxarife enxerga e mexe SÓ no estoque', () => {
+    const stock: Permission[] = ['stock.view', 'stock.receive', 'inventory.adjust', 'inventory.photo'];
+    for (const p of Object.keys(PERMISSIONS) as Permission[]) expect(roleCan('almoxarife', p)).toBe(stock.includes(p));
+    expect(isStaffRole('almoxarife')).toBe(true); // não é mandado para a área do cliente
+  });
+
+  it('a operação (OS, clientes, bancada...) segue com admin, técnico e atendente; o estoque é de todos os quatro', () => {
+    for (const r of ['admin', 'tecnico', 'atendente'] as const) {
+      expect(roleCan(r, 'shop.access')).toBe(true);
+      expect(roleCan(r, 'stock.view')).toBe(true);
+    }
+    expect(roleCan('cliente', 'shop.access')).toBe(false);
+    expect(roleCan('cliente', 'stock.view')).toBe(false);
   });
 
   it('is_master do banco sempre vira administrador, mesmo com role desatualizado', () => {

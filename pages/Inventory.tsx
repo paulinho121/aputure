@@ -464,7 +464,7 @@ const Inventory = () => {
       {detailPart && (
         <PartDetailDrawer
           part={detailPart} reserved={reserved} orders={orders} purchaseOrders={purchaseOrders} clients={clients}
-          canAdjust={canCount} canReceive={canReceive} canDelete={canDelete}
+          canAdjust={canCount} canReceive={canReceive} canDelete={canDelete} canOpenDocs={can(user, 'shop.access')}
           onPhoto={canPhoto ? (f) => setPartPhoto(detailPart.id, f) : undefined}
           onClose={() => setDetailId(null)}
           onEdit={(p) => { setDetailId(null); handleOpenEdit(p); }}

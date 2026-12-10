@@ -120,7 +120,7 @@ export interface User {
 }
 
 /** Perfis de acesso (ver lib/permissions.ts). */
-export type Role = 'admin' | 'tecnico' | 'atendente' | 'cliente';
+export type Role = 'admin' | 'tecnico' | 'atendente' | 'almoxarife' | 'cliente';
 
 export interface TeamMember {
   id: string;

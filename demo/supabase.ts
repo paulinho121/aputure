@@ -27,6 +27,7 @@ const DEMO_USERS: Record<string, { email: string; name: string }> = {
   'demo-user': { email: 'demo@mci.example', name: 'Técnico Demo' },
   'demo-tec': { email: 'carlos@mci.example', name: 'Carlos Técnico' },
   'demo-bal': { email: 'ana@mci.example', name: 'Ana (balcão)' },
+  'demo-alm': { email: 'jose@mci.example', name: 'José (almoxarife)' },
   'demo-cli': { email: 'marina@cliente.example', name: 'Marina Albuquerque' },
 };
 const asId = (typeof localStorage !== 'undefined' && localStorage.getItem('mci-demo-as')) || 'demo-user';
@@ -74,6 +75,7 @@ const bump = (partId: string, delta: number, reason: string, ref?: string, note?
 };
 const roleNow = () => T.profiles.find((p) => p.id === me)?.role as string | undefined;
 const isStaffNow = () => ['admin', 'tecnico', 'atendente'].includes(roleNow() ?? '');
+const isStockStaffNow = () => isStaffNow() || roleNow() === 'almoxarife';
 
 const FIELDS: Record<string, string> = {
   model: 'modelo', serial_number: 'nº de série', condition: 'estado físico', fault_description: 'defeito',
@@ -222,7 +224,7 @@ function confirmUsage(orderId: string, partId: string, qty: number) {
 
 let receiptSeq = 2;
 function receiveGoods(a: any) {
-  if (!isStaffNow()) return fail('Apenas a equipe registra recebimentos');
+  if (!isStockStaffNow()) return fail('Seu perfil não registra recebimentos');
   const items = a.p_items;
   if (!Array.isArray(items) || items.length < 1 || items.length > 300) return fail('Informe de 1 a 300 itens');
   const key = String(a.p_invoice_key ?? '').replace(/\D/g, '') || null;
@@ -460,7 +462,7 @@ Object.assign(fake.rpcHandlers, {
     return ok(Number(part?.quantity));
   },
   adjust_stock: ({ p_part_id, p_new_qty, p_note }: any) => {
-    if (!['admin', 'tecnico'].includes(roleNow() ?? '')) return fail('Seu perfil não ajusta o estoque');
+    if (!['admin', 'tecnico', 'almoxarife'].includes(roleNow() ?? '')) return fail('Seu perfil não ajusta o estoque');
     if (!(Number.isInteger(p_new_qty) && p_new_qty >= 0)) return fail('Informe uma quantidade válida (zero ou mais)');
     if (String(p_note ?? '').trim().length < 3) return fail('Informe o motivo do ajuste');
     const p = T.parts.find((x) => x.id === p_part_id);
@@ -544,6 +546,21 @@ Object.assign(fake.rpcHandlers, {
     return ok(before - T.repair_photos.length);
   },
 
+  // ---- Reservas do estoque (só peça e quantidade, sem cliente) ----
+  stock_reservations: () => {
+    if (!isStockStaffNow()) return fail('Apenas a equipe do estoque vê as reservas');
+    const open = (s: string) => !['Entregue', 'Devolução'].includes(s);
+    const os = T.service_orders.filter((o) => open(o.status)).map((o) => ({
+      kind: 'os', id: o.id, status: o.status,
+      items: T.service_order_items.filter((i) => i.service_order_id === o.id && i.quantity - (i.consumed_qty ?? 0) > 0).map((i) => ({ part_id: i.part_id, qty: i.quantity - (i.consumed_qty ?? 0) })),
+    })).filter((d) => d.items.length);
+    const oc = T.purchase_orders.filter((o) => o.status === 'Pendente' && !o.stock_deducted).map((o) => ({
+      kind: 'oc', id: o.id, status: o.status,
+      items: T.purchase_order_items.filter((i) => i.purchase_order_id === o.id && i.quantity > 0).map((i) => ({ part_id: i.part_id, qty: i.quantity })),
+    })).filter((d) => d.items.length);
+    return ok([...os, ...oc]);
+  },
+
   // ---- Painel da TV ----
   tv_settings: () => {
     if (roleNow() !== 'admin') return fail('Apenas administradores gerenciam o painel da TV');
@@ -562,10 +579,10 @@ Object.assign(fake.rpcHandlers, {
   // ---- Convites de acesso da equipe (no demo o código fica em memória; no banco só o hash) ----
   create_staff_invite: ({ p_role, p_email, p_name, p_days }: any) => {
     if (roleNow() !== 'admin') return fail('Apenas administradores podem convidar');
-    if (!['admin', 'tecnico', 'atendente'].includes(p_role)) return fail(`Perfil inválido: ${p_role}`);
+    if (!['admin', 'tecnico', 'atendente', 'almoxarife'].includes(p_role)) return fail(`Perfil inválido: ${p_role}`);
     const email = String(p_email ?? '').trim().toLowerCase() || null;
     if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail('E-mail inválido');
-    if (email && T.profiles.some((p) => p.email?.toLowerCase() === email && ['admin', 'tecnico', 'atendente'].includes(p.role))) return fail('Este e-mail já faz parte da equipe.');
+    if (email && T.profiles.some((p) => p.email?.toLowerCase() === email && ['admin', 'tecnico', 'atendente', 'almoxarife'].includes(p.role))) return fail('Este e-mail já faz parte da equipe.');
     const days = Math.max(1, Math.min(Number(p_days) || 7, 30));
     const inv = {
       id: crypto.randomUUID(), token: crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, ''),

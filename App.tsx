@@ -46,7 +46,8 @@ const NoAccess = () => (
   </div>
 );
 
-const ProtectedRoute = ({ children, permission }: { children: React.ReactNode; permission?: Permission }) => {
+/** Sem `permission`, a tela é da operação (OS, clientes, bancada...): o almoxarife não entra. */
+const ProtectedRoute = ({ children, permission = 'shop.access' }: { children: React.ReactNode; permission?: Permission }) => {
   const { user, authLoading, profileReady } = useApp();
   // Espera a sessão salva ser restaurada; sem isso, recarregar a página mandava
   // sempre para o login e depois para o início, perdendo a tela aberta.
@@ -57,7 +58,14 @@ const ProtectedRoute = ({ children, permission }: { children: React.ReactNode; p
   // O perfil decide para onde a pessoa vai (evita piscar telas da equipe para quem é cliente).
   if (!profileReady) return <SessionLoading />;
   if (!isStaffRole(user.role)) return <Navigate to="/minha-conta" replace />;
-  return <AppShell>{permission && !can(user, permission) ? <NoAccess /> : children}</AppShell>;
+  return <AppShell>{!can(user, permission) ? <NoAccess /> : children}</AppShell>;
+};
+
+/** Início: o almoxarife cai direto no estoque; os demais, no painel. */
+const Home = () => {
+  const { user } = useApp();
+  if (user?.role === 'almoxarife') return <Navigate to="/inventory" replace />;
+  return <ProtectedRoute><Dashboard /></ProtectedRoute>;
 };
 
 const AppContent = () => {
@@ -78,14 +86,10 @@ const AppContent = () => {
         <Route path="/kit" element={<AppShell><Suspense fallback={null}><DesignKit /></Suspense></AppShell>} />
       )}
 
-      <Route path="/" element={
-        <ProtectedRoute>
-          <Dashboard />
-        </ProtectedRoute>
-      } />
+      <Route path="/" element={<Home />} />
 
       <Route path="/inventory" element={
-        <ProtectedRoute>
+        <ProtectedRoute permission="stock.view">
           <Inventory />
         </ProtectedRoute>
       } />

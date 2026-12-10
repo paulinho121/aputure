@@ -1,7 +1,7 @@
 import type { Role, User } from '../types';
 
 /** Perfis da EQUIPE (o perfil "cliente" é de quem criou conta no site e não aparece na gestão da equipe). */
-export const ROLES: Role[] = ['admin', 'tecnico', 'atendente'];
+export const ROLES: Role[] = ['admin', 'tecnico', 'atendente', 'almoxarife'];
 
 export const isStaffRole = (role: Role | undefined | null): boolean => !!role && role !== 'cliente';
 
@@ -9,6 +9,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   admin: 'Administrador',
   tecnico: 'Técnico',
   atendente: 'Atendente',
+  almoxarife: 'Almoxarife',
   cliente: 'Cliente',
 };
 
@@ -16,6 +17,7 @@ export const ROLE_HINT: Record<Role, string> = {
   admin: 'Acesso total, inclusive equipe, relatórios e exclusões.',
   tecnico: 'Trabalha na bancada: etapas, fotos, cronômetro e estoque.',
   atendente: 'Balcão: OS, orçamentos, clientes e vendas; acompanha a bancada sem alterá-la.',
+  almoxarife: 'Responsável pelo estoque: vê só o estoque (peças, contagem, recebimento e fotos). Não acessa OS, clientes nem valores de venda.',
   cliente: 'Conta de cliente: só cadastra e acompanha os próprios produtos.',
 };
 
@@ -24,11 +26,13 @@ export const ROLE_HINT: Record<Role, string> = {
  * (migration_phase5_team.sql); as demais só mudam o que aparece na tela.
  */
 export const PERMISSIONS = {
+  'shop.access': { label: 'Operação: OS, bancada, orçamentos, clientes, garantias, compras e nuvem', roles: ['admin', 'tecnico', 'atendente'], enforced: true },
+  'stock.view': { label: 'Ver e editar o estoque (peças, saldos, extrato)', roles: ['admin', 'tecnico', 'atendente', 'almoxarife'], enforced: true },
   'orders.manage': { label: 'Criar e editar OS, orçamentos, clientes e vendas', roles: ['admin', 'tecnico', 'atendente'], enforced: false },
   'bench.work': { label: 'Bancada: marcar etapas, fotos e cronômetro', roles: ['admin', 'tecnico'], enforced: true },
-  'inventory.adjust': { label: 'Contagem de inventário e ajuste de saldo (com motivo)', roles: ['admin', 'tecnico'], enforced: false },
-  'inventory.photo': { label: 'Fotos do estoque (tirar e trocar a foto do produto) e das OS (entrada e saída)', roles: ['admin', 'tecnico', 'atendente'], enforced: true },
-  'stock.receive': { label: 'Registrar recebimento de mercadoria (entrada por nota)', roles: ['admin', 'tecnico', 'atendente'], enforced: false },
+  'inventory.adjust': { label: 'Contagem de inventário e ajuste de saldo (com motivo)', roles: ['admin', 'tecnico', 'almoxarife'], enforced: true },
+  'inventory.photo': { label: 'Fotos do produto no estoque e inventário no celular', roles: ['admin', 'tecnico', 'atendente', 'almoxarife'], enforced: true },
+  'stock.receive': { label: 'Registrar recebimento de mercadoria (entrada por nota)', roles: ['admin', 'tecnico', 'atendente', 'almoxarife'], enforced: true },
   'warranty.review': { label: 'Aprovar ou recusar cadastros de garantia', roles: ['admin', 'atendente'], enforced: true },
   'delete': { label: 'Excluir OS, vendas e peças', roles: ['admin'], enforced: true },
   'reports.view': { label: 'Ver relatórios', roles: ['admin', 'atendente'], enforced: false },

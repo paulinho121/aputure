@@ -104,6 +104,7 @@ export const profiles = [
   { id: 'demo-user', email: 'demo@mci.example', full_name: 'Técnico Demo', role: 'admin', is_master: true },
   { id: 'demo-tec', email: 'carlos@mci.example', full_name: 'Carlos Técnico', role: 'tecnico', is_master: false },
   { id: 'demo-bal', email: 'ana@mci.example', full_name: 'Ana (balcão)', role: 'atendente', is_master: false },
+  { id: 'demo-alm', email: 'jose@mci.example', full_name: 'José (almoxarife)', role: 'almoxarife', is_master: false },
   { id: 'demo-cli', email: 'marina@cliente.example', full_name: 'Marina Albuquerque', role: 'cliente', is_master: false, phone: '(11) 99999-0000' },
   { id: 'demo-other', email: 'roberto@cliente.example', full_name: 'Roberto Lima', role: 'cliente', is_master: false },
 ];

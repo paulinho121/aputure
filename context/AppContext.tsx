@@ -3,7 +3,7 @@ import {
   Brand, Client, Part, PurchaseOrder, ServiceOrder, Settings, User,
 } from '../types';
 import { useAuthState } from './state/useAuthState';
-import { isStaffRole } from '../lib/permissions';
+import { can, isStaffRole } from '../lib/permissions';
 import { useInventoryState, QuantityUpdate } from './state/useInventoryState';
 import { useClientsState } from './state/useClientsState';
 import { useOrdersState } from './state/useOrdersState';
@@ -86,7 +86,10 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   // Carrega tudo ao entrar; ao sair, apaga da memória (nada de dados de um
   // login ficarem visíveis para o seguinte).
   useEffect(() => {
-    if (userId && isStaff) {
+    if (userId && isStaff && !can(auth.user, 'shop.access')) {
+      // Almoxarife: só o estoque (peças, marcas e o que está reservado). O banco bloqueia o resto.
+      void Promise.all([inventory.fetchParts(), inventory.fetchBrands(), orders.fetchReservations()]);
+    } else if (userId && isStaff) {
       void Promise.all([
         inventory.fetchParts(),
         inventory.fetchBrands(),

@@ -15,21 +15,21 @@ const groups: { label: string; items: NavItem[] }[] = [
   {
     label: 'Operação',
     items: [
-      { to: '/', icon: LayoutDashboard, label: 'Painel' },
-      { to: '/orders', icon: Wrench, label: 'Ordens de Serviço' },
-      { to: '/bench', icon: ClipboardCheck, label: 'Bancada' },
-      { to: '/quotes', icon: FileText, label: 'Orçamentos' },
-      { to: '/clients', icon: Users, label: 'Clientes' },
-      { to: '/warranty', icon: ShieldCheck, label: 'Garantias' },
+      { to: '/', icon: LayoutDashboard, label: 'Painel', permission: 'shop.access' },
+      { to: '/orders', icon: Wrench, label: 'Ordens de Serviço', permission: 'shop.access' },
+      { to: '/bench', icon: ClipboardCheck, label: 'Bancada', permission: 'shop.access' },
+      { to: '/quotes', icon: FileText, label: 'Orçamentos', permission: 'shop.access' },
+      { to: '/clients', icon: Users, label: 'Clientes', permission: 'shop.access' },
+      { to: '/warranty', icon: ShieldCheck, label: 'Garantias', permission: 'shop.access' },
     ],
   },
   {
     label: 'Estoque e compras',
     items: [
-      { to: '/inventory', icon: Package, label: 'Estoque' },
+      { to: '/inventory', icon: Package, label: 'Estoque', permission: 'stock.view' },
       { to: '/receiving', icon: PackagePlus, label: 'Recebimento', permission: 'stock.receive' },
-      { to: '/purchase-orders', icon: ShoppingCart, label: 'Ordens de Compra' },
-      { to: '/warranty-parts', icon: PackageSearch, label: 'Peças de Garantia' },
+      { to: '/purchase-orders', icon: ShoppingCart, label: 'Ordens de Compra', permission: 'shop.access' },
+      { to: '/warranty-parts', icon: PackageSearch, label: 'Peças de Garantia', permission: 'shop.access' },
     ],
   },
   {
@@ -37,7 +37,7 @@ const groups: { label: string; items: NavItem[] }[] = [
     items: [
       { to: '/reports', icon: BarChart3, label: 'Relatórios', permission: 'reports.view' },
       { to: '/team', icon: UserCog, label: 'Equipe', permission: 'team.manage' },
-      { to: '/cloud', icon: Cloud, label: 'Nuvem' },
+      { to: '/cloud', icon: Cloud, label: 'Nuvem', permission: 'shop.access' },
       { to: '/maintenance', icon: Database, label: 'Manutenção', permission: 'maintenance' },
     ],
   },
@@ -125,6 +125,7 @@ const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => {
               <option value="demo-user" className="text-black">Administrador</option>
               <option value="demo-tec" className="text-black">Técnico (Carlos)</option>
               <option value="demo-bal" className="text-black">Atendente (Ana)</option>
+              <option value="demo-alm" className="text-black">Almoxarife (José)</option>
               <option value="demo-cli" className="text-black">Cliente (Marina)</option>
             </select>
           </label>

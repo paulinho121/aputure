@@ -146,3 +146,23 @@ export const usageRows = (order: Pick<ServiceOrder, 'items'>, parts: Part[]): Us
 /** Texto "faltam X" para avisar quem conclui uma OS com peças sem confirmar. */
 export const pendingSummary = (order: Pick<ServiceOrder, 'items'>, parts: Part[]): string =>
   usageRows(order, parts).filter((r) => r.pending > 0).map((r) => `${r.pending}× ${r.name}`).join(', ');
+
+/**
+ * Reservas para quem só vê o estoque (almoxarife): o banco devolve só "documento, peça e quantidade"
+ * (`stock_reservations`). Aqui viram OS/vendas mínimas, para as mesmas contas de reserva funcionarem.
+ */
+export interface ReservationDoc {
+  kind: 'os' | 'oc';
+  id: string;
+  status: string;
+  items: { part_id: string; qty: number }[];
+}
+
+export const reservationDocsFromJson = (j: unknown): { orders: ServiceOrder[]; purchaseOrders: PurchaseOrder[] } => {
+  const docs: ReservationDoc[] = Array.isArray(j) ? (j as ReservationDoc[]) : [];
+  const items = (d: ReservationDoc) => (d.items ?? []).map((i) => ({ partId: i.part_id, quantity: Number(i.qty) || 0, consumedQty: 0 }));
+  return {
+    orders: docs.filter((d) => d.kind === 'os').map((d) => ({ id: d.id, clientId: '', status: d.status, items: items(d) }) as unknown as ServiceOrder),
+    purchaseOrders: docs.filter((d) => d.kind === 'oc').map((d) => ({ id: d.id, clientId: '', status: d.status, stockDeducted: false, items: items(d) }) as unknown as PurchaseOrder),
+  };
+};

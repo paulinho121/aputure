@@ -7,6 +7,7 @@ import {
 } from '../../lib/mappers';
 import { fetchAll } from '../../lib/fetchAll';
 import { purchaseDeductsStock } from '../../lib/status';
+import { reservationDocsFromJson } from '../../lib/stock';
 import { toast } from '../../components/ui/Toast';
 import type { Part, PurchaseOrder, ServiceOrder, ServiceOrderItem } from '../../types';
 import { loadFailed } from './loadError';
@@ -55,6 +56,19 @@ export function useOrdersState({ parts, fetchParts }: { parts: Part[]; fetchPart
       setPurchaseOrders(rows.map((o) => purchaseOrderFromRow(o, items.get(o.id) ?? [])));
     } catch (err) {
       loadFailed('as ordens de compra', err);
+    }
+  }, []);
+
+  /** Almoxarife: só as reservas (peça e quantidade), sem cliente nem valores. */
+  const fetchReservations = useCallback(async () => {
+    try {
+      const { data, error } = await supabase.rpc('stock_reservations');
+      if (error) throw error;
+      const r = reservationDocsFromJson(data);
+      setOrders(r.orders);
+      setPurchaseOrders(r.purchaseOrders);
+    } catch (err) {
+      loadFailed('as reservas do estoque', err);
     }
   }, []);
 
@@ -293,7 +307,7 @@ export function useOrdersState({ parts, fetchParts }: { parts: Part[]; fetchPart
   }, []);
 
   return {
-    orders, purchaseOrders, fetchOrders, fetchPurchaseOrders,
+    orders, purchaseOrders, fetchOrders, fetchPurchaseOrders, fetchReservations,
     addOrder, updateOrder, deleteOrder, confirmPartUsage, confirmAllPartUsage, unconfirmPartUsage, addPurchaseOrder, updatePurchaseOrder, deletePurchaseOrder, reset,
   };
 }

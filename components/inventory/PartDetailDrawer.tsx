@@ -59,6 +59,8 @@ interface Props {
   canAdjust: boolean;
   canReceive: boolean;
   canDelete: boolean;
+  /** Falso para quem só vê o estoque (almoxarife): mostra o número da OS, sem link nem cliente. */
+  canOpenDocs?: boolean;
   /** Troca a foto do produto; sem isto, não há botão de câmera. */
   onPhoto?: (file: File) => Promise<unknown>;
   onClose: () => void;
@@ -69,7 +71,7 @@ interface Props {
 }
 
 /** Ficha da peça: identificação, saldo, reservas (de onde vêm) e últimas movimentações. */
-export const PartDetailDrawer = ({ part, reserved, orders, purchaseOrders, clients, canAdjust, canReceive, canDelete, onPhoto, onClose, onEdit, onAdjust, onMovements, onDelete }: Props) => {
+export const PartDetailDrawer = ({ part, reserved, orders, purchaseOrders, clients, canAdjust, canReceive, canDelete, canOpenDocs = true, onPhoto, onClose, onEdit, onAdjust, onMovements, onDelete }: Props) => {
   const [photoBusy, setPhotoBusy] = useState(false);
   const a = availabilityOf(part, reserved);
   const reservations = useMemo(() => reservationsOf(part.id, orders, purchaseOrders), [part.id, orders, purchaseOrders]);
@@ -171,11 +173,13 @@ export const PartDetailDrawer = ({ part, reserved, orders, purchaseOrders, clien
                   <li key={`${r.kind}-${r.id}`} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
                     <div className="min-w-0">
                       <p className="truncate font-semibold text-ink">
-                        {r.kind === 'os'
-                          ? <Link to={`/bench?os=${encodeURIComponent(r.id)}`} onClick={onClose} className="hover:underline">{r.id}</Link>
-                          : <Link to="/purchase-orders" onClick={onClose} className="hover:underline">Venda {r.id.length > 14 ? r.id.slice(0, 8) : r.id}</Link>}
+                        {!canOpenDocs
+                          ? (r.kind === 'os' ? r.id : `Venda ${r.id.length > 14 ? r.id.slice(0, 8) : r.id}`)
+                          : r.kind === 'os'
+                            ? <Link to={`/bench?os=${encodeURIComponent(r.id)}`} onClick={onClose} className="hover:underline">{r.id}</Link>
+                            : <Link to="/purchase-orders" onClick={onClose} className="hover:underline">Venda {r.id.length > 14 ? r.id.slice(0, 8) : r.id}</Link>}
                       </p>
-                      <p className="truncate text-xs text-muted">{clientName(r.clientId)} · {r.status}</p>
+                      <p className="truncate text-xs text-muted">{canOpenDocs ? `${clientName(r.clientId)} · ` : ''}{r.status}</p>
                     </div>
                     <span className="shrink-0 rounded-md bg-surface-2 px-2 py-0.5 text-sm font-bold tabular-nums text-ink">{r.qty} un</span>
                   </li>
