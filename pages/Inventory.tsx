@@ -1,7 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
-import { Search, Plus, AlertCircle, Package, Settings, Boxes, PackageX, LayoutGrid, List as ListIcon, Edit2, Trash2, CheckSquare, X, History, ClipboardList, PackagePlus, SlidersHorizontal } from 'lucide-react';
+import { Search, Plus, AlertCircle, Package, Settings, Boxes, PackageX, LayoutGrid, List as ListIcon, Edit2, Trash2, CheckSquare, X, History, ClipboardList, PackagePlus, SlidersHorizontal, Smartphone } from 'lucide-react';
 import { Part } from '../types';
 import InventoryMaintenance from '../components/inventory/InventoryMaintenance';
 import { toast, confirmAction, ModalShell, Badge, Button, IconButton, PageHeader, EmptyState, Stat, type Tone } from '../components/ui';
@@ -12,6 +12,8 @@ import { StockMovementsModal } from '../components/inventory/StockMovementsModal
 import { StockCountModal } from '../components/inventory/StockCountModal';
 import { AdjustStockModal } from '../components/inventory/AdjustStockModal';
 import { PartDetailDrawer } from '../components/inventory/PartDetailDrawer';
+import { PartThumb, PartPhotoActions } from '../components/inventory/PartPhoto';
+import { isRealPhoto } from '../lib/partPhotos';
 import { formatNcm, ncmError, normalizeNcm } from '../lib/ncm';
 
 const LEVEL_TONE: Record<StockLevel, Tone> = { ok: 'success', low: 'warning', short: 'danger', out: 'danger' };
@@ -36,12 +38,22 @@ const emptyBulkEdit: BulkEditState = {
 };
 
 const Inventory = () => {
-  const { user, parts, orders, purchaseOrders, clients, addPart, updatePart, deletePart, bulkDeleteParts, bulkUpdateParts, refreshParts, brands, addBrand, adjustStock } = useApp();
+  const { user, parts, orders, purchaseOrders, clients, addPart, updatePart, setPartPhoto, clearPartPhoto, deletePart, bulkDeleteParts, bulkUpdateParts, refreshParts, brands, addBrand, adjustStock } = useApp();
   const [activeTab, setActiveTab] = useState<'list' | 'maintenance'>('list');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('list');
   const [manufacturerFilter, setManufacturerFilter] = useState<string>('all'); // Add filter state
   const [searchTerm, setSearchTerm] = useState('');
   const [showModal, setShowModal] = useState(false);
+  // Foto escolhida para uma peça NOVA (só é enviada depois que a peça é criada).
+  const [pendingPhoto, setPendingPhoto] = useState<File | null>(null);
+  const [pendingPreview, setPendingPreview] = useState('');
+  const [photoBusy, setPhotoBusy] = useState(false);
+  useEffect(() => {
+    if (!pendingPhoto) { setPendingPreview(''); return; }
+    const url = URL.createObjectURL(pendingPhoto);
+    setPendingPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [pendingPhoto]);
   const [isEditing, setIsEditing] = useState(false);
   const [formData, setFormData] = useState<Partial<Part>>({
     name: '', code: '', category: '', quantity: 0, minStock: 0, price: 0, location: '', imageUrl: ''
@@ -50,6 +62,7 @@ const Inventory = () => {
   const canDelete = can(user, 'delete');
   const canCount = can(user, 'inventory.adjust');
   const canReceive = can(user, 'stock.receive');
+  const canPhoto = can(user, 'inventory.photo');
   const [adjustPart, setAdjustPart] = useState<Part | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const detailPart = detailId ? parts.find((p) => p.id === detailId) ?? null : null;
@@ -173,16 +186,18 @@ const Inventory = () => {
       minStock: 0,
       price: 0,
       location: '',
-      imageUrl: 'https://picsum.photos/200',
+      imageUrl: '',
       manufacturer: 'Aputure',
       unitsPerPackage: 1
     });
+    setPendingPhoto(null);
     setShowModal(true);
   };
 
   const handleOpenEdit = (part: Part) => {
     setIsEditing(true);
     setFormData({ ...part, skuManufacturer: part.skuManufacturer ?? '', ncm: formatNcm(part.ncm) });
+    setPendingPhoto(null);
     setShowModal(true);
   };
 
@@ -196,10 +211,12 @@ const Inventory = () => {
     const sameSku = parts.find((p) => p.id !== clean.id && p.code.trim().toLowerCase() === clean.code.toLowerCase());
     if (sameSku) { toast.error(`O SKU interno "${clean.code}" já é da peça "${sameSku.name}".`); return; }
 
+    const newId = crypto.randomUUID();
     const ok = isEditing && clean.id
       ? await updatePart(clean)
-      : await addPart({ ...clean, id: crypto.randomUUID(), imageUrl: clean.imageUrl || 'https://picsum.photos/200' });
-    if (ok) setShowModal(false);
+      : await addPart({ ...clean, id: newId, imageUrl: '' });
+    if (ok && !isEditing && pendingPhoto) await setPartPhoto(newId, pendingPhoto); // a peça precisa existir antes da foto
+    if (ok) { setPendingPhoto(null); setShowModal(false); }
   };
 
   return (
@@ -211,6 +228,11 @@ const Inventory = () => {
           <>
             {canCount && (
               <Button variant="secondary" icon={<ClipboardList size={16} />} onClick={() => setShowCount(true)}>Contagem</Button>
+            )}
+            {canPhoto && (
+              <Link to="/inventory/take" className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-line-strong bg-surface px-4 text-sm font-semibold text-ink shadow-sm transition-colors hover:bg-surface-2">
+                <Smartphone size={16} /> Inventário no celular
+              </Link>
             )}
             {canReceive && (
               <Link to="/receiving" className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-line-strong bg-surface px-4 text-sm font-semibold text-ink shadow-sm transition-colors hover:bg-surface-2">
@@ -340,7 +362,7 @@ const Inventory = () => {
                       <input type="checkbox" className="h-4 w-4 rounded accent-brand-600" aria-label={`Selecionar ${part.name}`} checked={selectedIds.has(part.id)} onChange={() => toggleSelect(part.id)} />
                     </label>
                     <div className="flex gap-4 p-4 pl-12">
-                      <img src={part.imageUrl} alt="" className="h-16 w-16 shrink-0 rounded-lg bg-surface-2 object-cover" />
+                      <PartThumb url={part.imageUrl} className="h-16 w-16" />
                       <div className="min-w-0 flex-1">
                         <h3 className="line-clamp-2 font-semibold text-ink"><button type="button" onClick={() => setDetailId(part.id)} className="text-left hover:text-brand-700 hover:underline focus-visible:underline">{part.name}</button></h3>
                         <p className="mt-0.5 font-mono text-xs text-muted">{part.code}</p>
@@ -404,7 +426,7 @@ const Inventory = () => {
                         </td>
                         <td className={cell}>
                           <div className="flex min-w-[240px] items-center gap-3">
-                            <img src={part.imageUrl} alt="" className="h-10 w-10 shrink-0 rounded-md bg-surface-2 object-cover" />
+                            <PartThumb url={part.imageUrl} className="h-10 w-10 rounded-md" />
                             <div className="min-w-0">
                               <button type="button" onClick={(e) => { e.stopPropagation(); setDetailId(part.id); }} title="Abrir ficha da peça" className="line-clamp-2 text-left font-semibold leading-snug text-ink hover:text-brand-700 hover:underline focus-visible:underline">{part.name}</button>
                               {part.manufacturer && <p className="text-xs text-muted">{part.manufacturer}</p>}
@@ -443,6 +465,7 @@ const Inventory = () => {
         <PartDetailDrawer
           part={detailPart} reserved={reserved} orders={orders} purchaseOrders={purchaseOrders} clients={clients}
           canAdjust={canCount} canReceive={canReceive} canDelete={canDelete}
+          onPhoto={canPhoto ? (f) => setPartPhoto(detailPart.id, f) : undefined}
           onClose={() => setDetailId(null)}
           onEdit={(p) => { setDetailId(null); handleOpenEdit(p); }}
           onAdjust={(p) => { setDetailId(null); setAdjustPart(p); }}
@@ -555,13 +578,30 @@ const Inventory = () => {
                   <input type="text" className="w-full p-2 border rounded-lg" value={formData.location} onChange={e => setFormData({ ...formData, location: e.target.value })} />
                 </div>
                 <div className="col-span-2">
-                  <label className="block text-sm font-medium text-ink-2 mb-1">URL da Imagem</label>
-                  <input type="text" className="w-full p-2 border rounded-lg" value={formData.imageUrl} onChange={e => setFormData({ ...formData, imageUrl: e.target.value })} />
-                  {formData.imageUrl && (
-                    <div className="mt-2 text-center">
-                      <img src={formData.imageUrl} alt="Preview" className="h-32 object-contain mx-auto rounded border border-line" />
+                  <label className="block text-sm font-medium text-ink-2 mb-1">Foto do produto</label>
+                  <div className="flex items-center gap-4">
+                    {pendingPreview
+                      ? <img src={pendingPreview} alt="Foto escolhida" className="h-24 w-24 shrink-0 rounded-lg border border-line object-cover" />
+                      : <PartThumb url={formData.imageUrl} big className="h-24 w-24 border border-line" />}
+                    <div className="space-y-1.5">
+                      <PartPhotoActions
+                        busy={photoBusy} hasPhoto={!!pendingPhoto || isRealPhoto(formData.imageUrl)}
+                        onFile={async (f) => {
+                          if (isEditing && formData.id) {
+                            setPhotoBusy(true);
+                            const url = await setPartPhoto(formData.id, f);
+                            setPhotoBusy(false);
+                            if (url) setFormData((fd) => ({ ...fd, imageUrl: url }));
+                          } else setPendingPhoto(f);
+                        }}
+                        onRemove={async () => {
+                          if (pendingPhoto) { setPendingPhoto(null); return; }
+                          if (isEditing && formData.id && (await clearPartPhoto(formData.id))) setFormData((fd) => ({ ...fd, imageUrl: '' }));
+                        }}
+                      />
+                      <p className="text-xs text-muted">No celular abre a câmera. A foto é reduzida no aparelho (≈ 50 KB) para economizar espaço.</p>
                     </div>
-                  )}
+                  </div>
                 </div>
               </div>
               <div className="flex justify-end gap-3 mt-6">

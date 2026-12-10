@@ -173,9 +173,13 @@ export interface WorkSession {
   endedAt?: string;
 }
 
-/** Foto do reparo; `thumb` é a miniatura (data URL), `path` o arquivo original no bucket privado. */
+/** Tipo da foto: do reparo (bancada), da entrada ou da saída (entrega) do produto. */
+export type PhotoKind = 'repair' | 'entry' | 'exit';
+
+/** Foto da OS; `thumb` é a miniatura (data URL), `path` o arquivo original no bucket privado. */
 export interface RepairPhoto {
   id: string;
+  kind: PhotoKind;
   orderId: string;
   stepId?: string;
   path: string;

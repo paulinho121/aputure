@@ -113,7 +113,7 @@ describe('equipe, cronômetro e fotos', async () => {
   });
 
   it('foto: arquivo vai ao bucket e a linha guarda caminho + miniatura', async () => {
-    vi.doMock('../lib/image', () => ({ prepareImage: async () => ({ full: new Blob(['x']), thumb: 'data:image/jpeg;base64,AAA' }) }));
+    vi.doMock('../lib/image', () => ({ ORDER_PHOTO: {}, compressPhoto: async () => ({ full: new Blob(['x']), thumb: 'data:image/webp;base64,AAA', mime: 'image/webp', ext: 'webp' }) }));
     vi.resetModules();
     const p = await import('../lib/photos');
     const uploaded: string[] = [];
@@ -122,12 +122,12 @@ describe('equipe, cronômetro e fotos', async () => {
     await p.uploadPhoto('OS-1', new File(['x'], 'f.png', { type: 'image/png' }), { stepId: 's1', caption: '  Fonte  ', visibleToClient: true });
     const ins = fake.calls.find((c) => c.table === 'repair_photos' && c.op === 'insert')!;
     expect(uploaded).toHaveLength(1);
-    expect(uploaded[0]).toMatch(/^OS-1\/[0-9a-f-]{36}\.jpg$/);
-    expect(ins.payload).toMatchObject({ order_id: 'OS-1', step_id: 's1', path: uploaded[0], thumb: 'data:image/jpeg;base64,AAA', caption: 'Fonte', visible_to_client: true });
+    expect(uploaded[0]).toMatch(/^OS-1\/repair\/[0-9a-f-]{36}\.webp$/);
+    expect(ins.payload).toMatchObject({ order_id: 'OS-1', step_id: 's1', path: uploaded[0], thumb: 'data:image/webp;base64,AAA', kind: 'repair', caption: 'Fonte', visible_to_client: true });
   });
 
   it('foto: se o banco recusar, o arquivo enviado é removido (sem órfão)', async () => {
-    vi.doMock('../lib/image', () => ({ prepareImage: async () => ({ full: new Blob(['x']), thumb: 't' }) }));
+    vi.doMock('../lib/image', () => ({ ORDER_PHOTO: {}, compressPhoto: async () => ({ full: new Blob(['x']), thumb: 't', mime: 'image/webp', ext: 'webp' }) }));
     vi.resetModules();
     const p = await import('../lib/photos');
     const removed: string[][] = [];

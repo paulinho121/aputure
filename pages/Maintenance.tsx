@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { Download, Database, Server, Users, Wrench, Package, AlertTriangle, CheckCircle, Loader2, Mail, Phone } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { StorageUsageCard } from '../components/team/StorageUsageCard';
 
 const Maintenance = () => {
     const { settings, updateSettings } = useApp();
@@ -290,6 +291,8 @@ const Maintenance = () => {
                     <p className="text-muted">Gerencie backups e segurança dos dados do sistema</p>
                 </div>
             </div>
+
+            <StorageUsageCard />
 
             {message && (
                 <div className={`mb-6 p-4 rounded-lg flex flex-col gap-2 ${message.type === 'success' ? 'bg-brand-50 text-brand-700 border border-brand-200' :

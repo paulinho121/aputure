@@ -7,6 +7,7 @@ import { formatNcm } from '../../lib/ncm';
 import { fetchMovements } from '../../lib/workshop';
 import { STOCK_REASON_LABEL, availabilityOf, reservationsOf, type StockLevel } from '../../lib/stock';
 import { cn } from '../../lib/cn';
+import { PartThumb, PartPhotoOverlay } from './PartPhoto';
 import type { Client, Part, PurchaseOrder, ServiceOrder, StockMovement } from '../../types';
 
 const LEVEL_TONE: Record<StockLevel, Tone> = { ok: 'success', low: 'warning', short: 'danger', out: 'danger' };
@@ -58,6 +59,8 @@ interface Props {
   canAdjust: boolean;
   canReceive: boolean;
   canDelete: boolean;
+  /** Troca a foto do produto; sem isto, não há botão de câmera. */
+  onPhoto?: (file: File) => Promise<unknown>;
   onClose: () => void;
   onEdit: (p: Part) => void;
   onAdjust: (p: Part) => void;
@@ -66,7 +69,8 @@ interface Props {
 }
 
 /** Ficha da peça: identificação, saldo, reservas (de onde vêm) e últimas movimentações. */
-export const PartDetailDrawer = ({ part, reserved, orders, purchaseOrders, clients, canAdjust, canReceive, canDelete, onClose, onEdit, onAdjust, onMovements, onDelete }: Props) => {
+export const PartDetailDrawer = ({ part, reserved, orders, purchaseOrders, clients, canAdjust, canReceive, canDelete, onPhoto, onClose, onEdit, onAdjust, onMovements, onDelete }: Props) => {
+  const [photoBusy, setPhotoBusy] = useState(false);
   const a = availabilityOf(part, reserved);
   const reservations = useMemo(() => reservationsOf(part.id, orders, purchaseOrders), [part.id, orders, purchaseOrders]);
   const clientName = (id: string) => clients.find((c) => c.id === id)?.name ?? '—';
@@ -93,7 +97,10 @@ export const PartDetailDrawer = ({ part, reserved, orders, purchaseOrders, clien
       <div className="ml-auto flex h-full max-h-full w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl">
         {/* Cabeçalho */}
         <header className="flex items-start gap-4 border-b border-line p-5">
-          <img src={part.imageUrl} alt="" className="h-20 w-20 shrink-0 rounded-xl border border-line bg-surface-2 object-cover" />
+          <div className="relative shrink-0">
+            <PartThumb url={part.imageUrl} big className="h-20 w-20 rounded-xl border border-line" />
+            {onPhoto && <PartPhotoOverlay label={part.imageUrl ? 'Trocar a foto do produto' : 'Adicionar foto do produto'} busy={photoBusy} onFile={async (f) => { setPhotoBusy(true); try { await onPhoto(f); } finally { setPhotoBusy(false); } }} />}
+          </div>
           <div className="min-w-0 flex-1">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Ficha da peça</p>
             <h2 className="mt-0.5 text-lg font-bold leading-snug text-ink">{part.name}</h2>

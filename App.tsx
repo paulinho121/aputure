@@ -22,6 +22,7 @@ import Warranty from './pages/Warranty';
 import CustomerAuth from './pages/CustomerAuth';
 import MyProducts from './pages/MyProducts';
 import TvBoard from './pages/TvBoard';
+import StockTake from './pages/StockTake';
 import { SetNewPassword } from './components/warranty/SetNewPassword';
 import { Loader2, ShieldAlert } from 'lucide-react';
 import { can, isStaffRole, type Permission } from './lib/permissions';
@@ -84,6 +85,12 @@ const AppContent = () => {
       <Route path="/inventory" element={
         <ProtectedRoute>
           <Inventory />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/inventory/take" element={
+        <ProtectedRoute permission="inventory.photo">
+          <StockTake />
         </ProtectedRoute>
       } />
 

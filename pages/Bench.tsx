@@ -14,6 +14,7 @@ import { TemplatesModal } from '../components/workshop/TemplatesModal';
 import { WorkTimer } from '../components/workshop/WorkTimer';
 import { PhotoGallery, StepPhotoButton, usePhotoUpload } from '../components/workshop/PhotoGallery';
 import { fetchPhotos } from '../lib/photos';
+import { OrderPhotoPanel } from '../components/photos/OrderPhotos';
 import { can } from '../lib/permissions';
 import {
   addStep, applyTemplate, deleteStep, fetchSteps, fetchTemplates, groupByPhase, setStepDone, stepsProgress, updateStep,
@@ -468,6 +469,8 @@ const Bench = () => {
                   )}
                 </CardBody>
               </Card>
+
+              <OrderPhotoPanel orderId={order.id} kind="entry" photos={photos} canEdit={false} onChanged={reloadPhotos} />
 
               <PhotoGallery orderId={order.id} photos={photos} steps={steps} canWork={canWork} onChanged={reloadPhotos} />
 

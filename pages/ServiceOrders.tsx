@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
-import { can } from '../lib/permissions';
+import { can, isStaffRole } from '../lib/permissions';
 import { Search, Plus, ClipboardList, Camera, CheckSquare, Printer, Trash2, MessageCircle, CreditCard, Banknote, QrCode, Wallet, FileText, Send, ClipboardCheck, History } from 'lucide-react';
 import { OrderStatus, ServiceOrder } from '../types';
 import ClientSearch from '../components/ClientSearch';
@@ -12,6 +12,8 @@ import { toast, confirmAction, ModalShell } from '../components/ui';
 import { OrderTimeline } from '../components/workshop/OrderTimeline';
 import { WarrantyHint } from '../components/warranty/WarrantyHint';
 import { NotifyClient } from '../components/workshop/NotifyClient';
+import { OrderPhotoPanel, PendingPhotosField, useOrderPhotos, type PendingPhoto } from '../components/photos/OrderPhotos';
+import { uploadPrepared } from '../lib/photos';
 
 const ServiceOrders = () => {
   const navigate = useNavigate();
@@ -20,7 +22,11 @@ const ServiceOrders = () => {
 
   // Modal States
   const [showNewModal, setShowNewModal] = useState(false);
+  // Fotos tiradas na entrada: esperam (já comprimidas) até a OS ser salva.
+  const [entryPhotos, setEntryPhotos] = useState<PendingPhoto[]>([]);
   const [selectedOrder, setSelectedOrder] = useState<ServiceOrder | null>(null);
+  const orderPhotos = useOrderPhotos(selectedOrder?.id);
+  const canPhoto = isStaffRole(user?.role);
   const [showInvoiceModal, setShowInvoiceModal] = useState(false);
   const [invoiceNumber, setInvoiceNumber] = useState('');
   const [pendingStatus, setPendingStatus] = useState<OrderStatus | null>(null);
@@ -42,6 +48,9 @@ const ServiceOrders = () => {
 
   const commonAccessories = ['Fonte', 'Cabo AC', 'Refletor', 'Case', 'Control Box', 'Head Cable'];
 
+  /** Fechar sem salvar descarta também as fotos tiradas (não podem ir parar na próxima OS). */
+  const closeNew = () => { setShowNewModal(false); setEntryPhotos([]); };
+
   const handleAddAccessory = (acc: string) => {
     const current = newOrder.accessories || [];
     if (current.includes(acc)) {
@@ -58,6 +67,14 @@ const ServiceOrders = () => {
     if (!selectedClientId) {
       toast.error('Selecione um cliente');
       return;
+    }
+
+    if (entryPhotos.length === 0) {
+      const go = await confirmAction({
+        message: 'Nenhuma foto do produto foi tirada. As fotos da entrada protegem a oficina e o cliente em caso de dúvida. Criar a OS mesmo assim?',
+        confirmLabel: 'Criar sem fotos',
+      });
+      if (!go) return;
     }
 
     try {
@@ -88,6 +105,15 @@ const ServiceOrders = () => {
       // Só fecha o formulário se a OS realmente foi salva (o erro já é exibido).
       const saved = await addOrder(order);
       if (!saved) return;
+      // As fotos só podem ser gravadas depois que a OS existe. Se alguma falhar, a OS fica e a foto pode ser anexada de novo.
+      if (entryPhotos.length) {
+        let failed = 0;
+        for (const p of entryPhotos) {
+          try { await uploadPrepared(id, p.prepared, { kind: 'entry' }); } catch (err) { failed++; console.error('Falha ao enviar foto de entrada:', err); }
+        }
+        if (failed) toast.error(`A OS ${id} foi criada, mas ${failed} foto(s) não foram enviadas. Anexe-as de novo no detalhe da OS.`);
+      }
+      setEntryPhotos([]);
       setShowNewModal(false);
       setNewOrder({ model: '', serialNumber: '', condition: '', faultDescription: '', accessories: [], serviceType: 'Paid' });
       setSelectedClientId('');
@@ -153,7 +179,7 @@ const ServiceOrders = () => {
     setEditOrder({ ...editOrder, accessories: newAccessories });
   };
 
-  const handleInvoiceSubmit = () => {
+  const handleInvoiceSubmit = async () => {
     if (!invoiceNumber.trim()) {
       toast.error('Por favor, digite o número da nota fiscal.');
       return;
@@ -161,6 +187,14 @@ const ServiceOrders = () => {
     if (!selectedPaymentMethod) {
       toast.error('Por favor, selecione a forma de pagamento.');
       return;
+    }
+
+    if (selectedOrder && pendingStatus && orderPhotos.photos.every((p) => p.kind !== 'exit')) {
+      const go = await confirmAction({
+        message: 'Nenhuma foto da saída foi tirada. Fotografar o produto e os acessórios na entrega evita discussão depois. Entregar mesmo assim?',
+        confirmLabel: 'Entregar sem fotos',
+      });
+      if (!go) return;
     }
 
     if (selectedOrder && pendingStatus) {
@@ -403,11 +437,11 @@ const ServiceOrders = () => {
 
       {/* NEW ORDER MODAL */}
       {showNewModal && (
-        <ModalShell onClose={() => setShowNewModal(false)}>
+        <ModalShell onClose={closeNew}>
           <div className="bg-surface rounded-2xl w-full max-w-4xl max-h-[90vh] overflow-y-auto shadow-2xl">
             <div className="p-6 border-b sticky top-0 bg-surface z-10 flex justify-between items-center">
               <h2 className="text-xl font-bold">Nova Ordem de Serviço</h2>
-              <button onClick={() => setShowNewModal(false)} className="text-muted hover:text-ink">✕</button>
+              <button onClick={closeNew} className="text-muted hover:text-ink">✕</button>
             </div>
             <div className="p-8">
               <form onSubmit={handleSubmitOrder} className="space-y-8">
@@ -519,6 +553,11 @@ const ServiceOrders = () => {
                       Adicionar
                     </button>
                   </div>
+                </div>
+
+                <div className="space-y-4">
+                  <h2 className="text-lg font-bold border-b pb-2 flex items-center gap-2"><Camera size={20} /> Fotos da entrada</h2>
+                  <PendingPhotosField value={entryPhotos} onChange={setEntryPhotos} />
                 </div>
 
                 <div className="flex justify-end pt-4">
@@ -725,6 +764,12 @@ const ServiceOrders = () => {
                   )}
                 </div>
 
+                {/* Fotos da entrada e da saída */}
+                <div className="grid gap-4 border-t border-line pt-4 lg:grid-cols-2">
+                  <OrderPhotoPanel orderId={selectedOrder.id} kind="entry" photos={orderPhotos.photos} canEdit={canPhoto} onChanged={orderPhotos.reload} />
+                  <OrderPhotoPanel orderId={selectedOrder.id} kind="exit" photos={orderPhotos.photos} canEdit={canPhoto} onChanged={orderPhotos.reload} />
+                </div>
+
                 {/* Histórico (auditoria) */}
                 <div className="border-t border-line pt-4">
                   <button
@@ -882,6 +927,16 @@ const ServiceOrders = () => {
                     </div>
                 )}
               </div>
+
+              {selectedOrder && (
+                <div>
+                  <label className="block text-sm font-bold text-ink-2 mb-1">Fotos da saída</label>
+                  <OrderPhotoPanel
+                    bare orderId={selectedOrder.id} kind="exit" photos={orderPhotos.photos} canEdit={canPhoto} onChanged={orderPhotos.reload}
+                    hint="Fotografe o produto e os acessórios que o cliente está levando."
+                  />
+                </div>
+              )}
             </div>
 
             <div className="p-4 border-t bg-surface-2 flex justify-end gap-2">

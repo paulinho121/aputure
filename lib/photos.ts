@@ -1,13 +1,36 @@
-/** Fotos do reparo: original no bucket privado, miniatura na tabela (é ela que o rastreio público mostra). */
+/**
+ * Fotos da OS (reparo, entrada e saída): arquivo comprimido no bucket privado e uma miniatura minúscula
+ * na tabela (é ela que o rastreio público mostra). O banco também limita tamanho e quantidade.
+ */
 import { supabase } from './supabase';
-import { prepareImage } from './image';
-import type { RepairPhoto } from '../types';
+import { compressPhoto, ORDER_PHOTO, type CompressedPhoto } from './image';
+import type { PhotoKind, RepairPhoto } from '../types';
 
 const BUCKET = 'repair-photos';
-export const MAX_PHOTOS_PER_ORDER = 30;
+export const MAX_PHOTOS_PER_ORDER = 40;
+/** Entrada e saída: poucas fotos bem tiradas bastam (produto, nº de série, acessórios, avarias). */
+export const MAX_PHOTOS_PER_KIND = 12;
+
+export const KIND_LABEL: Record<PhotoKind, string> = { repair: 'Reparo', entry: 'Entrada', exit: 'Saída' };
+
+/** Quantas fotos de cada tipo a OS já tem. */
+export const countByKind = (photos: Pick<RepairPhoto, 'kind'>[]) => ({
+  repair: photos.filter((p) => p.kind === 'repair').length,
+  entry: photos.filter((p) => p.kind === 'entry').length,
+  exit: photos.filter((p) => p.kind === 'exit').length,
+});
+
+/** Mensagem se não couber mais foto, ou `null` se couber. */
+export const photoLimitMessage = (photos: Pick<RepairPhoto, 'kind'>[], kind: PhotoKind, adding: number): string | null => {
+  if (photos.length + adding > MAX_PHOTOS_PER_ORDER) return `Limite de ${MAX_PHOTOS_PER_ORDER} fotos por OS. Exclua alguma antes de enviar mais.`;
+  if (kind !== 'repair' && countByKind(photos)[kind] + adding > MAX_PHOTOS_PER_KIND)
+    return `Limite de ${MAX_PHOTOS_PER_KIND} fotos de ${KIND_LABEL[kind].toLowerCase()} por OS.`;
+  return null;
+};
 
 export const photoFromRow = (r: any): RepairPhoto => ({
   id: r.id,
+  kind: (r.kind as PhotoKind) ?? 'repair',
   orderId: r.order_id,
   stepId: r.step_id ?? undefined,
   path: r.path,
@@ -34,26 +57,30 @@ const uuid = () =>
 export const fetchPhotos = async (orderId: string): Promise<RepairPhoto[]> =>
   (must(await supabase.from('repair_photos').select('*').eq('order_id', orderId).order('created_at', { ascending: true })) ?? []).map(photoFromRow);
 
-export async function uploadPhoto(
-  orderId: string,
-  file: File,
-  opts: { stepId?: string; caption?: string; visibleToClient?: boolean } = {},
-): Promise<void> {
-  const { full, thumb } = await prepareImage(file);
-  const id = uuid();
-  const path = `${orderId}/${id}.jpg`;
+export interface UploadOpts { kind?: PhotoKind; stepId?: string; caption?: string; visibleToClient?: boolean }
 
-  const up = await supabase.storage.from(BUCKET).upload(path, full, { contentType: 'image/jpeg', upsert: false });
+/** Envia uma foto JÁ comprimida (usada quando a OS ainda não existia na hora de tirar a foto). */
+export async function uploadPrepared(orderId: string, prepared: Pick<CompressedPhoto, 'full' | 'thumb' | 'mime' | 'ext'>, opts: UploadOpts = {}): Promise<void> {
+  const kind = opts.kind ?? 'repair';
+  const id = uuid();
+  const path = `${orderId}/${kind}/${id}.${prepared.ext}`;
+
+  const up = await supabase.storage.from(BUCKET).upload(path, prepared.full, { contentType: prepared.mime, upsert: false, cacheControl: '31536000' });
   if (up.error) throw new Error(up.error.message);
 
   const ins = await supabase.from('repair_photos').insert({
-    id, order_id: orderId, step_id: opts.stepId ?? null, path, thumb,
+    id, order_id: orderId, kind, step_id: opts.stepId ?? null, path, thumb: prepared.thumb,
     caption: opts.caption?.trim() || null, visible_to_client: !!opts.visibleToClient,
   });
   if (ins.error) {
     await supabase.storage.from(BUCKET).remove([path]); // não deixa arquivo órfão
     throw new Error(ins.error.message);
   }
+}
+
+/** Comprime no aparelho (≈ 100–140 KB) e envia. */
+export async function uploadPhoto(orderId: string, file: File, opts: UploadOpts = {}): Promise<void> {
+  await uploadPrepared(orderId, await compressPhoto(file, ORDER_PHOTO), opts);
 }
 
 export const updatePhoto = async (id: string, patch: { caption?: string; visibleToClient?: boolean }) =>

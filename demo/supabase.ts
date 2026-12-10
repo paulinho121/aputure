@@ -106,7 +106,8 @@ fake.onWrite((table, op, before, after) => {
     if (op === 'insert') {
       after!.created_by_name ??= ACTOR;
       after!.created_at ??= stamp();
-      log('service', after!.order_id, 'photo', `Foto anexada${after!.caption ? ': ' + after!.caption : ''}`, { photo_id: after!.id });
+      const label = after!.kind === 'entry' ? 'Foto de entrada' : after!.kind === 'exit' ? 'Foto de saída' : 'Foto';
+      log('service', after!.order_id, 'photo', `${label} anexada${after!.caption ? ': ' + after!.caption : ''}`, { photo_id: after!.id });
     }
     if (op === 'update' && before!.visible_to_client !== after!.visible_to_client) {
       log('service', after!.order_id, 'photo', `${after!.visible_to_client ? 'Foto liberada para o cliente' : 'Foto ocultada do cliente'}${after!.caption ? ': ' + after!.caption : ''}`, { photo_id: after!.id });
@@ -508,6 +509,38 @@ Object.assign(fake.rpcHandlers, {
     return ok(adjusted);
   },
 
+  // ---- Espaço usado (fotos) ----
+  storage_usage: () => {
+    if (roleNow() !== 'admin') return fail('Apenas administradores veem o uso de espaço');
+    const sz = (f: any) => Number(f.metadata?.size) || 0;
+    const photoBytes = T.repair_photos.length * 118_000 + files.filter((f) => /^OS-/.test(f.name)).reduce((n, f) => n + sz(f), 0);
+    return ok({
+      db_bytes: 41_300_000 + T.repair_photos.length * 6_000,
+      buckets: [
+        { bucket: 'repair-photos', files: T.repair_photos.length, bytes: photoBytes },
+        { bucket: 'payment-proofs', files: 3, bytes: 612_000 },
+      ],
+      photo_rows: T.repair_photos.length,
+      photo_thumb_bytes: T.repair_photos.reduce((n: number, p: any) => n + String(p.thumb || '').length, 0),
+    });
+  },
+  old_order_photos: ({ p_days }: any) => {
+    if (roleNow() !== 'admin') return fail('Apenas administradores podem limpar fotos');
+    if (!(p_days >= 30)) return fail('Informe pelo menos 30 dias');
+    const cut = Date.now() - p_days * 86_400_000;
+    const ids = new Set(T.service_orders.filter((o) => o.status === 'Entregue' && new Date(o.entry_date).getTime() < cut).map((o) => o.id));
+    const rows = T.repair_photos.filter((p) => ids.has(p.order_id));
+    return ok({ count: rows.length, bytes: rows.length * 118_000, paths: rows.map((p) => p.path) });
+  },
+  purge_old_order_photos: ({ p_days }: any) => {
+    if (roleNow() !== 'admin') return fail('Apenas administradores podem limpar fotos');
+    const cut = Date.now() - p_days * 86_400_000;
+    const ids = new Set(T.service_orders.filter((o) => o.status === 'Entregue' && new Date(o.entry_date).getTime() < cut).map((o) => o.id));
+    const before = T.repair_photos.length;
+    T.repair_photos = T.repair_photos.filter((p) => !ids.has(p.order_id));
+    return ok(before - T.repair_photos.length);
+  },
+
   // ---- Painel da TV ----
   tv_settings: () => {
     if (roleNow() !== 'admin') return fail('Apenas administradores gerenciam o painel da TV');
@@ -597,7 +630,7 @@ const bucket = () => ({
     return { data: { path: name }, error: null };
   },
   remove: async (names: string[]) => {
-    names.forEach((n) => { const i = files.findIndex((f) => f.name === n); if (i >= 0) files.splice(i, 1); });
+    names.forEach((n) => { const i = files.findIndex((f) => f.name === n); if (i >= 0) files.splice(i, 1); uploaded.delete(n); });
     return { data: null, error: null };
   },
   download: async () => ({ data: new Blob(['demo']), error: null }),
@@ -605,7 +638,7 @@ const bucket = () => ({
     data: { signedUrl: uploaded.get(name) ?? T.repair_photos.find((p) => p.path === name)?.thumb ?? demoInvoice(name) },
     error: null,
   }),
-  getPublicUrl: (name: string) => ({ data: { publicUrl: `about:blank#${name}` } }),
+  getPublicUrl: (name: string) => ({ data: { publicUrl: uploaded.get(name) ?? `about:blank#${name}` } }),
 });
 
 export const supabase = Object.assign(fake.client, { storage: { from: bucket } });

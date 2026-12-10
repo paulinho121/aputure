@@ -27,6 +27,7 @@ export const PERMISSIONS = {
   'orders.manage': { label: 'Criar e editar OS, orçamentos, clientes e vendas', roles: ['admin', 'tecnico', 'atendente'], enforced: false },
   'bench.work': { label: 'Bancada: marcar etapas, fotos e cronômetro', roles: ['admin', 'tecnico'], enforced: true },
   'inventory.adjust': { label: 'Contagem de inventário e ajuste de saldo (com motivo)', roles: ['admin', 'tecnico'], enforced: false },
+  'inventory.photo': { label: 'Fotos do estoque (tirar e trocar a foto do produto) e das OS (entrada e saída)', roles: ['admin', 'tecnico', 'atendente'], enforced: true },
   'stock.receive': { label: 'Registrar recebimento de mercadoria (entrada por nota)', roles: ['admin', 'tecnico', 'atendente'], enforced: false },
   'warranty.review': { label: 'Aprovar ou recusar cadastros de garantia', roles: ['admin', 'atendente'], enforced: true },
   'delete': { label: 'Excluir OS, vendas e peças', roles: ['admin'], enforced: true },

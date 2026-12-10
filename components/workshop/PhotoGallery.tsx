@@ -17,7 +17,7 @@ export const usePhotoUpload = (orderId: string, count: number, onDone: () => voi
     }
     setBusy(true);
     try {
-      for (const file of list) await uploadPhoto(orderId, file, opts);
+      for (const file of list) await uploadPhoto(orderId, file, { ...opts, kind: 'repair' });
       toast.success(list.length === 1 ? 'Foto anexada.' : `${list.length} fotos anexadas.`);
       onDone();
     } catch (err: any) {
@@ -112,14 +112,16 @@ const PhotoDialog = ({
 
 /** Galeria de fotos da OS: tudo que foi fotografado, com o que o cliente pode ver. */
 export const PhotoGallery = ({
-  orderId, photos, steps, canWork, onChanged,
+  orderId, photos: allPhotos, steps, canWork, onChanged,
 }: { orderId: string; photos: RepairPhoto[]; steps: RepairStep[]; canWork: boolean; onChanged: () => void }) => {
+  // Aqui só as fotos do reparo; as de entrada e saída têm painel próprio.
+  const photos = allPhotos.filter((p) => p.kind === 'repair');
   const [stepId, setStepId] = useState('');
   const [visible, setVisible] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
-  const { busy, pick } = usePhotoUpload(orderId, photos.length, onChanged);
+  const { busy, pick } = usePhotoUpload(orderId, allPhotos.length, onChanged);
   const opts = { stepId: stepId || undefined, visibleToClient: visible };
   const shown = photos.find((p) => p.id === openId) ?? null;
   const clientCount = photos.filter((p) => p.visibleToClient).length;

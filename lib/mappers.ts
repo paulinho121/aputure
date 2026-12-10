@@ -1,4 +1,5 @@
 import { normalizeNcm } from './ncm';
+import { isRealPhoto } from './partPhotos';
 import type {
   Brand, Client, OrderStatus, Part, PurchaseOrder, ServiceOrder, ServiceOrderItem, Settings,
 } from '../types';
@@ -25,7 +26,7 @@ export const partFromRow = (p: Row): Part => ({
   minStock: num(p.min_stock),
   price: num(p.price),
   location: p.location || '',
-  imageUrl: p.image_url || 'https://picsum.photos/200',
+  imageUrl: isRealPhoto(p.image_url) ? p.image_url : '',
   manufacturer: p.brands?.name || p.manufacturer || 'Aputure',
   unitsPerPackage: num(p.units_per_package, 1),
 });
@@ -40,7 +41,7 @@ export const partToRow = (p: Partial<Part>) => ({
   min_stock: p.minStock,
   price: p.price,
   location: p.location,
-  image_url: p.imageUrl,
+  image_url: p.imageUrl || null,
   manufacturer: p.manufacturer,
   brand_id: p.brandId,
   units_per_package: p.unitsPerPackage || 1,
@@ -64,7 +65,7 @@ export const partToLegacyRow = (p: Partial<Part>) => ({
   min_stock: p.minStock,
   price: p.price,
   location: p.location,
-  image_url: p.imageUrl,
+  image_url: p.imageUrl || null,
 });
 
 export const isMissingNewPartColumns = (message: string) =>

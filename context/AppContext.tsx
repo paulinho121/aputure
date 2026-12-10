@@ -34,6 +34,9 @@ interface AppContextType {
   bulkAddParts: (parts: Partial<Part>[]) => Promise<void>;
   bulkUpdateQuantities: (updates: QuantityUpdate[]) => Promise<{ success: number; created: number; errors: string[] }>;
   updatePart: (part: Part) => Promise<boolean>;
+  /** Troca a foto do produto (comprime, envia e grava só o endereço). */
+  setPartPhoto: (partId: string, file: Blob) => Promise<string | null>;
+  clearPartPhoto: (partId: string) => Promise<boolean>;
   refreshParts: () => Promise<void>;
   /** Ajuste manual do saldo, com motivo (fica no extrato). */
   adjustStock: (partId: string, newQty: number, note: string) => Promise<boolean>;
@@ -119,6 +122,8 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     bulkAddParts: inventory.bulkAddParts,
     bulkUpdateQuantities: inventory.bulkUpdateQuantities,
     updatePart: inventory.updatePart,
+    setPartPhoto: inventory.setPartPhoto,
+    clearPartPhoto: inventory.clearPartPhoto,
     refreshParts: inventory.fetchParts,
     adjustStock: inventory.adjustStock,
     deletePart: inventory.deletePart,

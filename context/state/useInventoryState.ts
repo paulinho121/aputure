@@ -1,10 +1,11 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import {
   brandFromRow, isMissingNewPartColumns, partFromRow, partToLegacyRow, partToRow, partToUpdateRow,
 } from '../../lib/mappers';
 import { receiveGoods, type ReceiptLine } from '../../lib/receiving';
 import { fetchAll } from '../../lib/fetchAll';
+import { removePartPhoto, uploadPartPhoto } from '../../lib/partPhotos';
 import { toast } from '../../components/ui/Toast';
 import type { Brand, Part } from '../../types';
 import { loadFailed } from './loadError';
@@ -27,6 +28,8 @@ const chunk = <T,>(list: T[], size: number): T[][] =>
 export function useInventoryState() {
   const [parts, setParts] = useState<Part[]>([]);
   const [brands, setBrands] = useState<Brand[]>([]);
+  const partsRef = useRef<Part[]>([]);
+  partsRef.current = parts;
 
   const fetchParts = useCallback(async () => {
     try {
@@ -182,7 +185,39 @@ export function useInventoryState() {
     [fetchParts],
   );
 
+  /**
+   * Troca a foto do produto: envia a nova (comprimida), grava só o endereço (sem tocar no saldo)
+   * e apaga a antiga. Devolve o endereço novo, ou `null` se algo falhar (o erro já aparece na tela).
+   */
+  const setPartPhoto = useCallback(async (partId: string, file: Blob): Promise<string | null> => {
+    try {
+      const url = await uploadPartPhoto(partId, file);
+      const old = partsRef.current.find((p) => p.id === partId)?.imageUrl;
+      const { error } = await supabase.from('parts').update({ image_url: url }).eq('id', partId);
+      if (error) {
+        await removePartPhoto(url);
+        throw new Error(error.message);
+      }
+      setParts((prev) => prev.map((p) => (p.id === partId ? { ...p, imageUrl: url } : p)));
+      void removePartPhoto(old);
+      return url;
+    } catch (err: any) {
+      toast.error(err?.message || 'Não foi possível salvar a foto.');
+      return null;
+    }
+  }, []);
+
+  const clearPartPhoto = useCallback(async (partId: string): Promise<boolean> => {
+    const old = partsRef.current.find((p) => p.id === partId)?.imageUrl;
+    const { error } = await supabase.from('parts').update({ image_url: null }).eq('id', partId);
+    if (error) { toast.error(error.message); return false; }
+    setParts((prev) => prev.map((p) => (p.id === partId ? { ...p, imageUrl: '' } : p)));
+    void removePartPhoto(old);
+    return true;
+  }, []);
+
   const deletePart = useCallback(async (partId: string) => {
+    const photo = partsRef.current.find((p) => p.id === partId)?.imageUrl;
     const { error } = await supabase.from('parts').delete().eq('id', partId);
     if (error) {
       console.error('Erro ao excluir peça:', error);
@@ -190,6 +225,7 @@ export function useInventoryState() {
       return;
     }
     setParts((prev) => prev.filter((p) => p.id !== partId));
+    void removePartPhoto(photo);
   }, []);
 
   const bulkDeleteParts = useCallback(async (partIds: string[]) => {
@@ -200,6 +236,7 @@ export function useInventoryState() {
       throw error;
     }
     const gone = new Set(partIds);
+    partsRef.current.filter((p) => gone.has(p.id)).forEach((p) => void removePartPhoto(p.imageUrl));
     setParts((prev) => prev.filter((p) => !gone.has(p.id)));
   }, []);
 
@@ -240,6 +277,6 @@ export function useInventoryState() {
 
   return {
     parts, brands, fetchParts, fetchBrands, addBrand, addPart, bulkAddParts, bulkUpdateQuantities, adjustStock,
-    updatePart, deletePart, bulkDeleteParts, bulkUpdateParts, reset,
+    updatePart, setPartPhoto, clearPartPhoto, deletePart, bulkDeleteParts, bulkUpdateParts, reset,
   };
 }
