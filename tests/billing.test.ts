@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { BillingInputError, buildBillingPlan, handleBilling, interpretUpstream, type BillingDeps } from '../api/faturamento';
-import { BILLING_EMITTER_CNPJ, canBill, inspectNfeXml } from '../lib/billing';
+import { BILLING_EMITTER_CNPJ, buildQuoteForBilling, canBill, canSendQuote, inspectNfeXml } from '../lib/billing';
+import { OrderStatus, type Client, type Part, type ServiceOrder } from '../types';
 import { can } from '../lib/permissions';
 
 const KEY = '35261205502390000383550010000001231000001234';
@@ -83,7 +84,7 @@ const call = async (deps: Partial<BillingDeps>, opts: { method?: string; auth?: 
   const full: BillingDeps = {
     config: { url: 'https://fat.example/api/assistencia-nota', secret: 'S3CRET' },
     authorize: async () => ({ role: 'tecnico' }),
-    orderStatus: async () => 'Pronto',
+    orderStatus: async () => ({ status: 'Pronto', approved: true }),
     forward: async (m, u, s, b) => { forwarded.push({ m, u, s, b }); return { status: 201, json: { ok: true, numero: '9' } }; },
     ...deps,
   };
@@ -116,9 +117,9 @@ describe('função /api/faturamento', () => {
   it('não envia se a OS não existe ou ainda não está pronta', async () => {
     const a = await call({ orderStatus: async () => null }, { body: nfseBody });
     expect(a.status).toBe(404); expect(a.forwarded).toHaveLength(0);
-    const b = await call({ orderStatus: async () => 'Em Reparo' }, { body: nfseBody });
+    const b = await call({ orderStatus: async () => ({ status: 'Em Reparo', approved: true }) }, { body: nfseBody });
     expect(b.status).toBe(409); expect(b.forwarded).toHaveLength(0);
-    expect((await call({ orderStatus: async () => 'Entregue' }, { body: nfseBody })).status).toBe(200);
+    expect((await call({ orderStatus: async () => ({ status: 'Entregue', approved: true }) }, { body: nfseBody })).status).toBe(200);
   });
 
   it('pedido inválido não chega ao faturamento; duplicado (409) vira sucesso; queda vira 502', async () => {
@@ -152,5 +153,129 @@ describe('regras no app', () => {
     expect(can({ role: 'tecnico' }, 'billing.send')).toBe(true);
     expect(can({ role: 'almoxarife' }, 'billing.send')).toBe(false);
     expect(can({ role: 'cliente' }, 'billing.send')).toBe(false);
+  });
+});
+
+// ---------- Orçamento aprovado (tipo "orcamento") ----------
+const quote = (over: Record<string, unknown> = {}) => ({
+  data_aprovacao: '2026-12-10',
+  cliente: { nome: 'Paulinho Fernando', documento: '12345678901', telefone: '11999990000', email: 'a@b.co' },
+  equipamento: { modelo: 'LS 600X', numero_serie: 'dsklda45646' },
+  pecas: [{ codigo: 'AP-F1', descricao: 'Fonte 600W', ncm: '85044090', quantidade: 1, valor_unitario: 890 }, { descricao: 'Cabo', quantidade: 2, valor_unitario: 24.5 }],
+  desconto_pecas_percentual: 10,
+  mao_de_obra: { descricao: 'Troca da fonte', valor: 20 },
+  frete: { metodo: 'Retirada no local', valor: 0 },
+  total: 865.1, // (890 + 2 x 24,50) x 0,9 + 20 = 845,10 + 20
+  ...over,
+});
+const orc = (over: Record<string, unknown> = {}) => ({ orderId: 'OS-2026-0260', tipo: 'orcamento', orcamento: quote(over) });
+
+describe('orçamento: pedido ao faturamento', () => {
+  it('monta o corpo no formato combinado e com id_externo fixo por OS', () => {
+    const plan = buildBillingPlan(orc());
+    expect(plan).toMatchObject({ tipo: 'orcamento', externalId: 'OS-2026-0260-ORC', amount: 865.1 });
+    expect(plan.upstream).toMatchObject({
+      tipo: 'orcamento', id_externo: 'OS-2026-0260-ORC', numero_os: 'OS-2026-0260', data_aprovacao: '2026-12-10', tipo_servico: 'pago',
+      cliente: { nome: 'Paulinho Fernando', documento: '12345678901' }, equipamento: { modelo: 'LS 600X' },
+      desconto_pecas_percentual: 10, mao_de_obra: { valor: 20 }, total: 865.1,
+    });
+    expect((plan.upstream as any).pecas).toHaveLength(2);
+  });
+
+  it('aceita só mão de obra, ou só peças; recusa orçamento vazio', () => {
+    expect(buildBillingPlan(orc({ pecas: [], desconto_pecas_percentual: 0, frete: undefined, total: 20 })).amount).toBe(20);
+    expect(buildBillingPlan(orc({ mao_de_obra: undefined, frete: undefined, desconto_pecas_percentual: 0, total: 939 })).amount).toBe(939);
+    expect(() => buildBillingPlan(orc({ pecas: [], mao_de_obra: undefined, frete: undefined, total: 0 }))).toThrow(/peças ou mão de obra/);
+  });
+
+  it('confere o total contra a soma dos itens, e a mensagem mostra a soma calculada', () => {
+    expect(() => buildBillingPlan(orc({ total: 900 }))).toThrow(/não bate com a soma dos itens \(R\$ 865\.10\)/);
+    expect(() => buildBillingPlan(orc({ total: 865.11 }))).not.toThrow(); // folga de 1 centavo
+  });
+
+  it('exige cliente, descrição, quantidade maior que zero e data válida; recusa valores negativos', () => {
+    expect(() => buildBillingPlan(orc({ cliente: { nome: ' ' } }))).toThrow(/Cliente/);
+    expect(() => buildBillingPlan(orc({ pecas: [{ descricao: '', quantidade: 1, valor_unitario: 1 }], total: 1 }))).toThrow(/descrição/);
+    expect(() => buildBillingPlan(orc({ pecas: [{ descricao: 'X', quantidade: 0, valor_unitario: 1 }], total: 1 }))).toThrow(/quantidade/);
+    expect(() => buildBillingPlan(orc({ pecas: [{ descricao: 'X', quantidade: 1, valor_unitario: -1 }], total: 1 }))).toThrow(/valor/i);
+    expect(() => buildBillingPlan(orc({ data_aprovacao: '10/12/2026' }))).toThrow(/Data de aprovação/);
+    expect(() => buildBillingPlan(orc({ desconto_pecas_percentual: 120 }))).toThrow(/Desconto/);
+    expect(() => buildBillingPlan({ orderId: 'OS-1', tipo: 'orcamento' })).toThrow(BillingInputError);
+  });
+
+  it('respostas: 201 novo, 200 atualizado, 409 já faturado vira erro (diferente das notas)', () => {
+    const plan = buildBillingPlan(orc());
+    expect(interpretUpstream(201, {}, plan)).toMatchObject({ http: 200, body: { ok: true, atualizado: false } });
+    expect(interpretUpstream(200, { atualizado: true }, plan)).toMatchObject({ http: 200, body: { ok: true, atualizado: true } });
+    const faturado = interpretUpstream(409, { duplicado: true }, plan);
+    expect(faturado.http).toBe(409);
+    expect(faturado.body).toMatchObject({ ok: false });
+    expect(String(faturado.body.error)).toMatch(/faturado ou cancelado/);
+    expect(interpretUpstream(400, { error: 'O total não bate (soma R$ 10,00)' }, plan).body.error).toMatch(/soma/);
+  });
+});
+
+describe('orçamento: função /api/faturamento', () => {
+  it('só envia depois que o cliente aprovou', async () => {
+    for (const status of ['Recebido', 'Em Análise', 'Aguardando Aprovação', 'Devolução']) {
+      const r = await call({ orderStatus: async () => ({ status, approved: false }) }, { body: orc() });
+      expect(r.status).toBe(409); expect(r.forwarded).toHaveLength(0);
+    }
+    for (const status of ['Aguardando Manutenção', 'Em Reparo', 'Pronto', 'Entregue']) {
+      expect((await call({ orderStatus: async () => ({ status, approved: true }) }, { body: orc() })).status).toBe(200);
+    }
+    // Aguardando Peça só conta se já houve aprovação
+    expect((await call({ orderStatus: async () => ({ status: 'Aguardando Peça', approved: false }) }, { body: orc() })).status).toBe(409);
+    expect((await call({ orderStatus: async () => ({ status: 'Aguardando Peça', approved: true }) }, { body: orc() })).status).toBe(200);
+  });
+
+  it('envia o corpo ao faturamento com o segredo e devolve o necessário para registrar', async () => {
+    const r = await call({ forward: async (m, u, s, b) => { r0.push({ m, s, b }); return { status: 201, json: {} }; } }, { body: orc() });
+    expect(r.json).toMatchObject({ ok: true, atualizado: false, tipo: 'orcamento', externalId: 'OS-2026-0260-ORC', amount: 865.1 });
+    expect(r0[0]).toMatchObject({ m: 'POST', s: 'S3CRET', b: { tipo: 'orcamento', numero_os: 'OS-2026-0260' } });
+  });
+
+  it('reenvio é atualização; orçamento já faturado volta como erro e não registra nada', async () => {
+    const up = await call({ forward: async () => ({ status: 200, json: { atualizado: true } }) }, { body: orc() });
+    expect(up.json).toMatchObject({ ok: true, atualizado: true });
+    const done = await call({ forward: async () => ({ status: 409, json: { duplicado: true } }) }, { body: orc() });
+    expect(done.status).toBe(409);
+    expect(done.json.ok).toBe(false);
+  });
+});
+const r0: any[] = [];
+
+describe('orçamento: montagem a partir da OS (navegador)', () => {
+  const order = {
+    id: 'OS-2026-0260', clientId: 'c1', model: 'LS 600X', serialNumber: 'dsklda45646', condition: '', faultDescription: '', accessories: [],
+    entryDate: '2026-12-10', status: OrderStatus.WAITING_MAINTENANCE, serviceType: 'Paid', approvedAt: '2026-12-10T15:00:00Z',
+    items: [{ partId: 'p1', quantity: 1, unitPrice: 890 }, { partId: 'gone', quantity: 2, unitPrice: 24.5 }],
+    laborCost: 20, laborDescription: 'Troca da fonte', shippingCost: 0, shippingMethod: 'Retirada no local', discount: 10, photos: [],
+    technicalReport: 'Fonte queimada.',
+  } as unknown as ServiceOrder;
+  const client = { id: 'c1', name: 'Paulinho Fernando', document: '123.456.789-01', phone: '(11) 99999-0000', email: 'a@b.co' } as Client;
+  const parts = [{ id: 'p1', name: 'Fonte 600W', code: 'AP-F1', ncm: '8504.40.90' }] as Part[];
+
+  it('usa as mesmas contas da tela de Orçamentos e o formato do faturamento', () => {
+    const q = buildQuoteForBilling(order, client, parts, '2026-12-11');
+    expect(q).toMatchObject({
+      data_aprovacao: '2026-12-10', desconto_pecas_percentual: 10, total: 865.1,
+      cliente: { nome: 'Paulinho Fernando', documento: '12345678901', telefone: '11999990000' },
+      equipamento: { modelo: 'LS 600X', numero_serie: 'dsklda45646' },
+      mao_de_obra: { descricao: 'Troca da fonte', valor: 20 }, frete: { metodo: 'Retirada no local', valor: 0 }, observacao: 'Fonte queimada.',
+    });
+    expect(q.pecas[0]).toEqual({ codigo: 'AP-F1', descricao: 'Fonte 600W', ncm: '85044090', quantidade: 1, valor_unitario: 890 });
+    expect(q.pecas[1].descricao).toBe('Item diverso'); // peça que não está mais no estoque não quebra o envio
+    // e o servidor aceita exatamente o que o navegador monta
+    expect(() => buildBillingPlan({ orderId: order.id, tipo: 'orcamento', orcamento: q })).not.toThrow();
+  });
+
+  it('sem data de aprovação usa a data de hoje; só garantia não é faturada', () => {
+    expect(buildQuoteForBilling({ ...order, approvedAt: undefined }, client, parts, '2026-12-11').data_aprovacao).toBe('2026-12-11');
+    expect(canSendQuote({ status: 'Aguardando Manutenção', approvedAt: undefined, serviceType: 'Paid' } as any)).toBe(true);
+    expect(canSendQuote({ status: 'Aguardando Aprovação', approvedAt: undefined, serviceType: 'Paid' } as any)).toBe(false);
+    expect(canSendQuote({ status: 'Aguardando Peça', approvedAt: undefined, serviceType: 'Paid' } as any)).toBe(false);
+    expect(canSendQuote({ status: 'Aguardando Peça', approvedAt: '2026-12-10', serviceType: 'Paid' } as any)).toBe(true);
+    expect(canSendQuote({ status: 'Em Reparo', approvedAt: '2026-12-10', serviceType: 'Warranty' } as any)).toBe(false);
   });
 });

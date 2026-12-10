@@ -4,13 +4,14 @@
  * conferência do XML antes de enviar, a chamada e o registro do envio na OS.
  */
 import { supabase } from './supabase';
-import type { BillingSubmission } from '../types';
+import { orderBreakdown, round2 } from './money';
+import type { BillingSubmission, Client, Part, ServiceOrder } from '../types';
 
 /** CNPJ da filial SP: o faturamento só aceita NF-e emitida por ele. */
 export const BILLING_EMITTER_CNPJ = '05502390000383';
 export const MAX_XML_FILE_BYTES = 2_400_000; // em base64 vira ~3,2 MB: abaixo do limite da hospedagem
 
-export const TIPO_LABEL = { nfe_pecas: 'NF-e de peças', nfse_servico: 'NFS-e de serviço' } as const;
+export const TIPO_LABEL = { nfe_pecas: 'NF-e de peças', nfse_servico: 'NFS-e de serviço', orcamento: 'Orçamento' } as const;
 export type BillingTipo = keyof typeof TIPO_LABEL;
 
 // ---------- Conferência do XML (antes de enviar) ----------
@@ -73,6 +74,8 @@ export const fileToBase64 = (file: Blob): Promise<string> =>
 export interface BillingResult {
   ok: boolean;
   duplicado?: boolean;
+  /** Orçamento: o faturamento substituiu o que já estava pendente. */
+  atualizado?: boolean;
   tipo?: BillingTipo;
   numero?: string;
   externalId?: string;
@@ -81,6 +84,7 @@ export interface BillingResult {
 }
 
 export type BillingPayload =
+  | { orderId: string; tipo: 'orcamento'; orcamento: QuoteForBilling }
   | { orderId: string; tipo: 'nfe_pecas'; xmlBase64: string; observacao?: string }
   | { orderId: string; tipo: 'nfse_servico'; numero: string; dataEmissao: string; cliente: string; valor: number; observacao?: string };
 
@@ -129,7 +133,7 @@ export const testBillingConnection = () => callApi('GET');
 // ---------- Registro por OS ----------
 export const submissionFromRow = (r: any): BillingSubmission => ({
   id: r.id, orderId: r.order_id, tipo: r.tipo, externalId: r.external_id, numero: r.numero ?? undefined,
-  amount: r.amount == null ? undefined : Number(r.amount), duplicate: !!r.duplicate,
+  amount: r.amount == null ? undefined : Number(r.amount), duplicate: !!r.duplicate, revisions: r.revisions ?? undefined,
   sentByName: r.sent_by_name ?? undefined, sentAt: r.sent_at,
 });
 
@@ -139,5 +143,60 @@ export const fetchBillingSubmissions = async (orderId: string): Promise<BillingS
   return (data ?? []).map(submissionFromRow);
 };
 
-/** A OS só pode ir ao faturamento quando está pronta (ou já entregue). */
+/** A nota (NF-e/NFS-e) só vai ao faturamento quando a OS está pronta (ou já entregue). */
 export const canBill = (status: string) => status === 'Pronto' || status === 'Entregue';
+
+/** O orçamento só vai ao faturamento depois que o cliente aprovou. Garantia não é faturada. */
+export const canSendQuote = (o: Pick<ServiceOrder, 'status' | 'approvedAt' | 'serviceType'>) =>
+  o.serviceType !== 'Warranty' &&
+  (['Aguardando Manutenção', 'Em Reparo', 'Pronto', 'Entregue'].includes(o.status) || (o.status === 'Aguardando Peça' && !!o.approvedAt));
+
+// ---------- Orçamento aprovado ----------
+export interface QuoteForBilling {
+  data_aprovacao: string;
+  cliente: { nome: string; documento?: string; telefone?: string; email?: string };
+  equipamento: { modelo: string; numero_serie?: string };
+  pecas: { codigo?: string; descricao: string; ncm?: string; quantidade: number; valor_unitario: number }[];
+  desconto_pecas_percentual: number;
+  mao_de_obra?: { descricao?: string; valor: number };
+  frete?: { metodo?: string; valor: number };
+  total: number;
+  observacao?: string;
+}
+
+const digits = (s?: string) => (s ?? '').replace(/\D/g, '');
+const clean = (s?: string) => (s ?? '').trim() || undefined;
+
+/** Monta o orçamento no formato do faturamento a partir da OS (mesmas contas da tela de Orçamentos). */
+export function buildQuoteForBilling(order: ServiceOrder, client: Client | undefined, parts: Part[], today = new Date().toISOString().slice(0, 10)): QuoteForBilling {
+  const b = orderBreakdown(order);
+  const partById = new Map(parts.map((p) => [p.id, p]));
+  const pecas = (order.items ?? []).map((it) => {
+    const p = partById.get(it.partId);
+    return {
+      ...(clean(p?.code) ? { codigo: clean(p?.code) } : {}),
+      descricao: clean(p?.name) ?? 'Item diverso',
+      ...(digits(p?.ncm).length === 8 ? { ncm: digits(p?.ncm) } : {}),
+      quantidade: it.quantity,
+      valor_unitario: round2(it.unitPrice),
+    };
+  });
+  const doc = digits(client?.document);
+  const obs = clean(order.technicalReport)?.slice(0, 1000);
+  return {
+    data_aprovacao: (order.approvedAt ?? '').slice(0, 10) || today,
+    cliente: {
+      nome: clean(client?.name) ?? 'Cliente não identificado',
+      ...(doc ? { documento: doc } : {}),
+      ...(digits(client?.phone) ? { telefone: digits(client?.phone) } : {}),
+      ...(clean(client?.email) ? { email: clean(client?.email) } : {}),
+    },
+    equipamento: { modelo: order.model, ...(clean(order.serialNumber) ? { numero_serie: clean(order.serialNumber) } : {}) },
+    pecas,
+    desconto_pecas_percentual: order.discount || 0,
+    ...(b.labor > 0 ? { mao_de_obra: { ...(clean(order.laborDescription) ? { descricao: clean(order.laborDescription) } : {}), valor: b.labor } } : {}),
+    ...(b.shipping > 0 || clean(order.shippingMethod) ? { frete: { ...(clean(order.shippingMethod) ? { metodo: clean(order.shippingMethod) } : {}), valor: b.shipping } } : {}),
+    total: b.total,
+    ...(obs ? { observacao: obs } : {}),
+  };
+}

@@ -30,11 +30,13 @@ export interface BillingRequest {
   cliente?: unknown;
   valor?: unknown;
   observacao?: unknown;
+  /** Orçamento aprovado (peças + serviço). */
+  orcamento?: unknown;
 }
 
 export interface BillingPlan {
   orderId: string;
-  tipo: 'nfe_pecas' | 'nfse_servico';
+  tipo: 'nfe_pecas' | 'nfse_servico' | 'orcamento';
   externalId: string;
   numero?: string;
   amount?: number;
@@ -46,8 +48,8 @@ export interface BillingDeps {
   config: { url?: string; secret?: string };
   /** Confere o token e devolve o perfil, ou null se o token não vale. */
   authorize: (token: string) => Promise<{ role: string } | null>;
-  /** Situação da OS (null = não existe ou sem acesso). */
-  orderStatus: (token: string, orderId: string) => Promise<string | null>;
+  /** Situação da OS (null = não existe ou sem acesso). `approved`: o cliente já aprovou o orçamento. */
+  orderStatus: (token: string, orderId: string) => Promise<{ status: string; approved: boolean } | null>;
   /** Chamada ao faturamento. */
   forward: (method: 'GET' | 'POST', url: string, secret: string, body?: unknown) => Promise<{ status: number; json: any }>;
 }
@@ -66,11 +68,92 @@ const str = (v: unknown, max: number, label: string, required = true): string =>
   return s;
 };
 
+const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+const money = (v: unknown, label: string): number => {
+  const n = typeof v === 'number' ? v : Number(String(v ?? '').replace(',', '.'));
+  if (!Number.isFinite(n) || n < 0) throw new BillingInputError(`${label}: valor inválido.`);
+  return round2(n);
+};
+const optStr = (v: unknown, max: number, label: string): string | undefined => str(v, max, label, false) || undefined;
+
+/** Estados em que o cliente já aprovou o orçamento (a "Aguardando Peça" só conta se houve aprovação). */
+export const QUOTE_STATUSES = ['Aguardando Manutenção', 'Em Reparo', 'Pronto', 'Entregue'];
+export const orderApprovedForQuote = (o: { status: string; approved: boolean }) =>
+  QUOTE_STATUSES.includes(o.status) || (o.status === 'Aguardando Peça' && o.approved);
+
+/** Orçamento aprovado: valida e confere o total antes de enviar (o faturamento recusa se não bater). */
+function buildQuotePlan(orderId: string, body: BillingRequest, observacaoTop: string): BillingPlan {
+  const q = obj(body.orcamento);
+  const cli = obj(q.cliente);
+  const eq = obj(q.equipamento);
+  const nome = str(cli.nome, 200, 'Cliente');
+  const data = str(q.data_aprovacao, 10, 'Data de aprovação');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || Number.isNaN(Date.parse(data + 'T12:00:00Z'))) throw new BillingInputError('Data de aprovação inválida (use AAAA-MM-DD).');
+
+  const rawParts = Array.isArray(q.pecas) ? q.pecas : [];
+  if (rawParts.length > 200) throw new BillingInputError('Peças: máximo de 200 itens.');
+  const pecas = rawParts.map((p, i) => {
+    const it = obj(p);
+    const quantidade = Number(it.quantidade);
+    if (!Number.isInteger(quantidade) || quantidade < 1 || quantidade > 100000) throw new BillingInputError(`Peça ${i + 1}: a quantidade precisa ser maior que zero.`);
+    return {
+      ...(optStr(it.codigo, 60, `Peça ${i + 1} (código)`) ? { codigo: optStr(it.codigo, 60, `Peça ${i + 1} (código)`) } : {}),
+      descricao: str(it.descricao, 200, `Peça ${i + 1} (descrição)`),
+      ...(optStr(it.ncm, 8, `Peça ${i + 1} (NCM)`) ? { ncm: optStr(it.ncm, 8, `Peça ${i + 1} (NCM)`) } : {}),
+      quantidade,
+      valor_unitario: money(it.valor_unitario, `Peça ${i + 1} (valor unitário)`),
+    };
+  });
+
+  const maoObra = obj(q.mao_de_obra);
+  const frete = obj(q.frete);
+  const labor = q.mao_de_obra === undefined ? 0 : money(maoObra.valor, 'Mão de obra');
+  const ship = q.frete === undefined ? 0 : money(frete.valor, 'Frete');
+  const desconto = q.desconto_pecas_percentual === undefined ? 0 : Number(q.desconto_pecas_percentual);
+  if (!Number.isFinite(desconto) || desconto < 0 || desconto > 100) throw new BillingInputError('Desconto nas peças: use um percentual entre 0 e 100.');
+  if (pecas.length === 0 && labor <= 0) throw new BillingInputError('O orçamento precisa ter peças ou mão de obra.');
+
+  const partsSum = round2(pecas.reduce((a, p) => a + p.valor_unitario * p.quantidade, 0));
+  const computed = round2(partsSum - round2(partsSum * (desconto / 100)) + labor + ship);
+  const total = money(q.total, 'Total');
+  if (Math.abs(total - computed) > 0.01) {
+    throw new BillingInputError(`O total (R$ ${total.toFixed(2)}) não bate com a soma dos itens (R$ ${computed.toFixed(2)}). Salve o orçamento e tente de novo.`);
+  }
+
+  const externalId = `${orderId}-ORC`;
+  const observacao = optStr(q.observacao, 1000, 'Observação') ?? (observacaoTop || undefined);
+  return {
+    orderId, tipo: 'orcamento', externalId, amount: total,
+    upstream: {
+      tipo: 'orcamento', id_externo: externalId, numero_os: orderId, data_aprovacao: data, tipo_servico: 'pago',
+      cliente: {
+        nome,
+        ...(optStr(cli.documento, 20, 'Documento') ? { documento: optStr(cli.documento, 20, 'Documento') } : {}),
+        ...(optStr(cli.telefone, 30, 'Telefone') ? { telefone: optStr(cli.telefone, 30, 'Telefone') } : {}),
+        ...(optStr(cli.email, 200, 'E-mail') ? { email: optStr(cli.email, 200, 'E-mail') } : {}),
+      },
+      equipamento: {
+        modelo: str(eq.modelo, 200, 'Equipamento'),
+        ...(optStr(eq.numero_serie, 100, 'Nº de série') ? { numero_serie: optStr(eq.numero_serie, 100, 'Nº de série') } : {}),
+      },
+      pecas,
+      desconto_pecas_percentual: desconto,
+      ...(q.mao_de_obra !== undefined ? { mao_de_obra: { ...(optStr(maoObra.descricao, 500, 'Descrição da mão de obra') ? { descricao: optStr(maoObra.descricao, 500, 'Descrição da mão de obra') } : {}), valor: labor } } : {}),
+      ...(q.frete !== undefined ? { frete: { ...(optStr(frete.metodo, 100, 'Método de envio') ? { metodo: optStr(frete.metodo, 100, 'Método de envio') } : {}), valor: ship } } : {}),
+      total,
+      ...(observacao ? { observacao } : {}),
+    },
+  };
+}
+
 /** Valida o pedido do navegador e monta o corpo para o faturamento. */
 export function buildBillingPlan(body: BillingRequest): BillingPlan {
   const orderId = str(body.orderId, 40, 'OS');
   if (!OS_RE.test(orderId)) throw new BillingInputError('OS inválida.');
   const observacao = str(body.observacao, 1000, 'Observação', false);
+
+  if (body.tipo === 'orcamento') return buildQuotePlan(orderId, body, observacao);
 
   if (body.tipo === 'nfe_pecas') {
     const b64 = str(body.xmlBase64, 6_000_000, 'XML da NF-e').replace(/^data:[^,]*,/, '').replace(/\s+/g, '');
@@ -116,6 +199,13 @@ export function buildBillingPlan(body: BillingRequest): BillingPlan {
 /** Traduz a resposta do faturamento para algo que a equipe entende (sem expor detalhes internos). */
 export function interpretUpstream(status: number, json: any, plan: BillingPlan): { http: number; body: Record<string, unknown> } {
   const msg = typeof json?.error === 'string' ? json.error : '';
+  if (plan.tipo === 'orcamento') {
+    const base = { tipo: plan.tipo, externalId: plan.externalId, amount: plan.amount };
+    if (status === 201) return { http: 200, body: { ok: true, atualizado: false, ...base } };
+    if (status === 200) return { http: 200, body: { ok: true, atualizado: true, ...base } };
+    // Orçamento já faturado/cancelado lá: não dá para substituir (diferente da nota, que é só "já constava").
+    if (status === 409) return { http: 409, body: { ok: false, error: 'Este orçamento já foi faturado ou cancelado no faturamento e não pode mais ser alterado.' } };
+  }
   if (status === 201) return { http: 200, body: { ok: true, duplicado: false, tipo: plan.tipo, numero: plan.numero ?? json?.numero, externalId: plan.externalId, amount: plan.amount } };
   if (status === 409) return { http: 200, body: { ok: true, duplicado: true, tipo: plan.tipo, numero: plan.numero, externalId: plan.externalId, amount: plan.amount } };
   if (status === 400 || status === 404) return { http: 422, body: { ok: false, error: msg || 'O faturamento recusou esta nota. Confira os dados.' } };
@@ -175,9 +265,11 @@ export async function handleBilling(req: IncomingMessage & { body?: unknown }, r
       return send(res, 400, { ok: false, error: 'Pedido inválido.' });
     }
 
-    const status = await deps.orderStatus(token, plan.orderId);
-    if (status === null) return send(res, 404, { ok: false, error: `OS ${plan.orderId} não encontrada.` });
-    if (status !== 'Pronto' && status !== 'Entregue') {
+    const found = await deps.orderStatus(token, plan.orderId);
+    if (found === null) return send(res, 404, { ok: false, error: `OS ${plan.orderId} não encontrada.` });
+    if (plan.tipo === 'orcamento') {
+      if (!orderApprovedForQuote(found)) return send(res, 409, { ok: false, error: 'Só é possível enviar o orçamento ao faturamento depois que o cliente aprovar.' });
+    } else if (found.status !== 'Pronto' && found.status !== 'Entregue') {
       return send(res, 409, { ok: false, error: 'Só é possível enviar ao faturamento uma OS pronta ou entregue.' });
     }
 
@@ -211,10 +303,10 @@ const productionDeps = (): BillingDeps => {
       return { role: typeof r === 'string' ? r : '' };
     },
     orderStatus: async (token, orderId) => {
-      const r = await fetch(`${base}/rest/v1/service_orders?id=eq.${encodeURIComponent(orderId)}&select=status`, { headers: headers(token) });
+      const r = await fetch(`${base}/rest/v1/service_orders?id=eq.${encodeURIComponent(orderId)}&select=status,approved_at`, { headers: headers(token) });
       if (!r.ok) return null;
       const rows = await r.json();
-      return Array.isArray(rows) && rows[0] ? String(rows[0].status) : null;
+      return Array.isArray(rows) && rows[0] ? { status: String(rows[0].status), approved: !!rows[0].approved_at } : null;
     },
     forward: async (method, url, secret, body) => {
       const ctrl = new AbortController();

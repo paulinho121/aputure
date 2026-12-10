@@ -382,6 +382,19 @@ Object.assign(fake.rpcHandlers, {
     if (!['admin', 'tecnico', 'atendente'].includes(T.profiles.find((p) => p.id === me)?.role)) return fail('Não autorizado');
     const o = T.service_orders.find((x) => x.id === a.p_order_id);
     if (!o) return fail(`OS ${a.p_order_id} não encontrada`);
+    if (a.p_tipo === 'orcamento') {
+      const approved = ['Aguardando Manutenção', 'Em Reparo', 'Pronto', 'Entregue'].includes(o.status) || (o.status === 'Aguardando Peça' && o.approved_at);
+      if (!approved) return fail('Só é possível enviar o orçamento ao faturamento depois que o cliente aprovar');
+      const prev = T.billing_submissions.find((s) => s.external_id === a.p_external_id);
+      if (prev) {
+        Object.assign(prev, { amount: a.p_amount, sent_at: stamp(), sent_by_name: ACTOR, revisions: (prev.revisions ?? 1) + 1 });
+        log('service', a.p_order_id, 'billing', `Orçamento atualizado no faturamento (revisão ${prev.revisions})`);
+        return ok(null);
+      }
+      T.billing_submissions.push({ id: `bs-${seq++}`, order_id: a.p_order_id, tipo: 'orcamento', external_id: a.p_external_id, numero: null, amount: a.p_amount, duplicate: false, revisions: 1, note: null, sent_by_name: ACTOR, sent_at: stamp() });
+      log('service', a.p_order_id, 'billing', 'Orçamento enviado ao faturamento');
+      return ok(null);
+    }
     if (!['Pronto', 'Entregue'].includes(o.status)) return fail('Só é possível enviar ao faturamento uma OS pronta ou entregue');
     if (!T.billing_submissions.some((s) => s.external_id === a.p_external_id)) {
       T.billing_submissions.push({

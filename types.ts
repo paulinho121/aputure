@@ -118,12 +118,14 @@ export interface ServiceOrder {
 export interface BillingSubmission {
   id: string;
   orderId: string;
-  tipo: 'nfe_pecas' | 'nfse_servico';
+  tipo: 'nfe_pecas' | 'nfse_servico' | 'orcamento';
   externalId: string;
   numero?: string;
   amount?: number;
   /** O faturamento já tinha recebido esta nota (resposta "duplicado"). */
   duplicate: boolean;
+  /** Orçamento: quantas vezes foi enviado (reenviar substitui o anterior no faturamento). */
+  revisions?: number;
   sentByName?: string;
   sentAt: string;
 }
