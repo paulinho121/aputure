@@ -210,7 +210,7 @@ export function interpretUpstream(status: number, json: any, plan: BillingPlan):
   if (status === 409) return { http: 200, body: { ok: true, duplicado: true, tipo: plan.tipo, numero: plan.numero, externalId: plan.externalId, amount: plan.amount } };
   if (status === 400 || status === 404) return { http: 422, body: { ok: false, error: msg || 'O faturamento recusou esta nota. Confira os dados.' } };
   if (status === 401) return { http: 502, body: { ok: false, error: 'O faturamento não aceitou o segredo da integração. Avise o administrador.' } };
-  return { http: 502, body: { ok: false, error: 'O faturamento está indisponível agora. Tente novamente em instantes.' } };
+  return { http: 502, body: { ok: false, error: `O faturamento respondeu ${status} e não aceitou o envio agora. Tente novamente em instantes; se repetir, avise o administrador.` } };
 }
 
 // ---------- Handler ----------
@@ -245,8 +245,12 @@ export async function handleBilling(req: IncomingMessage & { body?: unknown }, r
     if (!who) return send(res, 401, { ok: false, error: 'Sessão expirada. Entre novamente.' });
     if (!STAFF.includes(who.role)) return send(res, 403, { ok: false, error: 'Seu perfil não pode enviar ao faturamento.' });
 
-    const { url, secret } = deps.config;
+    // Valores colados na Vercel costumam vir com espaço ou quebra de linha: sem limpar, o envio falha antes de sair daqui.
+    const url = deps.config.url?.trim();
+    const secret = deps.config.secret?.trim();
     if (!url || !secret) return send(res, 503, { ok: false, error: 'Integração com o faturamento não configurada. Avise o administrador.' });
+    if (!/^https:\/\/\S+$/.test(url)) return send(res, 503, { ok: false, error: 'FATURAMENTO_AT_URL precisa começar com https:// e não pode ter espaços. Corrija na Vercel e faça um novo deploy.' });
+    if (!/^[\x21-\x7e]+$/.test(secret)) return send(res, 503, { ok: false, error: 'FATURAMENTO_AT_SECRET tem espaço, quebra de linha ou caractere inválido. Cole só o valor, de novo, na Vercel e faça um novo deploy.' });
 
     // Teste de conexão (não cria nada): só o administrador.
     if (method === 'GET') {
@@ -275,9 +279,15 @@ export async function handleBilling(req: IncomingMessage & { body?: unknown }, r
 
     let up: { status: number; json: any };
     try { up = await deps.forward('POST', url, secret, plan.upstream); }
-    catch { return send(res, 502, { ok: false, error: 'O faturamento está indisponível agora. Tente novamente em instantes.' }); }
+    catch (err: any) {
+      // Registra só o tipo da falha (nunca a mensagem inteira: ela pode citar cabeçalhos).
+      const why = String(err?.cause?.code || err?.name || 'erro');
+      console.error('[faturamento] não consegui chamar o faturamento:', why, 'host:', new URL(url).host);
+      return send(res, 502, { ok: false, error: `Não consegui falar com o faturamento (${why}). Tente novamente em instantes; se repetir, avise o administrador.` });
+    }
 
     const out = interpretUpstream(up.status, up.json, plan);
+    if (out.http >= 500) console.error('[faturamento] resposta inesperada:', up.status, JSON.stringify(up.json ?? null).slice(0, 200));
     return send(res, out.http, out.body);
   } catch {
     return send(res, 500, { ok: false, error: 'Erro inesperado ao enviar ao faturamento.' });

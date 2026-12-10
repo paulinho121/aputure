@@ -279,3 +279,30 @@ describe('orçamento: montagem a partir da OS (navegador)', () => {
     expect(canSendQuote({ status: 'Em Reparo', approvedAt: '2026-12-10', serviceType: 'Warranty' } as any)).toBe(false);
   });
 });
+
+describe('função /api/faturamento: configuração e falhas de rede (502)', () => {
+  it('limpa espaços e quebras de linha do segredo e da URL colados na Vercel', async () => {
+    const r = await call({ config: { url: ' https://fat.example/api/assistencia-nota\n', secret: 'S3CRET\n' } }, { body: nfseBody });
+    expect(r.status).toBe(200);
+    expect(r.forwarded[0]).toMatchObject({ u: 'https://fat.example/api/assistencia-nota', s: 'S3CRET' });
+  });
+
+  it('segredo ou URL inválidos viram aviso claro (503), sem tentar o envio', async () => {
+    const a = await call({ config: { url: 'https://fat.example/x', secret: 'abc def' } }, { body: nfseBody });
+    expect(a.status).toBe(503); expect(a.json.error).toMatch(/FATURAMENTO_AT_SECRET/); expect(a.forwarded).toHaveLength(0);
+    const b = await call({ config: { url: 'faturamento.example/x', secret: 'abc' } }, { body: nfseBody });
+    expect(b.status).toBe(503); expect(b.json.error).toMatch(/FATURAMENTO_AT_URL/);
+    const c = await call({ config: { url: 'http://fat.example/x', secret: 'abc' } }, { body: nfseBody });
+    expect(c.status).toBe(503);
+  });
+
+  it('falha de rede mostra o motivo (sem expor nada sensível) e resposta estranha mostra o status', async () => {
+    const down = await call({ forward: async () => { throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } }); } }, { body: nfseBody });
+    expect(down.status).toBe(502);
+    expect(down.json.error).toMatch(/ENOTFOUND/);
+    expect(JSON.stringify(down.json)).not.toContain('S3CRET');
+    const odd = await call({ forward: async () => ({ status: 503, json: {} }) }, { body: nfseBody });
+    expect(odd.status).toBe(502);
+    expect(odd.json.error).toMatch(/respondeu 503/);
+  });
+});
