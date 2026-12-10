@@ -1,3 +1,4 @@
+import { normalizeNcm } from './ncm';
 import type {
   Brand, Client, OrderStatus, Part, PurchaseOrder, ServiceOrder, ServiceOrderItem, Settings,
 } from '../types';
@@ -15,6 +16,9 @@ export const partFromRow = (p: Row): Part => ({
   id: p.id,
   name: p.name || 'Sem nome',
   code: p.code || 'S/C',
+  skuManufacturer: p.sku_manufacturer || undefined,
+  ncm: p.ncm || undefined,
+  cost: num(p.cost),
   brandId: p.brand_id,
   category: p.category || 'Geral',
   quantity: num(p.quantity),
@@ -29,6 +33,8 @@ export const partFromRow = (p: Row): Part => ({
 export const partToRow = (p: Partial<Part>) => ({
   name: p.name,
   code: p.code,
+  sku_manufacturer: p.skuManufacturer?.trim() || null,
+  ncm: normalizeNcm(p.ncm) || null,
   category: p.category,
   quantity: p.quantity,
   min_stock: p.minStock,
@@ -40,7 +46,16 @@ export const partToRow = (p: Partial<Part>) => ({
   units_per_package: p.unitsPerPackage || 1,
 });
 
-/** Subconjunto aceito em esquemas antigos (sem manufacturer/units_per_package). */
+/**
+ * Gravação de uma peça JÁ cadastrada: sem o saldo. O saldo só muda por movimentação
+ * (baixa na OS, recebimento, ajuste, contagem), nunca por edição do cadastro.
+ */
+export const partToUpdateRow = (p: Partial<Part>) => {
+  const { quantity: _quantity, ...row } = partToRow(p);
+  return row;
+};
+
+/** Subconjunto aceito em esquemas antigos (sem manufacturer/units_per_package/SKU/NCM). */
 export const partToLegacyRow = (p: Partial<Part>) => ({
   name: p.name,
   code: p.code,
@@ -53,7 +68,7 @@ export const partToLegacyRow = (p: Partial<Part>) => ({
 });
 
 export const isMissingNewPartColumns = (message: string) =>
-  /column "(manufacturer|units_per_package)" does not exist/.test(message);
+  /column "(manufacturer|units_per_package|sku_manufacturer|ncm|cost)" does not exist/.test(message);
 
 // ---------- Marcas ----------
 export const brandFromRow = (b: Row): Brand => ({ id: b.id, name: b.name, logoUrl: b.logo_url });
@@ -105,7 +120,7 @@ export const groupItemsBy = (rows: Row[] | null | undefined, key: string): Map<s
   const map = new Map<string, ServiceOrderItem[]>();
   for (const r of rows ?? []) {
     const list = map.get(r[key]) ?? [];
-    list.push({ partId: r.part_id, quantity: r.quantity, unitPrice: num(r.unit_price) });
+    list.push({ partId: r.part_id, quantity: r.quantity, unitPrice: num(r.unit_price), consumedQty: num(r.consumed_qty) });
     map.set(r[key], list);
   }
   return map;

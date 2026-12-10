@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
-import { Search, Plus, AlertCircle, Filter, Package, Settings, Database, LayoutGrid, List as ListIcon, Edit2, Trash2, CheckSquare, Square, X, History, ClipboardList } from 'lucide-react';
+import { Search, Plus, AlertCircle, Filter, Package, Settings, Database, LayoutGrid, List as ListIcon, Edit2, Trash2, CheckSquare, Square, X, History, ClipboardList, PackagePlus, SlidersHorizontal } from 'lucide-react';
 import { Part } from '../types';
 import InventoryMaintenance from '../components/inventory/InventoryMaintenance';
 import { toast, confirmAction, ModalShell } from '../components/ui';
@@ -9,6 +10,8 @@ import { can } from '../lib/permissions';
 import { availabilityOf, reservedByPart, type StockLevel } from '../lib/stock';
 import { StockMovementsModal } from '../components/inventory/StockMovementsModal';
 import { StockCountModal } from '../components/inventory/StockCountModal';
+import { AdjustStockModal } from '../components/inventory/AdjustStockModal';
+import { formatNcm, ncmError, normalizeNcm } from '../lib/ncm';
 
 const LEVEL_TEXT: Record<StockLevel, string> = { ok: 'text-ink-2', low: 'text-amber-700', short: 'text-red-600', out: 'text-red-600' };
 const LEVEL_LABEL: Record<StockLevel, string> = { ok: '', low: 'Estoque baixo', short: 'Reservas passam do saldo', out: 'Sem estoque' };
@@ -30,7 +33,7 @@ const emptyBulkEdit: BulkEditState = {
 };
 
 const Inventory = () => {
-  const { user, parts, orders, purchaseOrders, addPart, updatePart, deletePart, bulkDeleteParts, bulkUpdateParts, refreshParts, brands, addBrand } = useApp();
+  const { user, parts, orders, purchaseOrders, addPart, updatePart, deletePart, bulkDeleteParts, bulkUpdateParts, refreshParts, brands, addBrand, adjustStock } = useApp();
   const [activeTab, setActiveTab] = useState<'list' | 'maintenance'>('list');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('list');
   const [manufacturerFilter, setManufacturerFilter] = useState<string>('all'); // Add filter state
@@ -43,6 +46,8 @@ const Inventory = () => {
 
   const canDelete = can(user, 'delete');
   const canCount = can(user, 'inventory.adjust');
+  const canReceive = can(user, 'stock.receive');
+  const [adjustPart, setAdjustPart] = useState<Part | null>(null);
   const [alertsOnly, setAlertsOnly] = useState(false);
   const [movementsPart, setMovementsPart] = useState<Part | null>(null);
   const [showCount, setShowCount] = useState(false);
@@ -59,7 +64,10 @@ const Inventory = () => {
     const search = searchTerm.toLowerCase();
     const name = p.name?.toLowerCase() || '';
     const code = p.code?.toLowerCase() || '';
-    const matchesSearch = name.includes(search) || code.includes(search);
+    const sku = p.skuManufacturer?.toLowerCase() || '';
+    const ncmDigits = normalizeNcm(searchTerm);
+    const matchesSearch = name.includes(search) || code.includes(search) || sku.includes(search)
+      || (ncmDigits.length >= 4 && (p.ncm || '').startsWith(ncmDigits));
     if (alertsOnly && availabilityOf(p, reserved).level === 'ok') return false;
 
     if (manufacturerFilter === 'all') return matchesSearch;
@@ -146,6 +154,8 @@ const Inventory = () => {
     setFormData({
       name: '',
       code: '',
+      skuManufacturer: '',
+      ncm: '',
       category: '',
       quantity: 0,
       minStock: 0,
@@ -160,24 +170,24 @@ const Inventory = () => {
 
   const handleOpenEdit = (part: Part) => {
     setIsEditing(true);
-    setFormData({ ...part });
+    setFormData({ ...part, skuManufacturer: part.skuManufacturer ?? '', ncm: formatNcm(part.ncm) });
     setShowModal(true);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.name || !formData.code) return;
+    if (!formData.name || !formData.code?.trim()) return;
+    const ncmProblem = ncmError(formData.ncm);
+    if (ncmProblem) { toast.error(ncmProblem); return; }
 
-    if (isEditing && formData.id) {
-      await updatePart(formData as Part);
-    } else {
-      await addPart({
-        ...formData as Part,
-        id: crypto.randomUUID(), // Valid UUID format for temporary ID
-        imageUrl: formData.imageUrl || 'https://picsum.photos/200'
-      });
-    }
-    setShowModal(false);
+    const clean = { ...formData, code: formData.code.trim(), skuManufacturer: formData.skuManufacturer?.trim() || undefined, ncm: normalizeNcm(formData.ncm) || undefined } as Part;
+    const sameSku = parts.find((p) => p.id !== clean.id && p.code.trim().toLowerCase() === clean.code.toLowerCase());
+    if (sameSku) { toast.error(`O SKU interno "${clean.code}" já é da peça "${sameSku.name}".`); return; }
+
+    const ok = isEditing && clean.id
+      ? await updatePart(clean)
+      : await addPart({ ...clean, id: crypto.randomUUID(), imageUrl: clean.imageUrl || 'https://picsum.photos/200' });
+    if (ok) setShowModal(false);
   };
 
   return (
@@ -268,6 +278,16 @@ const Inventory = () => {
                 Nova Peça
               </button>
 
+              {canReceive && (
+                <Link
+                  to="/receiving"
+                  className="bg-surface hover:bg-surface-2 text-ink-2 px-4 py-2 rounded-lg flex items-center justify-center gap-2 transition-colors border border-line-strong w-full sm:w-auto"
+                >
+                  <PackagePlus size={18} />
+                  Receber mercadoria
+                </Link>
+              )}
+
               <button
                 onClick={() => {
                   const name = prompt('Nome da nova marca:');
@@ -287,7 +307,7 @@ const Inventory = () => {
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" size={18} />
               <input
                 type="text"
-                placeholder="Buscar por nome, código ou categoria..."
+                placeholder="Buscar por nome, SKU interno, SKU do fabricante ou NCM..."
                 className="w-full pl-10 pr-4 py-2 border border-line rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
@@ -374,7 +394,12 @@ const Inventory = () => {
                           </div>
                         )}
                       </div>
-                      <p className="text-xs font-mono text-muted mb-2">{part.code}</p>
+                      <p className="text-xs font-mono text-muted">{part.code}</p>
+                      <p className="mb-2 text-[11px] text-muted">
+                        {part.skuManufacturer && <>Fab. <span className="font-mono">{part.skuManufacturer}</span></>}
+                        {part.skuManufacturer && part.ncm && ' · '}
+                        {part.ncm && <>NCM {formatNcm(part.ncm)}</>}
+                      </p>
                       <div className="flex items-center justify-between mt-2">
                         <span className="text-sm text-ink-2 bg-surface-2 px-2 py-1 rounded-md">
                           Loc: {part.location}
@@ -421,7 +446,7 @@ const Inventory = () => {
             </div>
           ) : (
             <div className="bg-surface rounded-xl shadow-sm border border-line overflow-x-auto">
-              <table className="w-full text-left min-w-[640px]">
+              <table className="w-full text-left min-w-[980px]">
                 <thead className="bg-surface-2 text-muted text-xs uppercase font-semibold">
                   <tr>
                     <th className="px-4 md:px-6 py-3 w-10">
@@ -434,7 +459,9 @@ const Inventory = () => {
                       />
                     </th>
                     <th className="px-4 md:px-6 py-3">Peça</th>
-                    <th className="px-4 md:px-6 py-3">Código</th>
+                    <th className="px-4 md:px-6 py-3">SKU interno</th>
+                    <th className="px-4 md:px-6 py-3">SKU fabricante</th>
+                    <th className="px-4 md:px-6 py-3">NCM</th>
                     <th className="px-4 md:px-6 py-3">Localização</th>
                     <th className="px-4 md:px-6 py-3 text-right">Preço</th>
                     <th className="px-4 md:px-6 py-3 text-right">Qtd</th>
@@ -455,10 +482,12 @@ const Inventory = () => {
                       <td className="px-4 md:px-6 py-4">
                         <div className="flex items-center gap-3">
                           <img src={part.imageUrl} alt="" className="w-8 h-8 rounded object-cover bg-line" />
-                          <span className="font-medium text-ink">{part.name}</span>
+                          <span className="font-medium text-ink min-w-[10rem]">{part.name}</span>
                         </div>
                       </td>
-                      <td className="px-4 md:px-6 py-4 text-sm font-mono text-ink-2">{part.code}</td>
+                      <td className="px-4 md:px-6 py-4 text-sm font-mono text-ink-2 whitespace-nowrap">{part.code}</td>
+                      <td className="px-4 md:px-6 py-4 text-sm font-mono text-ink-2 whitespace-nowrap">{part.skuManufacturer || <span className="text-muted">—</span>}</td>
+                      <td className="px-4 md:px-6 py-4 text-sm font-mono text-ink-2 whitespace-nowrap">{part.ncm ? formatNcm(part.ncm) : <span className="text-muted">—</span>}</td>
                       <td className="px-4 md:px-6 py-4 text-sm text-ink-2">{part.location}</td>
                       <td className="px-4 md:px-6 py-4 text-sm text-ink-2 text-right">{brl(part.price)}</td>
                       <td className={`px-4 md:px-6 py-4 text-sm font-bold text-right ${LEVEL_TEXT[availabilityOf(part, reserved).level]}`}>
@@ -508,6 +537,7 @@ const Inventory = () => {
         <InventoryMaintenance onUpdate={refreshParts} />
       )}
 
+      <AdjustStockModal part={adjustPart} onClose={() => setAdjustPart(null)} onSave={adjustStock} />
       <StockMovementsModal part={movementsPart} onClose={() => setMovementsPart(null)} />
       <StockCountModal open={showCount} onClose={() => setShowCount(false)} parts={filteredParts} onApplied={refreshParts} />
 
@@ -522,8 +552,24 @@ const Inventory = () => {
                   <input required type="text" className="w-full p-2 border rounded-lg" value={formData.name} onChange={e => setFormData({ ...formData, name: e.target.value })} />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-ink-2 mb-1">Código (SKU)</label>
-                  <input required type="text" className="w-full p-2 border rounded-lg" value={formData.code} onChange={e => setFormData({ ...formData, code: e.target.value })} />
+                  <label htmlFor="part-sku" className="block text-sm font-medium text-ink-2 mb-1">SKU interno <span className="text-red-600" aria-hidden>*</span></label>
+                  <input id="part-sku" required type="text" className="w-full p-2 border rounded-lg font-mono" value={formData.code} onChange={e => setFormData({ ...formData, code: e.target.value })} />
+                  <p className="mt-1 text-xs text-muted">Código da casa — não repete.</p>
+                </div>
+                <div>
+                  <label htmlFor="part-sku-fab" className="block text-sm font-medium text-ink-2 mb-1">SKU do fabricante</label>
+                  <input id="part-sku-fab" type="text" className="w-full p-2 border rounded-lg font-mono" value={formData.skuManufacturer ?? ''} onChange={e => setFormData({ ...formData, skuManufacturer: e.target.value })} />
+                  <p className="mt-1 text-xs text-muted">Como a Aputure/Astera chama a peça.</p>
+                </div>
+                <div>
+                  <label htmlFor="part-ncm" className="block text-sm font-medium text-ink-2 mb-1">NCM</label>
+                  <input
+                    id="part-ncm" type="text" inputMode="numeric" placeholder="0000.00.00" maxLength={10}
+                    aria-invalid={!!ncmError(formData.ncm)} aria-describedby="part-ncm-note"
+                    className={`w-full p-2 border rounded-lg font-mono ${ncmError(formData.ncm) ? 'border-red-500' : ''}`}
+                    value={formData.ncm ?? ''} onChange={e => setFormData({ ...formData, ncm: formatNcm(e.target.value) })}
+                  />
+                  <p id="part-ncm-note" className={`mt-1 text-xs ${ncmError(formData.ncm) ? 'text-red-600' : 'text-muted'}`}>{ncmError(formData.ncm) || '8 dígitos, usado na nota fiscal.'}</p>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-ink-2 mb-1">Categoria</label>
@@ -559,10 +605,30 @@ const Inventory = () => {
                     onChange={e => setFormData({ ...formData, unitsPerPackage: parseInt(e.target.value) })}
                   />
                 </div>
-                <div>
-                  <label className="block text-sm font-medium text-ink-2 mb-1">Quantidade</label>
-                  <input required type="number" className="w-full p-2 border rounded-lg" value={formData.quantity} onChange={e => setFormData({ ...formData, quantity: parseInt(e.target.value) })} />
-                </div>
+                {isEditing ? (
+                  <div>
+                    <span className="block text-sm font-medium text-ink-2 mb-1">Saldo em estoque</span>
+                    <div className="flex items-center gap-2">
+                      <span className="flex-1 rounded-lg border border-line bg-surface-2 p-2 font-semibold text-ink" aria-label="Saldo atual">{formData.quantity} un</span>
+                      {canCount && (
+                        <button
+                          type="button"
+                          onClick={() => { const p = parts.find((x) => x.id === formData.id); if (p) { setShowModal(false); setAdjustPart(p); } }}
+                          className="flex items-center gap-1 rounded-lg border border-line-strong px-3 py-2 text-sm text-ink-2 hover:bg-surface-2"
+                        >
+                          <SlidersHorizontal size={14} aria-hidden /> Ajustar
+                        </button>
+                      )}
+                    </div>
+                    <p className="mt-1 text-xs text-muted">O saldo muda por recebimento, uso na OS, venda ou ajuste com motivo.</p>
+                  </div>
+                ) : (
+                  <div>
+                    <label htmlFor="part-qty" className="block text-sm font-medium text-ink-2 mb-1">Saldo inicial</label>
+                    <input id="part-qty" required type="number" min={0} className="w-full p-2 border rounded-lg" value={formData.quantity} onChange={e => setFormData({ ...formData, quantity: Math.max(0, parseInt(e.target.value) || 0) })} />
+                    <p className="mt-1 text-xs text-muted">Para entrada de compra, prefira “Receber mercadoria”.</p>
+                  </div>
+                )}
                 <div>
                   <label className="block text-sm font-medium text-ink-2 mb-1">Estoque Mínimo</label>
                   <input required type="number" className="w-full p-2 border rounded-lg" value={formData.minStock} onChange={e => setFormData({ ...formData, minStock: parseInt(e.target.value) })} />

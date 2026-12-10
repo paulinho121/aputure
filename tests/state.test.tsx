@@ -45,7 +45,7 @@ describe('carga e logout', () => {
     const { result } = await mount();
     expect(result.current.parts).toHaveLength(1);
     expect(result.current.clients).toHaveLength(1);
-    expect(result.current.orders[0].items).toEqual([{ partId: 'p1', quantity: 2, unitPrice: 100 }]);
+    expect(result.current.orders[0].items).toEqual([{ partId: 'p1', quantity: 2, unitPrice: 100, consumedQty: 0 }]);
 
     await act(async () => { await result.current.logout(); });
     await waitFor(() => expect(result.current.user).toBeNull());
@@ -64,13 +64,46 @@ describe('carga e logout', () => {
 });
 
 describe('ordens de serviço', () => {
-  it('em status que consome peças: troca itens, baixa estoque e atualiza peças', async () => {
+  it('mudar de status não baixa estoque: a baixa é por peça confirmada na bancada', async () => {
     const { result } = await mount();
     let ok = false;
     await act(async () => { ok = await result.current.updateOrder(order({ status: OrderStatus.IN_REPAIR })); });
     expect(ok).toBe(true);
-    expect(fake.rpcCalls.map((c) => c.name)).toEqual(['replace_service_order_items', 'deduct_service_order_stock']);
+    expect(fake.rpcCalls.map((c) => c.name)).toEqual(['replace_service_order_items']);
     expect(fake.rpcCalls[0].args).toEqual({ p_order_id: 'OS-2026-0001', p_items: [{ part_id: 'p1', quantity: 2, unit_price: 100 }] });
+  });
+
+  it('confirmar peça usada: chama o banco e recarrega a OS e o saldo', async () => {
+    const { result } = await mount();
+    fake.rpcHandlers.confirm_part_usage = () => {
+      fake.tables.parts[0].quantity = 8;
+      fake.tables.service_order_items[0].consumed_qty = 2;
+      return { data: 8, error: null };
+    };
+    let ok = false;
+    await act(async () => { ok = await result.current.confirmPartUsage('OS-2026-0001', 'p1', 2); });
+    expect(ok).toBe(true);
+    expect(fake.rpcCalls.at(-1)).toEqual({ name: 'confirm_part_usage', args: { p_order_id: 'OS-2026-0001', p_part_id: 'p1', p_qty: 2 } });
+    await waitFor(() => expect(result.current.parts[0].quantity).toBe(8));
+    expect(result.current.orders[0].items[0].consumedQty).toBe(2);
+  });
+
+  it('confirmar sem saldo: mostra o erro do banco, devolve false e recarrega o que vale', async () => {
+    const { result } = await mount();
+    const err = vi.spyOn(toast, 'error');
+    fake.failOn({ rpc: 'confirm_part_usage', message: 'Saldo insuficiente de Fonte (F1): saldo 0, precisa de 2' });
+    let ok = true;
+    await act(async () => { ok = await result.current.confirmPartUsage('OS-2026-0001', 'p1', 2); });
+    expect(ok).toBe(false);
+    expect(err).toHaveBeenCalledWith(expect.stringContaining('Saldo insuficiente'));
+  });
+
+  it('desfazer confirmação e confirmar todas usam as funções do banco', async () => {
+    const { result } = await mount();
+    await act(async () => { await result.current.unconfirmPartUsage('OS-2026-0001', 'p1', 1, ' peça errada '); });
+    await act(async () => { await result.current.confirmAllPartUsage('OS-2026-0001'); });
+    expect(fake.rpcCalls.map((c) => c.name)).toEqual(['unconfirm_part_usage', 'confirm_all_part_usage']);
+    expect(fake.rpcCalls[0].args).toEqual({ p_order_id: 'OS-2026-0001', p_part_id: 'p1', p_qty: 1, p_note: 'peça errada' });
   });
 
   it('em "Aguardando Aprovação" não baixa estoque nem recarrega as peças', async () => {
@@ -90,8 +123,7 @@ describe('ordens de serviço', () => {
     expect(upd.payload.discount).toBe(10);
   });
 
-  it('já baixada: não chama a baixa de novo', async () => {
-    fake.tables.service_orders[0].stock_deducted = true;
+  it('concluir a OS não chama baixa nenhuma (o banco exige as peças confirmadas)', async () => {
     const { result } = await mount();
     await act(async () => { await result.current.updateOrder(order({ status: OrderStatus.COMPLETED })); });
     expect(fake.rpcCalls.map((c) => c.name)).toEqual(['replace_service_order_items']);
@@ -209,9 +241,12 @@ describe('estoque', () => {
       ]);
     });
     expect(res).toEqual({ success: 2, created: 1, errors: [] });
-    expect(fake.tables.parts.find((p) => p.id === 'p1')!.quantity).toBe(15); // 10 + 3 + 2
-    const novo = fake.tables.parts.find((p) => p.code === 'NOVO')!;
-    expect(novo).toMatchObject({ name: 'Cabo', quantity: 7, price: 9, category: 'Importado (XML)' });
+    // vira UM recebimento: códigos repetidos somados, existente por part_id e novo por new_part
+    const call = fake.rpcCalls.find((c) => c.name === 'receive_goods')!;
+    expect(call.args.p_items).toEqual([
+      { part_id: 'p1', qty: 5, unit_cost: null },
+      { new_part: expect.objectContaining({ name: 'Cabo', code: 'NOVO', price: 9 }), qty: 7, unit_cost: 9 },
+    ]);
   });
 
   it('exclusão em massa remove só as escolhidas', async () => {

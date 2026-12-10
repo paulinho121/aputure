@@ -6,7 +6,7 @@ import {
   partToLegacyRow, partToRow, purchaseOrderFromRow, purchaseOrderToRow,
 } from '../../lib/mappers';
 import { fetchAll } from '../../lib/fetchAll';
-import { deductsStock, purchaseDeductsStock } from '../../lib/status';
+import { purchaseDeductsStock } from '../../lib/status';
 import { toast } from '../../components/ui/Toast';
 import type { Part, PurchaseOrder, ServiceOrder, ServiceOrderItem } from '../../types';
 import { loadFailed } from './loadError';
@@ -134,8 +134,6 @@ export function useOrdersState({ parts, fetchParts }: { parts: Part[]; fetchPart
   const updateOrder = useCallback(
     async (order: ServiceOrder): Promise<boolean> => {
       try {
-        const old = ordersRef.current.find((o) => o.id === order.id);
-
         const { error: orderError } = await supabase.from('service_orders').update(orderToRow(order)).eq('id', order.id);
         if (orderError) throw orderError;
 
@@ -147,15 +145,8 @@ export function useOrdersState({ parts, fetchParts }: { parts: Part[]; fetchPart
         });
         if (itemsError) throw itemsError;
 
-        // Ao entrar num status que consome peças, baixa o estoque (idempotente no banco).
-        if (deductsStock(order.status) && !old?.stockDeducted) {
-          const { error: stockError } = await supabase.rpc('deduct_service_order_stock', { p_order_id: order.id });
-          if (stockError) throw stockError;
-        }
-
+        // A OS não baixa estoque por mudar de status: a peça sai quando o técnico a confirma na bancada.
         await refreshOrder(order.id);
-        // O estoque só muda se a OS consome (ou já consumiu) peças.
-        if (deductsStock(order.status) || old?.stockDeducted) await fetchParts();
         return true;
       } catch (err) {
         console.error('Erro ao atualizar OS:', err);
@@ -163,11 +154,41 @@ export function useOrdersState({ parts, fetchParts }: { parts: Part[]; fetchPart
         return false;
       }
     },
-    [ensurePartsExist, refreshOrder, fetchParts],
+    [ensurePartsExist, refreshOrder],
   );
 
-  // A exclusão roda no banco numa transação: se a OS já tinha baixado peças,
-  // elas voltam ao estoque (a função devolve true nesse caso).
+  // ---------- Peças usadas na bancada ----------
+  // O saldo físico só muda aqui: o técnico confirma cada peça que de fato usou.
+  const stockCall = useCallback(
+    async (fn: string, args: Record<string, unknown>, orderId: string): Promise<boolean> => {
+      const { error } = await supabase.rpc(fn, args);
+      if (error) {
+        toast.error(errText(error));
+        await Promise.all([refreshOrder(orderId).catch(() => {}), fetchParts()]); // mostra o que está valendo no banco
+        return false;
+      }
+      await Promise.all([refreshOrder(orderId), fetchParts()]);
+      return true;
+    },
+    [refreshOrder, fetchParts],
+  );
+
+  const confirmPartUsage = useCallback(
+    (orderId: string, partId: string, qty: number) => stockCall('confirm_part_usage', { p_order_id: orderId, p_part_id: partId, p_qty: qty }, orderId),
+    [stockCall],
+  );
+  const confirmAllPartUsage = useCallback(
+    (orderId: string) => stockCall('confirm_all_part_usage', { p_order_id: orderId }, orderId),
+    [stockCall],
+  );
+  const unconfirmPartUsage = useCallback(
+    (orderId: string, partId: string, qty: number, note?: string) =>
+      stockCall('unconfirm_part_usage', { p_order_id: orderId, p_part_id: partId, p_qty: qty, p_note: note?.trim() || null }, orderId),
+    [stockCall],
+  );
+
+  // A exclusão roda no banco numa transação: o que a OS já tinha baixado (peças confirmadas)
+  // volta ao estoque (a função devolve true nesse caso).
   const deleteOrder = useCallback(async (orderId: string) => {
     try {
       // Os arquivos das fotos não somem sozinhos com a OS: guarda os caminhos para limpar o bucket depois.
@@ -273,6 +294,6 @@ export function useOrdersState({ parts, fetchParts }: { parts: Part[]; fetchPart
 
   return {
     orders, purchaseOrders, fetchOrders, fetchPurchaseOrders,
-    addOrder, updateOrder, deleteOrder, addPurchaseOrder, updatePurchaseOrder, deletePurchaseOrder, reset,
+    addOrder, updateOrder, deleteOrder, confirmPartUsage, confirmAllPartUsage, unconfirmPartUsage, addPurchaseOrder, updatePurchaseOrder, deletePurchaseOrder, reset,
   };
 }

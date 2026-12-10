@@ -14,17 +14,12 @@ export const IN_PROGRESS_STATUSES: OrderStatus[] = [
   OrderStatus.IN_REPAIR,
 ];
 
-/** Estados em que a OS já consome peças do estoque. */
-export const STOCK_DEDUCTING_STATUSES: OrderStatus[] = [
-  OrderStatus.IN_REPAIR,
-  OrderStatus.COMPLETED,
-  OrderStatus.DELIVERED,
-  OrderStatus.WAITING_PARTS,
-];
+/** Estados em que a OS só pode ficar com todas as peças confirmadas na bancada (o banco também exige). */
+export const REQUIRES_CONFIRMED_PARTS: OrderStatus[] = [OrderStatus.COMPLETED, OrderStatus.DELIVERED];
 
 export const isFinished = (s: string) => (FINISHED_STATUSES as string[]).includes(s);
 export const isInProgress = (s: string) => (IN_PROGRESS_STATUSES as string[]).includes(s);
-export const deductsStock = (s: string) => (STOCK_DEDUCTING_STATUSES as string[]).includes(s);
+export const requiresConfirmedParts = (s: string) => (REQUIRES_CONFIRMED_PARTS as string[]).includes(s);
 
 /** Ordem de Compra (venda de peças). */
 export const PURCHASE_STATUS = { PENDING: 'Pendente', PAID: 'Pago', DELIVERED: 'Entregue', CANCELED: 'Cancelado' } as const;

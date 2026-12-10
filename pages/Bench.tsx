@@ -18,7 +18,8 @@ import { can } from '../lib/permissions';
 import {
   addStep, applyTemplate, deleteStep, fetchSteps, fetchTemplates, groupByPhase, setStepDone, stepsProgress, updateStep,
 } from '../lib/workshop';
-import { availabilityOf, reservedByPart } from '../lib/stock';
+import { pendingSummary } from '../lib/stock';
+import { PartsUsage } from '../components/workshop/PartsUsage';
 import { cn } from '../lib/cn';
 
 const OPEN: OrderStatus[] = [OrderStatus.PENDING, OrderStatus.DIAGNOSING, OrderStatus.WAITING_APPROVAL, OrderStatus.WAITING_PARTS, OrderStatus.IN_REPAIR];
@@ -139,7 +140,7 @@ const StepRow = ({
 // Página
 // ---------------------------------------------------------------------------
 const Bench = () => {
-  const { user, orders, clients, parts, purchaseOrders, settings, updateOrder } = useApp();
+  const { user, orders, clients, parts, settings, updateOrder, confirmPartUsage, confirmAllPartUsage, unconfirmPartUsage } = useApp();
   const canWork = can(user, 'bench.work');
   const [params, setParams] = useSearchParams();
 
@@ -171,7 +172,6 @@ const Bench = () => {
   const client = order ? clients.find((c) => c.id === order.clientId) : undefined;
   const steps = (order && stepsByOrder[order.id]) || [];
   const progress = stepsProgress(steps);
-  const reserved = useMemo(() => reservedByPart(orders, purchaseOrders), [orders, purchaseOrders]);
 
   const select = (id: string | null) => {
     const next = new URLSearchParams(params);
@@ -286,6 +286,13 @@ const Bench = () => {
     if (to === OrderStatus.COMPLETED && progress.total > 0 && !progress.canFinish) {
       toast.error(`Faltam ${progress.requiredPending} etapa(s) obrigatória(s) para finalizar.`);
       return;
+    }
+    if (to === OrderStatus.COMPLETED) {
+      const missing = pendingSummary(order, parts);
+      if (missing) {
+        toast.error(`Confirme o uso das peças antes de concluir: ${missing}.`);
+        return;
+      }
     }
     setBusy(true);
     const ok = await updateOrder({ ...order, status: to });
@@ -464,28 +471,15 @@ const Bench = () => {
 
               <PhotoGallery orderId={order.id} photos={photos} steps={steps} canWork={canWork} onChanged={reloadPhotos} />
 
-              {/* Peças */}
-              {order.items.length > 0 && (
-                <Card>
-                  <CardHeader title="Peças do orçamento" description={order.stockDeducted ? 'Já baixadas do estoque' : 'Ainda reservadas — baixam do estoque quando o reparo começa'} />
-                  <CardBody>
-                    <ul className="divide-y divide-line/60 text-sm">
-                      {order.items.map((it) => {
-                        const part = parts.find((p) => p.id === it.partId);
-                        const av = part ? availabilityOf(part, reserved) : null;
-                        const short = !order.stockDeducted && av && (av.level === 'out' || av.level === 'short');
-                        return (
-                          <li key={it.partId} className="flex items-center justify-between gap-3 py-2">
-                            <span className="min-w-0 truncate text-ink">{it.quantity}× {part?.name ?? 'Peça removida do estoque'}</span>
-                            {short ? <Badge tone="danger"><AlertTriangle size={12} aria-hidden /> estoque insuficiente</Badge>
-                              : av && !order.stockDeducted ? <span className="text-xs text-muted">saldo {av.quantity}</span> : null}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </CardBody>
-                </Card>
-              )}
+              {/* Peças: a confirmação de uso é o que baixa o estoque */}
+              <PartsUsage
+                order={order}
+                parts={parts}
+                canWork={canWork}
+                onConfirm={(partId, qty) => confirmPartUsage(order.id, partId, qty).then((ok) => { if (ok) setTimelineKey((k) => k + 1); return ok; })}
+                onConfirmAll={() => confirmAllPartUsage(order.id).then((ok) => { if (ok) setTimelineKey((k) => k + 1); return ok; })}
+                onUndo={(partId, qty) => unconfirmPartUsage(order.id, partId, qty).then((ok) => { if (ok) setTimelineKey((k) => k + 1); return ok; })}
+              />
 
               {/* Laudo */}
               <Card>

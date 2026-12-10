@@ -1,8 +1,9 @@
 import { useCallback, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import {
-  brandFromRow, isMissingNewPartColumns, partFromRow, partToLegacyRow, partToRow,
+  brandFromRow, isMissingNewPartColumns, partFromRow, partToLegacyRow, partToRow, partToUpdateRow,
 } from '../../lib/mappers';
+import { receiveGoods, type ReceiptLine } from '../../lib/receiving';
 import { fetchAll } from '../../lib/fetchAll';
 import { toast } from '../../components/ui/Toast';
 import type { Brand, Part } from '../../types';
@@ -15,6 +16,8 @@ export interface QuantityUpdate {
   price?: number;
   brandId?: string;
   manufacturer?: string;
+  skuManufacturer?: string;
+  ncm?: string;
 }
 
 const PARTS_SELECT = '*, brands(id, name, logo_url)';
@@ -95,8 +98,8 @@ export function useInventoryState() {
   );
 
   /**
-   * Soma quantidades ao estoque por código (entrada de nota/XML). Códigos
-   * repetidos na lista são somados antes; o que não existe é cadastrado.
+   * Entrada em lote (XML/PDF de nota): vira um recebimento de mercadoria. Códigos repetidos são
+   * somados; o que ainda não existe é cadastrado. Cada lote de até 300 itens é um recebimento.
    */
   const bulkUpdateQuantities = useCallback(
     async (updates: QuantityUpdate[]) => {
@@ -110,63 +113,37 @@ export function useInventoryState() {
         byCode.set(u.code, prev ? { ...prev, quantity: prev.quantity + u.quantity } : { ...u });
       }
 
-      // 1) Quais códigos já existem (uma consulta por lote, não por item).
-      const existing = new Map<string, { id: string; quantity: number }[]>();
+      // Quais códigos (SKU interno) já existem — uma consulta por lote.
+      const existing = new Map<string, string>();
       for (const codes of chunk([...byCode.keys()], 200)) {
-        const { data, error } = await supabase.from('parts').select('id, code, quantity').in('code', codes);
+        const { data, error } = await supabase.from('parts').select('id, code').in('code', codes);
         if (error) {
           codes.forEach((c) => errors.push(`Erro em ${c}: ${error.message}`));
           codes.forEach((c) => byCode.delete(c));
           continue;
         }
-        for (const row of data ?? []) existing.set(row.code, [...(existing.get(row.code) ?? []), row]);
+        for (const row of data ?? []) existing.set(row.code, row.id);
       }
 
-      const toCreate: QuantityUpdate[] = [];
-      const toUpdate: { id: string; code: string; quantity: number }[] = [];
-      for (const [code, u] of byCode) {
-        const found = existing.get(code);
-        if (!found) toCreate.push(u);
-        else if (found.length > 1) errors.push(`Erro em ${code}: código duplicado no estoque`);
-        else toUpdate.push({ id: found[0].id, code, quantity: (found[0].quantity || 0) + u.quantity });
-      }
+      const lines: (ReceiptLine & { code: string; isNew: boolean })[] = [...byCode.entries()].map(([code, u], i) => {
+        const partId = existing.get(code);
+        return {
+          key: String(i), code, isNew: !partId, partId, qty: Math.round(u.quantity), unitCost: u.price || undefined,
+          newPart: partId ? undefined : {
+            name: u.name || 'Novo item (importação)', code, skuManufacturer: u.skuManufacturer, ncm: u.ncm,
+            brandId: u.brandId, manufacturer: u.manufacturer, category: 'Importado', price: u.price || 0, minStock: 5,
+          },
+        };
+      });
 
-      // 2) Atualizações em paralelo, em lotes pequenos.
-      for (const batch of chunk(toUpdate, 10)) {
-        await Promise.all(
-          batch.map(async ({ id, code, quantity }) => {
-            const { error } = await supabase.from('parts').update({ quantity }).eq('id', id);
-            if (error) errors.push(`Erro em ${code}: ${error.message}`);
-            else success++;
-          }),
-        );
-      }
-
-      // 3) Cadastro dos novos: em lote; se o lote falhar, item a item para saber qual falhou.
-      if (toCreate.length > 0) {
-        const rowOf = (u: QuantityUpdate) => ({
-          name: u.name || 'Novo item (XML)',
-          code: u.code,
-          quantity: u.quantity,
-          price: u.price || 0,
-          brand_id: u.brandId,
-          manufacturer: u.manufacturer,
-          category: 'Importado (XML)',
-          min_stock: 5,
-        });
-        const { error: batchError } = await supabase.from('parts').insert(toCreate.map(rowOf));
-        if (!batchError) {
-          created += toCreate.length;
-          success += toCreate.length;
-        } else {
-          for (const u of toCreate) {
-            const { error } = await supabase.from('parts').insert(rowOf(u));
-            if (error) errors.push(`Erro em ${u.code}: ${error.message}`);
-            else {
-              created++;
-              success++;
-            }
-          }
+      const today = new Date().toISOString().slice(0, 10);
+      for (const batch of chunk(lines, 300)) {
+        try {
+          await receiveGoods({ receivedOn: today, notes: 'Importação em lote (XML/PDF)' }, batch.filter((l) => l.qty >= 1));
+          success += batch.length;
+          created += batch.filter((l) => l.isNew).length;
+        } catch (err: any) {
+          batch.forEach((l) => errors.push(`Erro em ${l.code}: ${err.message}`));
         }
       }
 
@@ -176,10 +153,24 @@ export function useInventoryState() {
     [fetchParts],
   );
 
+  /** Ajuste manual do saldo: o motivo é obrigatório e fica no extrato. */
+  const adjustStock = useCallback(
+    async (partId: string, newQty: number, note: string): Promise<boolean> => {
+      const { error } = await supabase.rpc('adjust_stock', { p_part_id: partId, p_new_qty: newQty, p_note: note });
+      if (error) {
+        toast.error(error.message);
+        return false;
+      }
+      await fetchParts();
+      return true;
+    },
+    [fetchParts],
+  );
+
   const updatePart = useCallback(
     async (part: Part): Promise<boolean> => {
       setParts((prev) => prev.map((p) => (p.id === part.id ? part : p))); // otimista
-      const { error } = await supabase.from('parts').update(partToRow(part)).eq('id', part.id);
+      const { error } = await supabase.from('parts').update(partToUpdateRow(part)).eq('id', part.id);
       if (error) {
         console.error('Erro ao atualizar peça:', error);
         toast.error('Erro ao atualizar peça: ' + error.message);
@@ -248,7 +239,7 @@ export function useInventoryState() {
   }, []);
 
   return {
-    parts, brands, fetchParts, fetchBrands, addBrand, addPart, bulkAddParts, bulkUpdateQuantities,
+    parts, brands, fetchParts, fetchBrands, addBrand, addPart, bulkAddParts, bulkUpdateQuantities, adjustStock,
     updatePart, deletePart, bulkDeleteParts, bulkUpdateParts, reset,
   };
 }

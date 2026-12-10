@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { OrderStatus, type Part, type PurchaseOrder, type RepairStep, type ServiceOrder } from '../types';
 import { groupByPhase, parseTemplateText, stepsProgress, templateToText } from '../lib/workshop';
-import { availabilityOf, reservedByPart, stockAlerts } from '../lib/stock';
+import { availabilityOf, pendingSummary, reservedByPart, stockAlerts, usageRows } from '../lib/stock';
 import { buildMessage, normalizePhone, whatsappUrl } from '../lib/notifications';
 
 const step = (o: Partial<RepairStep>): RepairStep => ({
@@ -47,18 +47,30 @@ const order = (o: Partial<ServiceOrder>): ServiceOrder => ({
 });
 
 describe('reserva e disponibilidade', () => {
-  it('reserva só o que ainda não baixou: orçamento aberto e venda pendente', () => {
+  it('reserva só o que falta confirmar: OS abertas (menos o já baixado) e venda pendente', () => {
     const r = reservedByPart(
       [
-        order({ items: [{ partId: 'a', quantity: 2, unitPrice: 1 }] }),
-        order({ id: 'OS-2', status: OrderStatus.IN_REPAIR, items: [{ partId: 'a', quantity: 9, unitPrice: 1 }] }), // já baixa
-        order({ id: 'OS-3', status: OrderStatus.RETURN, items: [{ partId: 'a', quantity: 9, unitPrice: 1 }] }), // recusada
-        order({ id: 'OS-4', stockDeducted: true, items: [{ partId: 'a', quantity: 9, unitPrice: 1 }] }),
+        order({ items: [{ partId: 'a', quantity: 2, unitPrice: 1 }] }), // orçamento: reserva 2
+        order({ id: 'OS-2', status: OrderStatus.IN_REPAIR, items: [{ partId: 'a', quantity: 5, unitPrice: 1, consumedQty: 3 }] }), // em reparo: faltam 2
+        order({ id: 'OS-3', status: OrderStatus.RETURN, items: [{ partId: 'a', quantity: 9, unitPrice: 1 }] }), // devolvida: libera
+        order({ id: 'OS-4', status: OrderStatus.DELIVERED, items: [{ partId: 'a', quantity: 9, unitPrice: 1 }] }), // entregue: libera
+        order({ id: 'OS-5', status: OrderStatus.COMPLETED, items: [{ partId: 'a', quantity: 4, unitPrice: 1, consumedQty: 4 }] }), // tudo confirmado
       ],
       [{ id: 'OC-1', status: 'Pendente', stockDeducted: false, items: [{ partId: 'a', quantity: 1, unitPrice: 1 }] } as PurchaseOrder,
        { id: 'OC-2', status: 'Pago', stockDeducted: true, items: [{ partId: 'a', quantity: 5, unitPrice: 1 }] } as PurchaseOrder],
     );
-    expect(r.get('a')).toBe(3);
+    expect(r.get('a')).toBe(5); // 2 + 2 + 1
+  });
+  it('bancada: linhas por peça com pendência, saldo físico e bloqueio sem saldo', () => {
+    const rows = usageRows(
+      order({ items: [{ partId: 'a', quantity: 3, unitPrice: 1, consumedQty: 1 }, { partId: 'a', quantity: 1, unitPrice: 1 }, { partId: 'b', quantity: 2, unitPrice: 1 }, { partId: 'x', quantity: 1, unitPrice: 1 }] }),
+      [part('a', 5), part('b', 1)],
+    );
+    expect(rows.find((r) => r.partId === 'a')).toMatchObject({ qty: 4, consumed: 1, pending: 3, onHand: 5, enough: true });
+    expect(rows.find((r) => r.partId === 'b')).toMatchObject({ pending: 2, onHand: 1, enough: false });
+    expect(rows.find((r) => r.partId === 'x')).toMatchObject({ missing: true, enough: false });
+    expect(pendingSummary(order({ items: [{ partId: 'b', quantity: 2, unitPrice: 1 }] }), [part('b', 1)])).toBe('2× b');
+    expect(pendingSummary(order({ items: [{ partId: 'b', quantity: 2, unitPrice: 1, consumedQty: 2 }] }), [part('b', 1)])).toBe('');
   });
   it('classifica o nível e sugere reposição até 2× o mínimo', () => {
     const r = new Map([['b', 6]]);

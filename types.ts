@@ -18,7 +18,14 @@ export interface Brand {
 export interface Part {
   id: string;
   name: string;
+  /** SKU interno (código da casa): único no estoque. */
   code: string;
+  /** SKU do fabricante (o código que a Aputure/Astera/etc. usa). */
+  skuManufacturer?: string;
+  /** NCM, só os 8 dígitos. */
+  ncm?: string;
+  /** Custo médio (R$), calculado nos recebimentos. */
+  cost?: number;
   brandId?: string; // Link to Brand table
   category: string;
   quantity: number;
@@ -67,6 +74,8 @@ export interface ServiceOrderItem {
   partId: string;
   quantity: number;
   unitPrice: number;
+  /** Quanto já foi confirmado na bancada (e baixado do estoque). Só nas OS. */
+  consumedQty?: number;
 }
 
 export interface ServiceOrder {
@@ -264,4 +273,31 @@ export interface PartRequest {
   shippedAt?: string;
   receivedAt?: string;
   createdByName?: string;
+}
+
+/** Recebimento de mercadoria (entrada de estoque por nota fiscal). */
+export interface GoodsReceiptItem {
+  id: string;
+  partId?: string;
+  partName: string;
+  partCode?: string;
+  qty: number;
+  unitCost?: number;
+}
+
+export interface GoodsReceipt {
+  id: string;
+  number: string;
+  supplier?: string;
+  invoiceNumber?: string;
+  invoiceKey?: string;
+  receivedOn: string;
+  notes?: string;
+  totalCost: number;
+  createdByName?: string;
+  createdAt: string;
+  voidedAt?: string;
+  voidedByName?: string;
+  voidReason?: string;
+  items: GoodsReceiptItem[];
 }

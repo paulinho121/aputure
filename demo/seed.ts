@@ -32,8 +32,15 @@ const partDefs: [string, string, string, number, number, number, string, string]
   ['Bateria Titan', 'AS-BAT-TT', 'Energia', 10, 4, 640, 'E2-01', 'b4'],
   ['Parafuso M4 (kit 50)', 'GE-M4-50', 'Fixação', 90, 30, 15, 'F1-01', 'b1'],
 ];
+// NCM por categoria (valores de exemplo) e SKU do fabricante derivado do código interno.
+const NCM_BY_CATEGORY: Record<string, string> = {
+  Fonte: '85044090', 'Placa LED': '85395000', Display: '85371090', Conectores: '85366990', Óptica: '90021900',
+  Refrigeração: '84145990', Energia: '85076000', Controlador: '85371090', Mecânica: '76169900', Fixação: '73181500', Cabos: '85444900',
+};
 export const parts = partDefs.map(([name, code, category, quantity, min_stock, price, location, brand_id], i) => ({
-  id: `p${i + 1}`, name, code, category, quantity, min_stock, price, location, brand_id,
+  id: `p${i + 1}`, name, code: `MCI-${String(i + 1).padStart(4, '0')}`, sku_manufacturer: code, ncm: NCM_BY_CATEGORY[category as string] ?? '85299090',
+  cost: Math.round((price as number) * 0.62 * 100) / 100,
+  category, quantity, min_stock, price, location, brand_id,
   units_per_package: 1, image_url: null, manufacturer: null,
 }));
 
@@ -73,7 +80,11 @@ export const service_orders = orderDefs.map(([id, client_id, model, status, d, s
   tracking_token: `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
 }));
 export const service_order_items = orderDefs.flatMap(([id, , , , , , , , , , , items], i) =>
-  items.map(([part_id, quantity, unit_price], j) => ({ id: `soi-${i}-${j}`, service_order_id: id, part_id, quantity, unit_price: String(unit_price) })));
+  items.map(([part_id, quantity, unit_price], j) => ({
+    id: `soi-${i}-${j}`, service_order_id: id, part_id, quantity, unit_price: String(unit_price),
+    // Já confirmadas na bancada: OS concluídas/entregues e a que está em reparo há mais tempo; a OS-0013 fica por confirmar (para testar a bancada).
+    consumed_qty: ['Pronto', 'Entregue'].includes(orderDefs[i][3] as string) || (orderDefs[i][3] === 'Em Reparo' && id !== 'OS-2026-0013') ? quantity : 0,
+  })));
 
 export const purchase_orders = [
   { id: 'OC-2026-0001', client_id: 'c5', entry_date: ago(2), created_at: ago(2), status: 'Pendente', total_amount: 1330, payment_method: 'PIX', discount_percentage: 5, shipping_cost: 65, shipping_type: 'Transportadora', stock_deducted: false },
@@ -244,4 +255,18 @@ export const extra_movements = [
   out('mvx3', 'p5', -3, 'service_order', 'OS-2026-0012', 12), out('mvx4', 'p5', -2, 'service_order', 'OS-2026-0013', 4),
   out('mvx5', 'p19', -1, 'service_order', 'OS-2026-0013', 4), out('mvx6', 'p3', -1, 'manual', null, 8),
   out('mvx7', 'p5', 4, 'return', 'OS-2026-0020', 2),
+];
+
+// ---------- Fase 8: recebimento de mercadoria ----------
+const rcItem = (id: string, receipt_id: string, partId: string, qty: number, unit_cost: number) => {
+  const p = parts.find((x) => x.id === partId)!;
+  return { id, receipt_id, part_id: partId, part_name: p.name, part_code: p.code, qty, unit_cost };
+};
+export const goods_receipts = [
+  { id: 'gr1', number: 'ENT-2026-0001', supplier: 'Aputure Brasil', invoice_number: '48211', invoice_key: null, received_on: dateAgo(14), notes: 'Reposição mensal', total_cost: 1240, created_by_name: 'demo@mci.example', created_at: ago(14), voided_at: null, voided_by_name: null, void_reason: null },
+  { id: 'gr2', number: 'ENT-2026-0002', supplier: 'Astera (garantia)', invoice_number: null, invoice_key: null, received_on: dateAgo(5), notes: 'Peça de garantia OS-2026-0009', total_cost: 0, created_by_name: 'ana@mci.example', created_at: ago(5), voided_at: null, voided_by_name: null, void_reason: null },
+];
+export const goods_receipt_items = [
+  rcItem('gri1', 'gr1', 'p3', 10, 42), rcItem('gri2', 'gr1', 'p5', 20, 31), rcItem('gri3', 'gr1', 'p9', 2, 340),
+  rcItem('gri4', 'gr2', 'p3', 2, 0),
 ];

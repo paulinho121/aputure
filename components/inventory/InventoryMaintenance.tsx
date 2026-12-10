@@ -4,6 +4,7 @@ import { read, utils } from 'xlsx';
 import { useApp } from '../../context/AppContext';
 import { Brand } from '../../types';
 import { toast } from '../../components/ui';
+import { normalizeNcm } from '../../lib/ncm';
 
 interface InventoryMaintenanceProps {
     onUpdate: () => void;
@@ -111,6 +112,7 @@ const InventoryMaintenance: React.FC<InventoryMaintenanceProps> = ({ onUpdate })
                         const name = getTag(prod, "xProd");
                         const qty = getTag(prod, "qCom");
                         const price = getTag(prod, "vUnCom");
+                        const ncm = (getTag(prod, "NCM") || '').replace(/D/g, '');
 
                         if (code && qty) {
                             updates.push({
@@ -119,7 +121,9 @@ const InventoryMaintenance: React.FC<InventoryMaintenanceProps> = ({ onUpdate })
                                 quantity: parseFloat(qty),
                                 price: parseFloat(price || '0'),
                                 brandId: selectedBrandId,
-                                manufacturer: brand?.name
+                                manufacturer: brand?.name,
+                                skuManufacturer: code.trim(),
+                                ncm: ncm || undefined
                             });
                         }
                     }
@@ -293,11 +297,13 @@ const InventoryMaintenance: React.FC<InventoryMaintenanceProps> = ({ onUpdate })
                 const partsToInsert: any[] = [];
 
                 for (const row of jsonData as any[]) {
-                    const code = row['Código']?.toString() || row['SKU']?.toString();
+                    const code = row['SKU interno']?.toString() || row['Código']?.toString() || row['SKU']?.toString();
                     if (!code) continue;
 
                     partsToInsert.push({
                         code,
+                        skuManufacturer: (row['SKU fabricante'] ?? row['SKU do fabricante'] ?? row['Cód. fabricante'])?.toString().trim() || undefined,
+                        ncm: normalizeNcm(row['NCM']?.toString()) || undefined,
                         name: row['Nome'] || row['Nome da Peça'] || 'Peça sem nome',
                         price: cleanCurrency(row['Preço'] || row['Valor'] || row['Price'] || 0),
                         quantity: parseInt(row['Qtd'] || row['Quantidade'] || row['Contagem'] || '0'),
@@ -448,10 +454,10 @@ const InventoryMaintenance: React.FC<InventoryMaintenanceProps> = ({ onUpdate })
                             </h3>
                             <p className="text-muted text-sm">Arraste seu arquivo {importType === 'xml' ? 'XML' : importType === 'pdf' ? 'PDF' : 'CSV ou Excel'} aqui</p>
                             {importType === 'general' && (
-                                <p className="text-xs text-muted mt-2 font-medium">Colunas recomendadas: Código, Nome, Preço, Qtd, Local</p>
+                                <p className="text-xs text-muted mt-2 font-medium">Colunas recomendadas: SKU interno, SKU fabricante, NCM, Nome, Preço, Qtd, Local</p>
                             )}
                             {(importType === 'xml' || importType === 'pdf') && (
-                                <p className="text-xs text-muted mt-2 font-medium">Serão atualizadas as quantidades e novos itens serão cadastrados.</p>
+                                <p className="text-xs text-muted mt-2 font-medium">Vira um recebimento de mercadoria: as quantidades entram no estoque e itens novos são cadastrados. Para registrar fornecedor e nota, use “Receber mercadoria”.</p>
                             )}
                         </div>
 

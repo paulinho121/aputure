@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { AlertTriangle, PackagePlus, PackageSearch, Plus, Search, Trash2, Truck } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { Badge, Button, Card, CardBody, EmptyState, Field, Input, Modal, PageHeader, Select, Stat, Textarea, confirmAction, toast } from '../components/ui';
@@ -231,7 +232,12 @@ const PartRequests = () => {
                         <td className="py-3 pr-3"><Badge tone={REQUEST_TONE[r.status]} dot>{REQUEST_LABEL[r.status]}</Badge>{r.trackingCode && <p className="mt-0.5 font-mono text-xs text-muted">{r.trackingCode}</p>}</td>
                         <td className="whitespace-nowrap py-3 pr-3 text-ink-2">{fmtDate(r.eta)}{late && <Badge tone="danger" className="ml-1">atrasado</Badge>}</td>
                         <td className="py-3 pr-3 text-right tabular-nums text-ink-2">{waitingDays(r)} d</td>
-                        <td className="py-3 text-right"><Button size="sm" variant={isOpenRequest(r) ? 'primary' : 'secondary'} onClick={() => setOpenId(r.id)}>{isOpenRequest(r) ? 'Atualizar' : 'Ver'}</Button></td>
+                        <td className="py-3 text-right">
+                          <div className="flex items-center justify-end gap-1">
+                            {r.status === 'received' && <Link to={`/receiving?pedido=${r.id}`} className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold text-brand-700 hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-brand-500/15"><PackagePlus size={14} aria-hidden />Dar entrada</Link>}
+                            <Button size="sm" variant={isOpenRequest(r) ? 'primary' : 'secondary'} onClick={() => setOpenId(r.id)}>{isOpenRequest(r) ? 'Atualizar' : 'Ver'}</Button>
+                          </div>
+                        </td>
                       </tr>
                     );
                   })}

@@ -1,21 +1,44 @@
 /**
- * Estoque avançado: reserva de peças por documento aberto, disponibilidade e alertas.
+ * Estoque: saldo físico, reserva por documento aberto, disponibilidade e alertas.
  * Tudo calculado no cliente a partir do que já está carregado (sem consulta extra).
+ *
+ * Modelo: o orçamento da OS só RESERVA a peça (o disponível cai, o físico não). A peça
+ * sai do estoque quando o técnico a confirma na bancada (`consumedQty`). O que sobrar
+ * sem confirmar deixa de reservar quando a OS é entregue ou devolvida.
  */
-import { OrderStatus, type Part, type PurchaseOrder, type ServiceOrder } from '../types';
+import { OrderStatus, type Part, type PurchaseOrder, type ServiceOrder, type ServiceOrderItem } from '../types';
 import { PURCHASE_STATUS } from './status';
 
-/** OS que ainda não baixou estoque mas já tem peças "separadas" no orçamento. */
-const RESERVING_STATUSES: string[] = [OrderStatus.PENDING, OrderStatus.DIAGNOSING, OrderStatus.WAITING_APPROVAL];
+/** Estados em que a OS não segura mais peças (o que não foi confirmado volta a ficar disponível). */
+const RELEASED_STATUSES: string[] = [OrderStatus.DELIVERED, OrderStatus.RETURN];
 
-/** Quantidade reservada por peça (documentos abertos que ainda não baixaram estoque). */
+/** Quanto falta confirmar de um item (pedido − já baixado). */
+export const pendingQty = (i: Pick<ServiceOrderItem, 'quantity' | 'consumedQty'>): number =>
+  Math.max(0, (Number(i.quantity) || 0) - (Number(i.consumedQty) || 0));
+
+/** Peças da OS ainda não confirmadas na bancada, somadas por peça. */
+export const pendingParts = (order: Pick<ServiceOrder, 'items'>): Map<string, number> => {
+  const m = new Map<string, number>();
+  for (const i of order.items ?? []) {
+    const p = pendingQty(i);
+    if (p > 0) m.set(i.partId, (m.get(i.partId) ?? 0) + p);
+  }
+  return m;
+};
+
+/** Quantidade reservada por peça: OS abertas (só o que falta confirmar) e vendas pendentes. */
 export const reservedByPart = (orders: ServiceOrder[], purchaseOrders: PurchaseOrder[] = []): Map<string, number> => {
   const reserved = new Map<string, number>();
-  const add = (items: { partId: string; quantity: number }[]) =>
-    items.forEach((i) => reserved.set(i.partId, (reserved.get(i.partId) ?? 0) + (Number(i.quantity) || 0)));
+  const add = (partId: string, qty: number) => qty > 0 && reserved.set(partId, (reserved.get(partId) ?? 0) + qty);
 
-  orders.filter((o) => !o.stockDeducted && RESERVING_STATUSES.includes(o.status)).forEach((o) => add(o.items ?? []));
-  purchaseOrders.filter((o) => !o.stockDeducted && o.status === PURCHASE_STATUS.PENDING).forEach((o) => add(o.items ?? []));
+  for (const o of orders) {
+    if (RELEASED_STATUSES.includes(o.status)) continue;
+    pendingParts(o).forEach((q, partId) => add(partId, q));
+  }
+  for (const o of purchaseOrders) {
+    if (o.stockDeducted || o.status !== PURCHASE_STATUS.PENDING) continue;
+    (o.items ?? []).forEach((i) => add(i.partId, Number(i.quantity) || 0));
+  }
   return reserved;
 };
 
@@ -54,8 +77,47 @@ export const stockAlerts = (parts: Part[], reserved: Map<string, number>) =>
 export const STOCK_REASON_LABEL: Record<string, string> = {
   initial: 'Cadastro',
   manual: 'Ajuste manual',
-  service_order: 'Baixa em OS',
+  service_order: 'Peça usada na OS',
   purchase_order: 'Baixa em venda',
-  return: 'Devolução (exclusão)',
+  return: 'Devolução ao estoque',
   count: 'Contagem de inventário',
+  receipt: 'Recebimento de mercadoria',
+  receipt_void: 'Estorno de recebimento',
 };
+
+/** Uma peça do orçamento da OS, do ponto de vista da bancada. */
+export interface UsageRow {
+  partId: string;
+  name: string;
+  code?: string;
+  qty: number;
+  consumed: number;
+  pending: number;
+  /** Saldo físico hoje. */
+  onHand: number | null;
+  /** Dá para confirmar tudo o que falta com o saldo físico atual. */
+  enough: boolean;
+  missing: boolean; // peça foi excluída do estoque
+}
+
+export const usageRows = (order: Pick<ServiceOrder, 'items'>, parts: Part[]): UsageRow[] => {
+  const rows = new Map<string, UsageRow>();
+  for (const i of order.items ?? []) {
+    const part = parts.find((p) => p.id === i.partId);
+    const r = rows.get(i.partId) ?? {
+      partId: i.partId, name: part?.name ?? 'Peça removida do estoque', code: part?.code, qty: 0, consumed: 0, pending: 0,
+      onHand: part ? Number(part.quantity) || 0 : null, enough: false, missing: !part,
+    };
+    r.qty += Number(i.quantity) || 0;
+    r.consumed += Number(i.consumedQty) || 0;
+    rows.set(i.partId, r);
+  }
+  return [...rows.values()].map((r) => {
+    const pending = Math.max(0, r.qty - r.consumed);
+    return { ...r, pending, enough: r.onHand !== null && r.onHand >= pending };
+  });
+};
+
+/** Texto "faltam X" para avisar quem conclui uma OS com peças sem confirmar. */
+export const pendingSummary = (order: Pick<ServiceOrder, 'items'>, parts: Part[]): string =>
+  usageRows(order, parts).filter((r) => r.pending > 0).map((r) => `${r.pending}× ${r.name}`).join(', ');

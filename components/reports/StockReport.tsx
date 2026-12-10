@@ -22,8 +22,8 @@ export const StockReportView = ({ parts, movements, period }: { parts: Part[]; m
 
       <Card>
         <CardHeader title="O que repor" description={`Abaixo do mínimo ou com estoque para ${COVER_ALERT_DAYS} dias ou menos no ritmo do período. Sugestão: chegar a 2× o mínimo ou 45 dias de consumo (o maior).`}
-          action={<ExportButton filename="estoque-reposicao" headers={['Código', 'Peça', 'Saldo', 'Mínimo', 'Consumo no período', 'Cobertura (dias)', 'Sugestão de compra', 'Local']}
-            rows={r.reorder.map((l) => [l.part.code, l.part.name, l.part.quantity, l.part.minStock, l.consumed, l.coverDays ?? '', l.suggested, l.part.location])} />} />
+          action={<ExportButton filename="estoque-reposicao" headers={['SKU interno', 'SKU fabricante', 'NCM', 'Peça', 'Saldo', 'Mínimo', 'Consumo no período', 'Cobertura (dias)', 'Sugestão de compra', 'Local']}
+            rows={r.reorder.map((l) => [l.part.code, l.part.skuManufacturer ?? '', l.part.ncm ?? '', l.part.name, l.part.quantity, l.part.minStock, l.consumed, l.coverDays ?? '', l.suggested, l.part.location])} />} />
         <CardBody>
           <DataTable empty="Nenhuma peça precisa de reposição agora."
             columns={[{ label: 'Peça' }, { label: 'Saldo', align: 'right' }, { label: 'Mínimo', align: 'right' }, { label: 'Cobertura', align: 'right' }, { label: 'Sugestão', align: 'right' }]}
@@ -41,7 +41,7 @@ export const StockReportView = ({ parts, movements, period }: { parts: Part[]; m
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader title="Mais consumidas" description="Saídas por OS e vendas, já descontadas as devoluções."
-            action={<ExportButton filename="estoque-consumo" headers={['Código', 'Peça', 'Consumo', 'Saldo']} rows={r.top.map((l) => [l.part.code, l.part.name, l.consumed, l.part.quantity])} />} />
+            action={<ExportButton filename="estoque-consumo" headers={['SKU interno', 'SKU fabricante', 'NCM', 'Peça', 'Consumo', 'Saldo']} rows={r.top.map((l) => [l.part.code, l.part.skuManufacturer ?? '', l.part.ncm ?? '', l.part.name, l.consumed, l.part.quantity])} />} />
           <CardBody>{r.top.length === 0 ? <p className="py-6 text-center text-sm text-muted">Sem consumo no período.</p>
             : <BarList items={r.top.slice(0, 10).map((l) => ({ label: `${l.part.name} (${l.part.code})`, value: l.consumed }))} format={(n) => `${n} un.`} />}</CardBody>
         </Card>
@@ -53,8 +53,8 @@ export const StockReportView = ({ parts, movements, period }: { parts: Part[]; m
 
       <Card>
         <CardHeader title={`Sem saída há ${STALE_DAYS}+ dias`} description="Capital parado: peças com saldo que não foram usadas nem vendidas."
-          action={<ExportButton filename="estoque-parado" headers={['Código', 'Peça', 'Saldo', 'Valor parado', 'Última saída']}
-            rows={r.stale.map((s) => [s.part.code, s.part.name, s.part.quantity, s.part.quantity * s.part.price, fmtDay(s.lastOut)])} />} />
+          action={<ExportButton filename="estoque-parado" headers={['SKU interno', 'SKU fabricante', 'NCM', 'Peça', 'Saldo', 'Valor parado', 'Última saída']}
+            rows={r.stale.map((s) => [s.part.code, s.part.skuManufacturer ?? '', s.part.ncm ?? '', s.part.name, s.part.quantity, s.part.quantity * s.part.price, fmtDay(s.lastOut)])} />} />
         <CardBody className="space-y-3">
           {!r.staleReliable && <Note>O extrato de estoque só tem dados desde {fmtDay(r.historySince)} — menos de {STALE_DAYS} dias. A lista abaixo ainda pode incluir peças usadas antes disso.</Note>}
           <DataTable empty="Nenhuma peça parada."

@@ -19,6 +19,7 @@ const fake = createFakeSupabase({
   warranty_part_requests: seed.warranty_part_requests,
   work_sessions: seed.work_sessions, repair_photos: seed.repair_photos,
   product_registrations: seed.product_registrations,
+  goods_receipts: seed.goods_receipts, goods_receipt_items: seed.goods_receipt_items,
 });
 
 // "Entrar como" (menu lateral): troca de pessoa/perfil para testar o que cada um vê.
@@ -66,6 +67,8 @@ const bump = (partId: string, delta: number, reason: string, ref?: string, note?
   const p = T.parts.find((x) => x.id === partId);
   if (p) setQty(partId, Number(p.quantity) + delta, reason, ref, note);
 };
+const roleNow = () => T.profiles.find((p) => p.id === me)?.role as string | undefined;
+const isStaffNow = () => ['admin', 'tecnico', 'atendente'].includes(roleNow() ?? '');
 
 const FIELDS: Record<string, string> = {
   model: 'modelo', serial_number: 'nº de série', condition: 'estado físico', fault_description: 'defeito',
@@ -140,20 +143,34 @@ function replaceItems(table: string, fk: string, parent: string, id: string, ite
   if (items.some((i) => !(i.quantity >= 1))) return fail('Quantidade deve ser maior que zero');
   const type = parent === 'service_orders' ? 'service' : 'purchase';
   const reason = type === 'service' ? 'service_order' : 'purchase_order';
-  const old = T[table].filter((i) => i[fk] === id) as Item[];
-  if (order.stock_deducted) {
-    // ajusta o estoque pela diferença, como a função do banco
+  const old = T[table].filter((i) => i[fk] === id) as (Item & { consumed_qty?: number })[];
+  const consumedBy = new Map<string, number>();
+  if (type === 'service') {
+    // peça já confirmada na bancada não some nem diminui por aqui
+    old.forEach((i) => consumedBy.set(i.part_id, (consumedBy.get(i.part_id) ?? 0) + Number(i.consumed_qty ?? 0)));
+    for (const [partId, c] of consumedBy) {
+      const want = items.filter((i) => i.part_id === partId).reduce((s, i) => s + Number(i.quantity), 0);
+      if (c > 0 && want < c) return fail(`Já foram confirmadas na bancada: ${T.parts.find((p) => p.id === partId)?.name} (confirmadas: ${c}). Desfaça a confirmação antes de remover ou reduzir.`);
+    }
+  } else if (order.stock_deducted) {
+    // vendas: ajusta o estoque pela diferença, como a função do banco
     old.forEach((i) => bump(i.part_id, +i.quantity, reason, id, 'Itens alterados'));
     items.forEach((i) => bump(i.part_id, -i.quantity, reason, id, 'Itens alterados'));
   }
   T[table] = T[table].filter((i) => i[fk] !== id);
-  items.forEach((i, n) => T[table].push({ id: `${id}-${Date.now()}-${n}`, [fk]: id, ...i }));
+  const left = new Map(consumedBy);
+  items.forEach((i, n) => {
+    const take = Math.min(Number(i.quantity), left.get(i.part_id) ?? 0);
+    left.set(i.part_id, (left.get(i.part_id) ?? 0) - take);
+    T[table].push({ id: `${id}-${Date.now()}-${n}`, [fk]: id, ...i, ...(type === 'service' ? { consumed_qty: take } : {}) });
+  });
   if (signature(old) !== signature(items)) log(type, id, 'items', `Peças/itens atualizados (${items.length} linha(s))`);
   return ok(null);
 }
 
 function deduct(table: string, fk: string, parent: string, id: string) {
   const order = T[parent].find((o) => o.id === id);
+  if (parent === 'service_orders') return ok(false); // OS: a baixa é por peça confirmada na bancada
   if (!order || order.stock_deducted) return ok(false);
   const type = parent === 'service_orders' ? 'service' : 'purchase';
   T[table].filter((i) => i[fk] === id).forEach((i) => bump(i.part_id, -i.quantity, type === 'service' ? 'service_order' : 'purchase_order', id));
@@ -166,14 +183,90 @@ function removeOrder(table: string, fk: string, parent: string, id: string) {
   const order = T[parent].find((o) => o.id === id);
   if (!order) return fail('Documento não encontrado');
   const type = parent === 'service_orders' ? 'service' : 'purchase';
-  const deducted = !!order.stock_deducted;
-  if (deducted) T[table].filter((i) => i[fk] === id).forEach((i) => bump(i.part_id, +i.quantity, 'return', id, type === 'service' ? 'OS excluída' : 'Venda excluída'));
+  const rows = T[table].filter((i) => i[fk] === id);
+  const deducted = type === 'service' ? rows.some((i) => Number(i.consumed_qty) > 0) : !!order.stock_deducted;
+  if (deducted) rows.forEach((i) => { const q = type === 'service' ? Number(i.consumed_qty ?? 0) : Number(i.quantity); if (q > 0) bump(i.part_id, +q, 'return', id, type === 'service' ? 'OS excluída' : 'Venda excluída'); });
   T[table] = T[table].filter((i) => i[fk] !== id);
   T[parent] = T[parent].filter((o) => o.id !== id);
   if (type === 'service') T.repair_steps = T.repair_steps.filter((s) => s.order_id !== id);
   const label = type === 'service' ? 'OS' : 'Venda';
   log(type, id, 'deleted', deducted ? `${label} excluída (peças devolvidas ao estoque)` : `${label} excluída`);
   return ok(deducted);
+}
+
+function confirmUsage(orderId: string, partId: string, qty: number) {
+  if (!['admin', 'tecnico'].includes(roleNow() ?? '')) return fail('Seu perfil não confirma peças na bancada');
+  if (!(qty >= 1)) return fail('Quantidade inválida');
+  const o = T.service_orders.find((x) => x.id === orderId);
+  if (!o) return fail(`OS ${orderId} não encontrada`);
+  if (['Entregue', 'Devolução'].includes(o.status)) return fail(`A OS ${orderId} já está encerrada (${String(o.status).toLowerCase()})`);
+  const rows = T.service_order_items.filter((i) => i.service_order_id === orderId && i.part_id === partId);
+  if (rows.length === 0) return fail('Essa peça não está no orçamento da OS');
+  const pending = rows.reduce((s, i) => s + Number(i.quantity) - Number(i.consumed_qty ?? 0), 0);
+  if (qty > pending) return fail(`Só faltam ${pending} unidade(s) para confirmar dessa peça`);
+  const part = T.parts.find((x) => x.id === partId);
+  if (!part) return fail('A peça não existe mais no estoque');
+  if (Number(part.quantity) < qty) return fail(`Saldo insuficiente de ${part.name} (${part.code}): saldo ${part.quantity}, precisa de ${qty}`);
+  let left = qty;
+  for (const r of rows) { const take = Math.min(Number(r.quantity) - Number(r.consumed_qty ?? 0), left); r.consumed_qty = Number(r.consumed_qty ?? 0) + take; left -= take; }
+  bump(partId, -qty, 'service_order', orderId, 'Peça confirmada na bancada');
+  log('service', orderId, 'stock', `Peça confirmada: ${qty}× ${part.name} (${part.code})`);
+  return ok(Number(part.quantity));
+}
+
+let receiptSeq = 2;
+function receiveGoods(a: any) {
+  if (!isStaffNow()) return fail('Apenas a equipe registra recebimentos');
+  const items = a.p_items;
+  if (!Array.isArray(items) || items.length < 1 || items.length > 300) return fail('Informe de 1 a 300 itens');
+  const key = String(a.p_invoice_key ?? '').replace(/\D/g, '') || null;
+  if (key && key.length !== 44) return fail('A chave da NF-e precisa ter 44 números');
+  const today = new Date().toISOString().slice(0, 10);
+  if (!a.p_received_on || a.p_received_on > today) return fail('Data de recebimento inválida');
+  const dup = key && T.goods_receipts.find((r) => r.invoice_key === key && !r.voided_at);
+  if (dup) return fail(`Esta nota já foi lançada no recebimento ${dup.number}`);
+  // valida tudo antes de mexer (o banco faz numa transação)
+  const newCodes = new Set<string>();
+  for (const e of items) {
+    if (!(Number.isInteger(e.qty) && e.qty >= 1 && e.qty <= 100000)) return fail('Quantidade inválida em um dos itens');
+    if (e.unit_cost != null && e.unit_cost < 0) return fail('Custo inválido em um dos itens');
+    if (e.new_part && !e.part_id) {
+      const code = String(e.new_part.code ?? '').trim();
+      if (String(e.new_part.name ?? '').trim().length < 2 || !code) return fail('Peça nova precisa de nome e SKU interno');
+      if (T.parts.some((p) => p.code.toLowerCase() === code.toLowerCase()) || newCodes.has(code.toLowerCase())) return fail(`Já existe uma peça com o SKU "${code}" (ou SKU de fabricante repetido na marca)`);
+      const ncm = String(e.new_part.ncm ?? '').replace(/\D/g, '');
+      if (ncm && ncm.length !== 8) return fail('O NCM tem 8 dígitos');
+      newCodes.add(code.toLowerCase());
+    } else if (!T.parts.some((p) => p.id === e.part_id)) return fail('Peça não encontrada em um dos itens');
+  }
+  const number = `ENT-${new Date().getFullYear()}-${String(++receiptSeq).padStart(4, '0')}`;
+  const id = `gr-${seq++}`;
+  let total = 0;
+  for (const e of items) {
+    let part = T.parts.find((p) => p.id === e.part_id);
+    if (!part) {
+      const n = e.new_part;
+      part = {
+        id: `p-${seq++}`, name: String(n.name).trim(), code: String(n.code).trim(), sku_manufacturer: String(n.sku_manufacturer ?? '').trim() || null,
+        ncm: String(n.ncm ?? '').replace(/\D/g, '') || null, cost: 0, category: n.category || 'Geral', quantity: 0, min_stock: n.min_stock ?? 0,
+        price: n.price ?? 0, location: '', brand_id: n.brand_id ?? null, units_per_package: 1, image_url: null, manufacturer: n.manufacturer ?? null,
+      };
+      T.parts.push(part);
+    }
+    const cost = e.unit_cost == null ? null : Number(e.unit_cost);
+    const qtyBefore = Number(part.quantity);
+    if (cost) part.cost = qtyBefore <= 0 || !Number(part.cost) ? cost : Math.round(((qtyBefore * Number(part.cost) + e.qty * cost) / (qtyBefore + e.qty)) * 10000) / 10000;
+    part.ncm ??= String(e.ncm ?? '').replace(/\D/g, '') || null;
+    part.sku_manufacturer ??= String(e.sku_manufacturer ?? '').trim() || null;
+    bump(part.id, e.qty, 'receipt', number, [a.p_invoice_number && 'NF ' + a.p_invoice_number, a.p_supplier].filter(Boolean).join(' · ') || 'Recebimento de mercadoria');
+    T.goods_receipt_items.push({ id: `gri-${seq++}`, receipt_id: id, part_id: part.id, part_name: part.name, part_code: part.code, qty: e.qty, unit_cost: cost });
+    total += e.qty * (cost ?? 0);
+  }
+  T.goods_receipts.push({
+    id, number, supplier: a.p_supplier || null, invoice_number: a.p_invoice_number || null, invoice_key: key, received_on: a.p_received_on,
+    notes: a.p_notes || null, total_cost: Math.round(total * 100) / 100, created_by_name: ACTOR, created_at: stamp(), voided_at: null, voided_by_name: null, void_reason: null,
+  });
+  return ok(id);
 }
 
 Object.assign(fake.rpcHandlers, {
@@ -331,6 +424,61 @@ Object.assign(fake.rpcHandlers, {
     return ok(null);
   },
 
+  // ----- Fase 8: estoque real -----
+  confirm_part_usage: ({ p_order_id, p_part_id, p_qty }: any) => confirmUsage(p_order_id, p_part_id, p_qty),
+  confirm_all_part_usage: ({ p_order_id }: any) => {
+    const pend = new Map<string, number>();
+    T.service_order_items.filter((i) => i.service_order_id === p_order_id).forEach((i) => pend.set(i.part_id, (pend.get(i.part_id) ?? 0) + Number(i.quantity) - Number(i.consumed_qty ?? 0)));
+    for (const [partId, q] of pend) {
+      const p = T.parts.find((x) => x.id === partId);
+      if (q > 0 && (!p || Number(p.quantity) < q)) return fail(`Saldo insuficiente de ${p?.name} (${p?.code}): saldo ${p?.quantity}, precisa de ${q}`);
+    }
+    let n = 0;
+    for (const [partId, q] of pend) if (q > 0) { const r = confirmUsage(p_order_id, partId, q); if (r.error) return r; n++; }
+    return ok(n);
+  },
+  unconfirm_part_usage: ({ p_order_id, p_part_id, p_qty, p_note }: any) => {
+    if (!['admin', 'tecnico'].includes(roleNow() ?? '')) return fail('Seu perfil não desfaz confirmação de peças');
+    const o = T.service_orders.find((x) => x.id === p_order_id);
+    if (!o) return fail(`OS ${p_order_id} não encontrada`);
+    if (['Pronto', 'Entregue', 'Devolução'].includes(o.status)) return fail(`A OS está ${String(o.status).toLowerCase()}: volte o status para "Em Reparo" antes de desfazer a confirmação`);
+    const rows = T.service_order_items.filter((i) => i.service_order_id === p_order_id && i.part_id === p_part_id);
+    const used = rows.reduce((s, i) => s + Number(i.consumed_qty ?? 0), 0);
+    if (!(p_qty >= 1)) return fail('Quantidade inválida');
+    if (p_qty > used) return fail(`Só há ${used} unidade(s) confirmada(s) dessa peça`);
+    let left = p_qty;
+    for (const r of [...rows].reverse()) { const take = Math.min(Number(r.consumed_qty ?? 0), left); r.consumed_qty = Number(r.consumed_qty ?? 0) - take; left -= take; }
+    const part = T.parts.find((x) => x.id === p_part_id);
+    bump(p_part_id, +p_qty, 'return', p_order_id, p_note?.trim() || 'Confirmação desfeita na bancada');
+    log('service', p_order_id, 'stock', `Peça devolvida ao estoque: ${p_qty}× ${part?.name} (${part?.code})`);
+    return ok(Number(part?.quantity));
+  },
+  adjust_stock: ({ p_part_id, p_new_qty, p_note }: any) => {
+    if (!['admin', 'tecnico'].includes(roleNow() ?? '')) return fail('Seu perfil não ajusta o estoque');
+    if (!(Number.isInteger(p_new_qty) && p_new_qty >= 0)) return fail('Informe uma quantidade válida (zero ou mais)');
+    if (String(p_note ?? '').trim().length < 3) return fail('Informe o motivo do ajuste');
+    const p = T.parts.find((x) => x.id === p_part_id);
+    if (!p) return fail('Peça não encontrada');
+    setQty(p_part_id, p_new_qty, 'manual', undefined, String(p_note).trim());
+    return ok(p_new_qty);
+  },
+  receive_goods: (a: any) => receiveGoods(a),
+  void_goods_receipt: ({ p_id, p_reason }: any) => {
+    if (roleNow() !== 'admin') return fail('Apenas o administrador estorna recebimentos');
+    if (String(p_reason ?? '').trim().length < 3) return fail('Informe o motivo do estorno');
+    const r = T.goods_receipts.find((x) => x.id === p_id);
+    if (!r) return fail('Recebimento não encontrado');
+    if (r.voided_at) return fail('Este recebimento já foi estornado');
+    const items = T.goods_receipt_items.filter((i) => i.receipt_id === p_id && i.part_id);
+    for (const i of items) {
+      const p = T.parts.find((x) => x.id === i.part_id);
+      if (p && Number(p.quantity) < i.qty) return fail('Não dá para estornar: parte das peças já foi usada (saldo menor que a entrada)');
+    }
+    items.forEach((i) => bump(i.part_id, -i.qty, 'receipt_void', r.number, 'Estorno: ' + String(p_reason).trim()));
+    Object.assign(r, { voided_at: stamp(), voided_by_name: ACTOR, void_reason: String(p_reason).trim() });
+    return ok(null);
+  },
+
   apply_repair_template: ({ p_order_id, p_template_id, p_replace }: any) => {
     const tpl = T.repair_templates.find((t) => t.id === p_template_id);
     if (!tpl) return fail('Roteiro não encontrado');
@@ -384,7 +532,6 @@ Object.assign(fake.rpcHandlers, {
     const before = { ...o };
     o.status = p_new_status;
     log('service', o.id, 'status', `Status: ${before.status} → ${o.status}`, { from: before.status, to: o.status });
-    if (p_new_status === 'Em Reparo') deduct('service_order_items', 'service_order_id', 'service_orders', o.id);
     return ok(true);
   },
 });

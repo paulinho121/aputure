@@ -35,6 +35,8 @@ interface AppContextType {
   bulkUpdateQuantities: (updates: QuantityUpdate[]) => Promise<{ success: number; created: number; errors: string[] }>;
   updatePart: (part: Part) => Promise<boolean>;
   refreshParts: () => Promise<void>;
+  /** Ajuste manual do saldo, com motivo (fica no extrato). */
+  adjustStock: (partId: string, newQty: number, note: string) => Promise<boolean>;
   deletePart: (partId: string) => Promise<void>;
   bulkDeleteParts: (partIds: string[]) => Promise<void>;
   bulkUpdateParts: (updates: { id: string; changes: Partial<Part> }[]) => Promise<void>;
@@ -51,6 +53,11 @@ interface AppContextType {
   addOrder: (order: ServiceOrder) => Promise<boolean>;
   updateOrder: (order: ServiceOrder) => Promise<boolean>;
   deleteOrder: (orderId: string) => Promise<void>;
+  /** Bancada: confirma que a peça foi usada (baixa do estoque). */
+  confirmPartUsage: (orderId: string, partId: string, qty: number) => Promise<boolean>;
+  confirmAllPartUsage: (orderId: string) => Promise<boolean>;
+  /** Desfaz a confirmação (a peça volta ao estoque). */
+  unconfirmPartUsage: (orderId: string, partId: string, qty: number, note?: string) => Promise<boolean>;
 
   purchaseOrders: PurchaseOrder[];
   addPurchaseOrder: (order: PurchaseOrder) => Promise<boolean>;
@@ -113,6 +120,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     bulkUpdateQuantities: inventory.bulkUpdateQuantities,
     updatePart: inventory.updatePart,
     refreshParts: inventory.fetchParts,
+    adjustStock: inventory.adjustStock,
     deletePart: inventory.deletePart,
     bulkDeleteParts: inventory.bulkDeleteParts,
     bulkUpdateParts: inventory.bulkUpdateParts,
@@ -129,6 +137,9 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     addOrder: orders.addOrder,
     updateOrder: orders.updateOrder,
     deleteOrder: orders.deleteOrder,
+    confirmPartUsage: orders.confirmPartUsage,
+    confirmAllPartUsage: orders.confirmAllPartUsage,
+    unconfirmPartUsage: orders.unconfirmPartUsage,
 
     purchaseOrders: orders.purchaseOrders,
     addPurchaseOrder: orders.addPurchaseOrder,

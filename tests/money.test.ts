@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { brl, clampPercent, orderBreakdown, purchaseBreakdown, round2, sumItems } from '../lib/money';
 import { OrderStatus } from '../types';
-import { deductsStock, isFinished, isInProgress, purchaseIsRevenue } from '../lib/status';
+import { requiresConfirmedParts, isFinished, isInProgress, purchaseIsRevenue } from '../lib/status';
 
 const base = { items: [{ partId: 'a', quantity: 2, unitPrice: 100 }], laborCost: 50, shippingCost: 0, discount: 0, serviceType: 'Paid' as const };
 
@@ -61,8 +61,9 @@ describe('formatação e status', () => {
     expect(isFinished(OrderStatus.DELIVERED)).toBe(true);
     expect(isInProgress(OrderStatus.WAITING_PARTS)).toBe(true);
     expect(isInProgress(OrderStatus.PENDING)).toBe(false);
-    expect(deductsStock(OrderStatus.WAITING_APPROVAL)).toBe(false);
-    expect(deductsStock(OrderStatus.IN_REPAIR)).toBe(true);
+    expect(requiresConfirmedParts(OrderStatus.IN_REPAIR)).toBe(false);
+    expect(requiresConfirmedParts(OrderStatus.COMPLETED)).toBe(true);
+    expect(requiresConfirmedParts(OrderStatus.DELIVERED)).toBe(true);
     expect(purchaseIsRevenue('Pendente')).toBe(false);
     expect(purchaseIsRevenue('Pago')).toBe(true);
   });
