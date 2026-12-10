@@ -105,7 +105,7 @@ const Tracking = () => {
         if (!order) return;
         
         const confirmMsg = approved 
-            ? "Tem certeza que deseja APROVAR este orçamento? O reparo será iniciado."
+            ? "Tem certeza que deseja APROVAR este orçamento? O equipamento entra na fila de manutenção, na ordem de aprovação."
             : "Tem certeza que deseja RECUSAR este orçamento?";
             
         if (!(await confirmAction({
@@ -115,7 +115,7 @@ const Tracking = () => {
             confirmLabel: approved ? 'Aprovar' : 'Recusar',
         }))) return;
 
-        const newStatus = approved ? OrderStatus.IN_REPAIR : OrderStatus.RETURN;
+        const newStatus = approved ? OrderStatus.WAITING_MAINTENANCE : OrderStatus.RETURN;
         
         try {
             setLoading(true);
@@ -178,12 +178,14 @@ const Tracking = () => {
         { status: OrderStatus.PENDING, label: 'Recebido', icon: Clock, desc: 'Equipamento deu entrada na assistência.' },
         { status: OrderStatus.DIAGNOSING, label: 'Em Análise', icon: Search, desc: 'Técnico está verificando o defeito.' },
         { status: OrderStatus.WAITING_APPROVAL, label: 'Orçamento', icon: AlertCircle, desc: 'Aguardando sua aprovação.' },
+        { status: OrderStatus.WAITING_MAINTENANCE, label: 'Aprovado', icon: CheckCircle2, desc: 'Orçamento aprovado. Seu equipamento está na fila de manutenção.' },
         { status: OrderStatus.IN_REPAIR, label: 'Manutenção', icon: Wrench, desc: 'Serviço sendo executado.' },
         { status: OrderStatus.COMPLETED, label: 'Pronto', icon: CheckCircle2, desc: 'Equipamento pronto para retirada.' },
         { status: OrderStatus.DELIVERED, label: 'Entregue', icon: Truck, desc: 'Manutenção finalizada com sucesso.' },
     ];
 
-    const currentStepIndex = steps.findIndex(s => s.status === order.status);
+    // "Aguardando Peça" acontece durante a manutenção: mostra a etapa de manutenção como atual.
+    const currentStepIndex = steps.findIndex(s => s.status === (order.status === OrderStatus.WAITING_PARTS ? OrderStatus.IN_REPAIR : order.status));
 
     // Data em que cada status foi atingido (a última vez, se a OS voltou atrás).
     const statusDate = new Map<string, string>();

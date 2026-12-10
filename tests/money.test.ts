@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { brl, clampPercent, orderBreakdown, purchaseBreakdown, round2, sumItems } from '../lib/money';
 import { OrderStatus } from '../types';
-import { requiresConfirmedParts, isFinished, isInProgress, purchaseIsRevenue } from '../lib/status';
+import { requiresConfirmedParts, isFinished, isInProgress, purchaseIsRevenue, maintenanceQueue, queuePositions } from '../lib/status';
 
 const base = { items: [{ partId: 'a', quantity: 2, unitPrice: 100 }], laborCost: 50, shippingCost: 0, discount: 0, serviceType: 'Paid' as const };
 
@@ -66,5 +66,35 @@ describe('formatação e status', () => {
     expect(requiresConfirmedParts(OrderStatus.DELIVERED)).toBe(true);
     expect(purchaseIsRevenue('Pendente')).toBe(false);
     expect(purchaseIsRevenue('Pago')).toBe(true);
+  });
+});
+
+describe('fila de manutenção (status Aguardando Manutenção)', () => {
+  const o = (id: string, status: OrderStatus, entry: string, approvedAt?: string) => ({ id, status, entryDate: entry, approvedAt });
+
+  it('o novo status vem logo depois de "Aguardando Peça" e antes de "Em Reparo"', () => {
+    const all = Object.values(OrderStatus);
+    expect(all.indexOf(OrderStatus.WAITING_MAINTENANCE)).toBe(all.indexOf(OrderStatus.WAITING_PARTS) + 1);
+    expect(all.indexOf(OrderStatus.IN_REPAIR)).toBe(all.indexOf(OrderStatus.WAITING_MAINTENANCE) + 1);
+    expect(isInProgress(OrderStatus.WAITING_MAINTENANCE)).toBe(true);
+  });
+
+  it('só entra na fila quem está aguardando manutenção, na ordem de aprovação', () => {
+    const q = maintenanceQueue([
+      o('OS-1', OrderStatus.WAITING_MAINTENANCE, '2026-12-01', '2026-12-09T10:00:00Z'),
+      o('OS-2', OrderStatus.WAITING_MAINTENANCE, '2026-12-05', '2026-12-07T10:00:00Z'),
+      o('OS-3', OrderStatus.IN_REPAIR, '2026-11-01', '2026-11-02T10:00:00Z'),
+      o('OS-4', OrderStatus.WAITING_MAINTENANCE, '2026-12-03'), // sem data: vale a entrada
+    ]);
+    expect(q.map((x) => x.id)).toEqual(['OS-4', 'OS-2', 'OS-1']);
+  });
+
+  it('posições 1, 2, 3...', () => {
+    const pos = queuePositions([
+      o('A', OrderStatus.WAITING_MAINTENANCE, '2026-12-01', '2026-12-02T00:00:00Z'),
+      o('B', OrderStatus.WAITING_MAINTENANCE, '2026-12-01', '2026-12-01T12:00:00Z'),
+      o('C', OrderStatus.DELIVERED, '2026-11-01'),
+    ]);
+    expect([...pos.entries()]).toEqual([['B', 1], ['A', 2]]);
   });
 });

@@ -95,6 +95,13 @@ fake.onWrite((table, op, before, after) => {
     const label = type === 'service' ? 'OS' : 'Venda';
     if (op === 'insert') return log(type, after!.id, 'created', `${label} criada`, { status: after!.status });
     if (op === 'delete') return log(type, before!.id, 'deleted', `${label} excluída`);
+    if (type === 'service') {
+      // O banco carimba a aprovação (e ninguém altera essa data): aqui o demo faz o mesmo.
+      after!.approved_at = before!.approved_at ?? null;
+      if (differs(before!.status, after!.status) && (after!.status === 'Aguardando Manutenção' || (before!.status === 'Aguardando Aprovação' && ['Aguardando Peça', 'Em Reparo'].includes(after!.status)))) {
+        after!.approved_at = before!.approved_at ?? stamp();
+      }
+    }
     if (differs(before!.status, after!.status)) {
       log(type, after!.id, 'status', `Status: ${before!.status} → ${after!.status}`, { from: before!.status, to: after!.status });
     }
@@ -628,7 +635,7 @@ Object.assign(fake.rpcHandlers, {
     const queue = T.service_orders
       .filter((o) => !['Entregue', 'Devolução'].includes(o.status))
       .sort((a, b) => String(a.entry_date).localeCompare(String(b.entry_date)))
-      .map((o) => ({ id: o.id, model: o.model, status: o.status, entry_date: o.entry_date, warranty: o.service_type === 'Warranty' }));
+      .map((o) => ({ id: o.id, model: o.model, status: o.status, entry_date: o.entry_date, approved_at: o.approved_at ?? null, warranty: o.service_type === 'Warranty' }));
     const cutoff = Date.now() - 14 * 86_400_000;
     const team = T.profiles
       .filter((p) => p.role === 'tecnico' || T.work_sessions.some((w) => w.user_id === p.id && new Date(w.started_at).getTime() > cutoff))
@@ -669,9 +676,10 @@ Object.assign(fake.rpcHandlers, {
   },
   update_order_status_public: ({ p_order_id, p_token, p_new_status }: any) => {
     const o = T.service_orders.find((x) => x.id === p_order_id && x.tracking_token === p_token);
-    if (!o || o.status !== 'Aguardando Aprovação' || !['Em Reparo', 'Devolução'].includes(p_new_status)) return ok(false);
+    if (!o || o.status !== 'Aguardando Aprovação' || !['Aguardando Manutenção', 'Em Reparo', 'Devolução'].includes(p_new_status)) return ok(false);
     const before = { ...o };
-    o.status = p_new_status;
+    o.status = p_new_status === 'Devolução' ? 'Devolução' : 'Aguardando Manutenção';
+    if (o.status === 'Aguardando Manutenção') o.approved_at = stamp();
     log('service', o.id, 'status', `Status: ${before.status} → ${o.status}`, { from: before.status, to: o.status });
     return ok(true);
   },

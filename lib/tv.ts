@@ -14,6 +14,8 @@ export interface TvQueueItem {
   model: string;
   status: string;
   entryDate: string;
+  /** Quando o orçamento foi aprovado (ordena a coluna de manutenção). */
+  approvedAt?: string;
   warranty: boolean;
 }
 
@@ -47,6 +49,7 @@ export const boardFromJson = (j: any): TvBoard => ({
     model: String(q.model ?? ''),
     status: String(q.status ?? ''),
     entryDate: q.entry_date,
+    approvedAt: q.approved_at ?? undefined,
     warranty: !!q.warranty,
   })),
   team: (Array.isArray(j?.team) ? j.team : []).map((t: any): TvMember => ({
@@ -62,7 +65,7 @@ export const boardFromJson = (j: any): TvBoard => ({
 });
 
 // ---------- Colunas da fila ----------
-export type TvTone = 'slate' | 'amber' | 'orange' | 'brand' | 'green';
+export type TvTone = 'slate' | 'amber' | 'orange' | 'sky' | 'brand' | 'green';
 
 export interface TvColumnDef {
   id: string;
@@ -75,6 +78,7 @@ export const TV_COLUMNS: TvColumnDef[] = [
   { id: 'analysis', title: 'Na fila / em análise', statuses: ['Recebido', 'Em Análise'], tone: 'slate' },
   { id: 'approval', title: 'Aguardando aprovação', statuses: ['Aguardando Aprovação'], tone: 'amber' },
   { id: 'parts', title: 'Aguardando peça', statuses: ['Aguardando Peça'], tone: 'orange' },
+  { id: 'queue', title: 'Aguardando manutenção', statuses: ['Aguardando Manutenção'], tone: 'sky' },
   { id: 'repair', title: 'Em reparo', statuses: ['Em Reparo'], tone: 'brand' },
   { id: 'ready', title: 'Prontos para retirada', statuses: ['Pronto'], tone: 'green' },
 ];
@@ -83,14 +87,18 @@ export interface TvColumn extends TvColumnDef {
   items: TvQueueItem[];
 }
 
-/** Distribui a fila nas colunas; dentro de cada uma, o mais antigo primeiro (fila justa). */
+/**
+ * Distribui a fila nas colunas; dentro de cada uma, o mais antigo primeiro (fila justa).
+ * Na coluna da manutenção a ordem é a de APROVAÇÃO: o 1º da lista é o próximo a ser consertado.
+ */
 export const groupQueue = (queue: TvQueueItem[]): TvColumn[] =>
-  TV_COLUMNS.map((c) => ({
-    ...c,
-    items: queue
-      .filter((q) => c.statuses.includes(q.status))
-      .sort((a, b) => new Date(a.entryDate).getTime() - new Date(b.entryDate).getTime() || a.id.localeCompare(b.id)),
-  }));
+  TV_COLUMNS.map((c) => {
+    const when = (q: TvQueueItem) => new Date(c.id === 'queue' ? q.approvedAt ?? q.entryDate : q.entryDate).getTime();
+    return {
+      ...c,
+      items: queue.filter((q) => c.statuses.includes(q.status)).sort((a, b) => when(a) - when(b) || a.id.localeCompare(b.id)),
+    };
+  });
 
 /** Dias inteiros desde a entrada (0 = hoje). */
 export const daysInShop = (entryDate: string, now: number = Date.now()): number => {

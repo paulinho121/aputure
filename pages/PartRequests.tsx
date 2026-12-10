@@ -178,8 +178,8 @@ const PartRequests = () => {
     await load();
     const o = orderById.get(before.orderId);
     if (status === 'received' && o?.status === OrderStatus.WAITING_PARTS && allResolved(list)) {
-      if (await confirmAction({ title: 'Peças chegaram', message: `Todas as peças da OS ${o.id} chegaram. Mover a OS para "Em Reparo"?`, confirmLabel: 'Mover a OS' })) {
-        if (!(await updateOrder({ ...o, status: OrderStatus.IN_REPAIR }))) toast.error('Não foi possível mudar o status da OS.');
+      if (await confirmAction({ title: 'Peças chegaram', message: `Todas as peças da OS ${o.id} chegaram. Mover a OS para "Aguardando Manutenção"? Ela volta para a fila no lugar da aprovação.`, confirmLabel: 'Mover a OS' })) {
+        if (!(await updateOrder({ ...o, status: OrderStatus.WAITING_MAINTENANCE }))) toast.error('Não foi possível mudar o status da OS.');
       }
     }
   };

@@ -69,14 +69,23 @@ const orderDefs: O[] = [
   ['OS-2026-0011', 'c1', 'Amaran 120d II', 'Entregue', 35, 'Paid', 200, 40, 0, 'Fonte queimada.', 'Fonte trocada.', [['p9', 1, 540]]],
   ['OS-2026-0012', 'c4', 'LS 600d', 'Entregue', 48, 'Paid', 90, 0, 0, 'Cabo de energia danificado.', 'Cabo substituído.', [['p5', 1, 48]]],
   ['OS-2026-0013', 'c6', 'Titan Tube', 'Em Reparo', 5, 'Paid', 260, 55, 0, 'Bateria não segura carga.', 'Bateria substituída; teste de autonomia.', [['p19', 1, 640]]],
+  // Fila de manutenção: a ordem é a de APROVAÇÃO (0014, 0015, 0016), não a de entrada.
+  ['OS-2026-0014', 'c2', 'Amaran 200d', 'Aguardando Manutenção', 8, 'Paid', 160, 0, 0, 'Liga e desliga sozinha.', 'Fonte com capacitores estufados. Orçamento aprovado.', [['p1', 1, 890]]],
+  ['OS-2026-0015', 'c4', 'LS 300x', 'Aguardando Manutenção', 10, 'Paid', 180, 40, 0, 'Display sem imagem.', 'Display OLED a trocar. Orçamento aprovado.', [['p7', 1, 410]]],
+  ['OS-2026-0016', 'c1', 'Amaran 100x', 'Aguardando Manutenção', 4, 'Warranty', 0, 0, 0, 'Não acende após queda.', 'Garantia aprovada.', []],
 ];
+/** Dias atrás em que o orçamento foi aprovado (quem já passou pela aprovação). */
+const approvedAgo: Record<string, number> = {
+  'OS-2026-0004': 3, 'OS-2026-0005': 5, 'OS-2026-0013': 4, 'OS-2026-0014': 5, 'OS-2026-0015': 2, 'OS-2026-0016': 1,
+};
 export const service_orders = orderDefs.map(([id, client_id, model, status, d, service_type, labor_cost, shipping_cost, discount, fault, report], i) => ({
   id, client_id, model, status, service_type, labor_cost, shipping_cost, discount,
+  approved_at: approvedAgo[id] != null ? ago(approvedAgo[id]) : null,
   serial_number: `SN${(48210 + i * 37).toString()}`, condition: 'Usado, riscos leves', fault_description: fault,
   accessories: i % 2 ? ['Cabo de energia'] : ['Cabo de energia', 'Case'], entry_date: ago(d), created_at: ago(d),
   labor_description: labor_cost ? 'Diagnóstico, reparo e testes de bancada' : '', shipping_method: shipping_cost ? 'Sedex' : null,
   technical_report: report, photos: [], payment_method: null, payment_proof_url: null, invoice_number: null,
-  stock_deducted: ['Em Reparo', 'Pronto', 'Entregue', 'Aguardando Peça'].includes(status),
+  stock_deducted: ['Em Reparo', 'Pronto', 'Entregue', 'Aguardando Peça', 'Aguardando Manutenção'].includes(status),
   tracking_token: `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
 }));
 export const service_order_items = orderDefs.flatMap(([id, , , , , , , , , , , items], i) =>

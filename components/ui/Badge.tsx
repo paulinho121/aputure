@@ -42,6 +42,7 @@ export const orderStatusTone: Record<OrderStatus, Tone> = {
   [OrderStatus.DIAGNOSING]: 'info',
   [OrderStatus.WAITING_APPROVAL]: 'warning',
   [OrderStatus.WAITING_PARTS]: 'warning',
+  [OrderStatus.WAITING_MAINTENANCE]: 'info',
   [OrderStatus.IN_REPAIR]: 'brand',
   [OrderStatus.COMPLETED]: 'success',
   [OrderStatus.RETURN]: 'danger',

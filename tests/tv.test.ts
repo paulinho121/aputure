@@ -84,3 +84,27 @@ describe('painel da TV: banco', () => {
     expect(rpc).toHaveBeenLastCalledWith('tv_settings');
   });
 });
+
+describe('fila de manutenção: ordem de aprovação', () => {
+  const approved = (id: string, entryDaysAgo: number, approvedDaysAgo?: number) => ({
+    id, model: 'LS', status: 'Aguardando Manutenção', entryDate: new Date(now - entryDaysAgo * DAY).toISOString(),
+    approvedAt: approvedDaysAgo == null ? undefined : new Date(now - approvedDaysAgo * DAY).toISOString(), warranty: false,
+  });
+
+  it('a coluna da manutenção segue a aprovação, não a data de entrada', () => {
+    const cols = tv.groupQueue([approved('A', 10, 1), approved('B', 3, 2), approved('C', 7, 5)]);
+    const col = cols.find((c) => c.id === 'queue')!;
+    expect(col.title).toBe('Aguardando manutenção');
+    expect(col.items.map((i) => i.id)).toEqual(['C', 'B', 'A']); // C foi aprovada primeiro
+  });
+
+  it('sem data de aprovação vale a data de entrada, e empate desempata pelo número', () => {
+    const col = tv.groupQueue([approved('Z', 4), approved('Y', 9), approved('X', 4)]).find((c) => c.id === 'queue')!;
+    expect(col.items.map((i) => i.id)).toEqual(['Y', 'X', 'Z']);
+  });
+
+  it('a coluna fica entre "Aguardando peça" e "Em reparo", e a aprovação vem do banco', () => {
+    expect(tv.TV_COLUMNS.map((c) => c.id)).toEqual(['analysis', 'approval', 'parts', 'queue', 'repair', 'ready']);
+    expect(tv.boardFromJson({ queue: [{ id: 'A', model: 'M', status: 'Aguardando Manutenção', entry_date: 'e', approved_at: 'a' }] }).queue[0].approvedAt).toBe('a');
+  });
+});

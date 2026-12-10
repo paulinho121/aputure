@@ -44,6 +44,7 @@ const PIPELINE: { status: OrderStatus; bar: string }[] = [
   { status: OrderStatus.DIAGNOSING, bar: 'bg-blue-500' },
   { status: OrderStatus.WAITING_APPROVAL, bar: 'bg-amber-500' },
   { status: OrderStatus.WAITING_PARTS, bar: 'bg-orange-500' },
+  { status: OrderStatus.WAITING_MAINTENANCE, bar: 'bg-sky-500' },
   { status: OrderStatus.IN_REPAIR, bar: 'bg-brand-500' },
   { status: OrderStatus.COMPLETED, bar: 'bg-green-500' },
 ];

@@ -3,6 +3,8 @@ export enum OrderStatus {
   DIAGNOSING = 'Em Análise',
   WAITING_APPROVAL = 'Aguardando Aprovação',
   WAITING_PARTS = 'Aguardando Peça',
+  /** Aprovado e na fila de manutenção: a ordem da fila é a ordem de aprovação. */
+  WAITING_MAINTENANCE = 'Aguardando Manutenção',
   IN_REPAIR = 'Em Reparo',
   COMPLETED = 'Pronto',
   RETURN = 'Devolução',
@@ -80,6 +82,8 @@ export interface ServiceOrderItem {
 
 export interface ServiceOrder {
   id: string;
+  /** Quando o orçamento foi aprovado (o banco carimba sozinho); define a ordem da fila de manutenção. */
+  approvedAt?: string;
   clientId: string;
   model: string;
   serialNumber: string;

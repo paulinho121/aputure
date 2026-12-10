@@ -20,13 +20,16 @@ import {
   addStep, applyTemplate, deleteStep, fetchSteps, fetchTemplates, groupByPhase, setStepDone, stepsProgress, updateStep,
 } from '../lib/workshop';
 import { pendingSummary } from '../lib/stock';
+import { maintenanceQueue, queuePositions } from '../lib/status';
 import { PartsUsage } from '../components/workshop/PartsUsage';
 import { cn } from '../lib/cn';
 
 const OPEN: OrderStatus[] = [OrderStatus.PENDING, OrderStatus.DIAGNOSING, OrderStatus.WAITING_APPROVAL, OrderStatus.WAITING_PARTS, OrderStatus.IN_REPAIR];
+/** Aprovados esperando o técnico: aparecem na aba "Fila", na ordem de aprovação. */
+const QUEUE: OrderStatus[] = [OrderStatus.WAITING_MAINTENANCE];
 const READY: OrderStatus[] = [OrderStatus.COMPLETED];
 /** Depois destas mudanças vale avisar o cliente na hora. */
-const NOTIFY_AFTER: OrderStatus[] = [OrderStatus.WAITING_APPROVAL, OrderStatus.WAITING_PARTS, OrderStatus.COMPLETED];
+const NOTIFY_AFTER: OrderStatus[] = [OrderStatus.WAITING_APPROVAL, OrderStatus.WAITING_MAINTENANCE, OrderStatus.WAITING_PARTS, OrderStatus.COMPLETED];
 
 const daysSince = (iso: string) => Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000));
 const fmtTime = (iso?: string) =>
@@ -37,8 +40,9 @@ const nextAction = (s: OrderStatus): NextAction | null => {
   switch (s) {
     case OrderStatus.PENDING: return { label: 'Iniciar análise', to: OrderStatus.DIAGNOSING };
     case OrderStatus.DIAGNOSING: return { label: 'Enviar para aprovação', to: OrderStatus.WAITING_APPROVAL };
-    case OrderStatus.WAITING_APPROVAL: return { label: 'Cliente aprovou — iniciar reparo', to: OrderStatus.IN_REPAIR };
-    case OrderStatus.WAITING_PARTS: return { label: 'Peça chegou — retomar reparo', to: OrderStatus.IN_REPAIR };
+    case OrderStatus.WAITING_APPROVAL: return { label: 'Cliente aprovou — entrar na fila', to: OrderStatus.WAITING_MAINTENANCE };
+    case OrderStatus.WAITING_MAINTENANCE: return { label: 'Iniciar reparo', to: OrderStatus.IN_REPAIR };
+    case OrderStatus.WAITING_PARTS: return { label: 'Peça chegou — voltar para a fila', to: OrderStatus.WAITING_MAINTENANCE };
     case OrderStatus.IN_REPAIR: return { label: 'Marcar como Pronto', to: OrderStatus.COMPLETED };
     default: return null;
   }
@@ -145,7 +149,7 @@ const Bench = () => {
   const canWork = can(user, 'bench.work');
   const [params, setParams] = useSearchParams();
 
-  const [tab, setTab] = useState<'open' | 'ready'>('open');
+  const [tab, setTab] = useState<'open' | 'queue' | 'ready'>('open');
   const [stepsByOrder, setStepsByOrder] = useState<Record<string, RepairStep[]>>({});
   const [stepsLoaded, setStepsLoaded] = useState(false);
   const [templates, setTemplates] = useState<RepairTemplate[]>([]);
@@ -163,10 +167,12 @@ const Bench = () => {
   const [newTitle, setNewTitle] = useState('');
 
   const activeOrders = useMemo(
-    () => orders.filter((o) => [...OPEN, ...READY].includes(o.status)).sort((a, b) => a.entryDate.localeCompare(b.entryDate)),
+    () => orders.filter((o) => [...OPEN, ...QUEUE, ...READY].includes(o.status)).sort((a, b) => a.entryDate.localeCompare(b.entryDate)),
     [orders],
   );
-  const list = activeOrders.filter((o) => (tab === 'open' ? OPEN : READY).includes(o.status));
+  const queue = useMemo(() => maintenanceQueue(orders), [orders]);
+  const positions = useMemo(() => queuePositions(orders), [orders]);
+  const list = tab === 'queue' ? queue : activeOrders.filter((o) => (tab === 'open' ? OPEN : READY).includes(o.status));
 
   const selectedId = params.get('os');
   const order = selectedId ? orders.find((o) => o.id === selectedId) : undefined;
@@ -284,6 +290,16 @@ const Bench = () => {
   // ----- ações na OS -----
   const move = async (to: OrderStatus) => {
     if (!order) return;
+    // Começar o reparo de quem não é o primeiro da fila: avisa, mas deixa decidir.
+    const myPos = positions.get(order.id);
+    if (to === OrderStatus.IN_REPAIR && order.status === OrderStatus.WAITING_MAINTENANCE && myPos && myPos > 1) {
+      const first = queue[0];
+      if (!(await confirmAction({
+        title: 'Fora da ordem da fila',
+        message: `A ${first.id} (${first.model}) foi aprovada antes e é a primeira da fila. Iniciar o reparo desta mesmo assim?`,
+        confirmLabel: 'Iniciar mesmo assim',
+      }))) return;
+    }
     if (to === OrderStatus.COMPLETED && progress.total > 0 && !progress.canFinish) {
       toast.error(`Faltam ${progress.requiredPending} etapa(s) obrigatória(s) para finalizar.`);
       return;
@@ -328,7 +344,7 @@ const Bench = () => {
         {/* ------- Fila ------- */}
         <section className={cn(order && 'hidden lg:block')} aria-label="Fila da bancada">
           <div className="mb-3 inline-flex rounded-lg border border-line bg-surface p-0.5" role="tablist">
-            {([['open', `Em andamento (${activeOrders.filter((o) => OPEN.includes(o.status)).length})`], ['ready', `Prontas (${activeOrders.filter((o) => READY.includes(o.status)).length})`]] as const).map(([key, label]) => (
+            {([['open', `Em andamento (${activeOrders.filter((o) => OPEN.includes(o.status)).length})`], ['queue', `Fila (${queue.length})`], ['ready', `Prontas (${activeOrders.filter((o) => READY.includes(o.status)).length})`]] as const).map(([key, label]) => (
               <button
                 key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
                 className={cn('rounded-md px-3 py-1.5 text-sm font-medium', tab === key ? 'bg-brand-600 text-white shadow-sm' : 'text-ink-2 hover:text-ink')}
@@ -337,7 +353,7 @@ const Bench = () => {
           </div>
 
           {list.length === 0 ? (
-            <Card><EmptyState title={tab === 'open' ? 'Bancada livre' : 'Nenhum equipamento pronto'} description={tab === 'open' ? 'Nenhuma OS em andamento no momento.' : 'Equipamentos prontos aguardando entrega aparecem aqui.'} icon={<ClipboardCheck size={24} aria-hidden />} /></Card>
+            <Card><EmptyState title={tab === 'open' ? 'Bancada livre' : tab === 'queue' ? 'Fila vazia' : 'Nenhum equipamento pronto'} description={tab === 'open' ? 'Nenhuma OS em andamento no momento.' : tab === 'queue' ? 'Os orçamentos aprovados entram aqui, na ordem de aprovação.' : 'Equipamentos prontos aguardando entrega aparecem aqui.'} icon={<ClipboardCheck size={24} aria-hidden />} /></Card>
           ) : (
             <ul className="space-y-2">
               {list.map((o) => {
@@ -356,8 +372,11 @@ const Bench = () => {
                           <p className="truncate text-sm font-semibold text-ink">{o.model}</p>
                           <p className="truncate text-xs text-muted">{c?.name ?? 'Cliente não informado'}</p>
                         </div>
-                        <StatusBadge status={o.status} />
+                        {positions.has(o.id)
+                          ? <span className="shrink-0 rounded-full bg-sky-100 px-2.5 py-0.5 text-xs font-bold tabular-nums text-sky-800" title="Posição na fila de manutenção (ordem de aprovação)">{positions.get(o.id)}º na fila</span>
+                          : <StatusBadge status={o.status} />}
                       </div>
+                      {positions.has(o.id) && o.approvedAt && <p className="mt-1 text-xs text-muted">Aprovado em {fmtTime(o.approvedAt)}</p>}
                       <div className="mt-3 flex items-center gap-2">
                         {p.total > 0 ? <ProgressBar percent={p.percent} className="flex-1" /> : <span className="flex-1 text-xs text-amber-700">{stepsLoaded ? 'Sem roteiro aplicado' : '…'}</span>}
                         {p.total > 0 && <span className="text-xs tabular-nums text-muted">{p.done}/{p.total}</span>}

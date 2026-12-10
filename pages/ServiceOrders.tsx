@@ -402,6 +402,7 @@ const ServiceOrders = () => {
                       order.status === OrderStatus.WAITING_APPROVAL ? 'bg-amber-100 text-amber-700' :
                         order.status === OrderStatus.DIAGNOSING ? 'bg-brand-100 text-brand-700' :
                           order.status === OrderStatus.WAITING_PARTS ? 'bg-purple-100 text-purple-700' :
+                            order.status === OrderStatus.WAITING_MAINTENANCE ? 'bg-sky-100 text-sky-700' :
                             order.status === OrderStatus.RETURN ? 'bg-rose-100 text-rose-700' :
                               'bg-surface-2 text-ink-2'
                       }`}>

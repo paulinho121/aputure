@@ -141,6 +141,7 @@ export const orderFromRow = (o: Row, items: ServiceOrderItem[]): ServiceOrder =>
   faultDescription: o.fault_description || '',
   accessories: o.accessories || [],
   entryDate: o.entry_date,
+  approvedAt: o.approved_at ?? undefined,
   status: o.status as OrderStatus,
   serviceType: o.service_type as 'Paid' | 'Warranty',
   items,

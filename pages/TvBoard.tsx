@@ -13,6 +13,7 @@ const TONE: Record<TvTone, { dot: string; bar: string; text: string }> = {
   amber: { dot: 'bg-amber-400', bar: 'border-l-amber-400', text: 'text-amber-300' },
   orange: { dot: 'bg-orange-400', bar: 'border-l-orange-400', text: 'text-orange-300' },
   brand: { dot: 'bg-brand-400', bar: 'border-l-brand-400', text: 'text-brand-300' },
+  sky: { dot: 'bg-sky-400', bar: 'border-l-sky-400', text: 'text-sky-300' },
   green: { dot: 'bg-green-400', bar: 'border-l-green-400', text: 'text-green-300' },
 };
 
@@ -166,7 +167,7 @@ const TvBoardPage = () => {
 
       <main className="grid min-h-0 flex-1 grid-cols-[1fr_24rem] gap-5 p-5">
         {/* Fila */}
-        <div className="grid min-h-0 grid-cols-5 gap-4">
+        <div className="grid min-h-0 gap-4" style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))` }}>
           {columns.map((col) => {
             const tone = TONE[col.tone];
             const { rows, page, pages } = pageOf(col.items, PAGE_SIZE, tick);
@@ -180,10 +181,13 @@ const TvBoardPage = () => {
                   <span className="rounded-full bg-surface-2 px-3 py-0.5 text-xl font-bold tabular-nums">{col.items.length}</span>
                 </div>
                 <ul className="min-h-0 flex-1 space-y-2.5 overflow-hidden p-3">
-                  {rows.map((o) => (
+                  {rows.map((o, i) => (
                     <li key={o.id} className={cn('rounded-xl border border-line border-l-4 bg-surface-2 px-3.5 py-3', tone.bar)}>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-sm font-semibold text-ink-2">{o.id}</span>
+                      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                        <span className="flex items-center gap-2 whitespace-nowrap font-mono text-sm font-semibold text-ink-2">
+                          {col.id === 'queue' && <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-sky-400 px-1.5 text-xs font-bold tabular-nums text-slate-950" aria-label={`${page * PAGE_SIZE + i + 1}º da fila`}>{page * PAGE_SIZE + i + 1}º</span>}
+                          {o.id}
+                        </span>
                         {o.warranty && <span className="rounded-full bg-brand-500/15 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-brand-300">Garantia</span>}
                       </div>
                       <p className="mt-1 text-lg font-semibold leading-tight">{o.model}</p>
