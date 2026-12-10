@@ -7,6 +7,9 @@ import { orderBreakdown, sumItems, brl } from '../lib/money';
 import { uploadPaymentProof, openPaymentProof, removePaymentProof, isLegacyBlobProof } from '../lib/storage';
 import { toast, Badge, Button, IconButton, Card, CardHeader, CardBody, Field, Input, Select, Textarea, StatusBadge, PageHeader, EmptyState } from '../components/ui';
 import { NotifyClient } from '../components/workshop/NotifyClient';
+import { QuoteBillingButton } from '../components/billing/QuoteBillingButton';
+import { canSendQuote } from '../lib/billing';
+import { can } from '../lib/permissions';
 import { availabilityOf, pendingParts, pendingQty, reservedByPart } from '../lib/stock';
 
 const Quotes = () => {
@@ -316,6 +319,27 @@ const Quotes = () => {
     } catch (err) {
       console.error('Error saving quote:', err);
       toast.error('Erro ao salvar orçamento.');
+    }
+  };
+
+  /** Antes de conferir o envio ao faturamento, grava o que está na tela (sem mudar o status da OS). */
+  const saveForBilling = async (): Promise<boolean> => {
+    if (!selectedOrder) return false;
+    try {
+      const saved = await updateOrder({
+        ...selectedOrder,
+        items: localItems,
+        laborDescription,
+        technicalReport,
+        laborCost: parseFloat(laborCostLocal) || 0,
+        shippingCost: parseFloat(shippingCostLocal) || 0,
+        discount: parseFloat(discountLocal) || 0,
+      });
+      return !!saved;
+    } catch (err) {
+      console.error('Error saving quote before billing:', err);
+      toast.error('Não consegui salvar o orçamento antes de enviar ao faturamento.');
+      return false;
     }
   };
 
@@ -723,11 +747,15 @@ const Quotes = () => {
                         <StatusBadge status={selectedOrder.status} />
                         <Badge tone={selectedOrder.serviceType === 'Warranty' ? 'brand' : 'neutral'}>{selectedOrder.serviceType === 'Warranty' ? 'Garantia' : 'Serviço pago'}</Badge>
                       </div>
+                      {can(user, 'billing.send') && selectedOrder.serviceType !== 'Warranty' && !canSendQuote(selectedOrder) && (
+                        <p className="mt-2 text-xs text-muted">O envio ao faturamento libera depois que o cliente aprovar o orçamento.</p>
+                      )}
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <IconButton label="Imprimir orçamento" variant="secondary" onClick={() => window.print()}><Printer size={18} /></IconButton>
                       <Button variant="secondary" icon={<Save size={16} />} onClick={handleSaveQuote}>Salvar</Button>
                       <Button icon={<Send size={16} />} onClick={handleSendForApproval}>Enviar p/ aprovação</Button>
+                      <QuoteBillingButton order={selectedOrder} client={selectedClient ?? undefined} beforeOpen={saveForBilling} />
                     </div>
                   </div>
                   <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-t border-line bg-surface-2/60 px-5 py-4 md:grid-cols-4">
