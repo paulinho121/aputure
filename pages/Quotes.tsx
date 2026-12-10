@@ -731,10 +731,10 @@ const Quotes = () => {
                     </div>
                   </div>
                   <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-t border-line bg-surface-2/60 px-5 py-4 md:grid-cols-4">
-                    <div className="min-w-0"><dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Cliente</dt><dd className="mt-0.5 truncate text-sm font-medium text-ink" title={selectedClient?.name}>{selectedClient?.name || '—'}</dd></div>
-                    <div className="min-w-0"><dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Equipamento</dt><dd className="mt-0.5 truncate text-sm font-medium text-ink">{selectedOrder.model}</dd></div>
-                    <div className="min-w-0"><dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Nº de série</dt><dd className="mt-0.5 truncate font-mono text-[13px] text-ink">{selectedOrder.serialNumber || '—'}</dd></div>
-                    <div className="min-w-0"><dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Entrada</dt><dd className="mt-0.5 text-sm font-medium text-ink">{entryLabel}</dd></div>
+                    <div className="col-span-2 min-w-0"><dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Cliente</dt><dd className="mt-0.5 break-words text-sm font-medium text-ink">{selectedClient?.name || '—'}</dd></div>
+                    <div className="col-span-2 min-w-0"><dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Equipamento</dt><dd className="mt-0.5 truncate text-sm font-medium text-ink">{selectedOrder.model}</dd></div>
+                    <div className="min-w-0 md:col-span-2"><dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Nº de série</dt><dd className="mt-0.5 truncate font-mono text-[13px] text-ink">{selectedOrder.serialNumber || '—'}</dd></div>
+                    <div className="min-w-0 md:col-span-2"><dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Entrada</dt><dd className="mt-0.5 text-sm font-medium text-ink">{entryLabel}</dd></div>
                     <div className="col-span-2 min-w-0 md:col-span-4"><dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Defeito relatado</dt><dd className="mt-0.5 text-sm text-ink-2">{selectedOrder.faultDescription || '—'}</dd></div>
                   </dl>
                 </Card>
