@@ -9,7 +9,7 @@ import { fetchAll } from '../../lib/fetchAll';
 import { purchaseDeductsStock } from '../../lib/status';
 import { reservationDocsFromJson } from '../../lib/stock';
 import { toast } from '../../components/ui/Toast';
-import type { Part, PurchaseOrder, ServiceOrder, ServiceOrderItem } from '../../types';
+import { OrderStatus, type Part, type PurchaseOrder, type ServiceOrder, type ServiceOrderItem } from '../../types';
 import { loadFailed } from './loadError';
 
 const errText = (err: any) => err?.message || String(err);
@@ -90,6 +90,29 @@ export function useOrdersState({ parts, fetchParts }: { parts: Part[]; fetchPart
     if (error || itemsError) throw error || itemsError;
     if (row) setPurchaseOrders((prev) => upsert(prev, purchaseOrderFromRow(row, groupItemsBy(itemRows, 'purchase_order_id').get(id) ?? [])));
   }, []);
+
+  /**
+   * Confere (barato: só id e status) se alguma OS mudou por fora, por exemplo o cliente autorizou o
+   * orçamento pelo link, e recarrega só as que mudaram. Avisa quando o cliente responde.
+   */
+  const syncOrders = useCallback(async () => {
+    try {
+      const rows = await fetchAll<{ id: string; status: string }>((f, t) =>
+        supabase.from('service_orders').select('id,status').order('id').range(f, t));
+      const local = new Map(ordersRef.current.map((o) => [o.id, o.status as string]));
+      const changed = rows.filter((r) => local.get(r.id) !== r.status);
+      if (changed.length === 0) return;
+      for (const r of changed) {
+        const before = local.get(r.id);
+        if (before === OrderStatus.WAITING_APPROVAL && r.status === OrderStatus.WAITING_MAINTENANCE) toast.success(`${r.id}: o cliente autorizou a manutenção. A OS entrou na fila.`);
+        else if (before === OrderStatus.WAITING_APPROVAL && r.status === OrderStatus.RETURN) toast.info(`${r.id}: o cliente recusou o orçamento.`);
+      }
+      if (changed.length > 15) { await fetchOrders(); return; }
+      await Promise.all(changed.map((r) => refreshOrder(r.id).catch(() => {})));
+    } catch {
+      // Conferência em segundo plano: se falhar (rede), tenta de novo no próximo ciclo.
+    }
+  }, [fetchOrders, refreshOrder]);
 
   // ---------- Peças legadas ----------
   // Rede de segurança: se uma peça usada numa OS/OC ainda não existe na tabela
@@ -307,7 +330,7 @@ export function useOrdersState({ parts, fetchParts }: { parts: Part[]; fetchPart
   }, []);
 
   return {
-    orders, purchaseOrders, fetchOrders, fetchPurchaseOrders, fetchReservations,
+    orders, purchaseOrders, fetchOrders, fetchPurchaseOrders, fetchReservations, syncOrders,
     addOrder, updateOrder, deleteOrder, confirmPartUsage, confirmAllPartUsage, unconfirmPartUsage, addPurchaseOrder, updatePurchaseOrder, deletePurchaseOrder, reset,
   };
 }

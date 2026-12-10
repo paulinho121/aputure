@@ -108,6 +108,28 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId, isStaff]);
 
+  // O cliente responde pelo link (autoriza/recusa) e a equipe não pode depender de recarregar a página:
+  // confere o status das OS a cada 30 s (aba visível) e ao voltar para a aba.
+  useEffect(() => {
+    if (!userId || !isStaff || !can(auth.user, 'shop.access')) return;
+    let last = Date.now();
+    const run = () => {
+      if (document.visibilityState !== 'visible') return;
+      last = Date.now();
+      void orders.syncOrders();
+    };
+    const timer = window.setInterval(run, 30_000);
+    const onBack = () => { if (document.visibilityState === 'visible' && Date.now() - last > 10_000) run(); };
+    document.addEventListener('visibilitychange', onBack);
+    window.addEventListener('focus', onBack);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onBack);
+      window.removeEventListener('focus', onBack);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId, isStaff]);
+
   const value: AppContextType = {
     user: auth.user,
     authLoading: auth.authLoading,

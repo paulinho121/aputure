@@ -266,3 +266,49 @@ describe('estoque', () => {
     await waitFor(() => expect(result.current.parts[0].name).toBe('Fonte'));
   });
 });
+
+describe('atualização automática das OS', () => {
+  const comeBack = (ms = 11_000) => {
+    const now = Date.now();
+    const spy = vi.spyOn(Date, 'now').mockReturnValue(now + ms);
+    act(() => { window.dispatchEvent(new Event('focus')); });
+    return spy;
+  };
+
+  it('o cliente autoriza pelo link: a equipe vê a OS na fila e é avisada, sem recarregar a página', async () => {
+    const { result } = await mount();
+    const ok = vi.spyOn(toast, 'success');
+    fake.tables.service_orders[0].status = 'Aguardando Manutenção'; // o cliente respondeu em outro aparelho
+    const spy = comeBack();
+    await waitFor(() => expect(result.current.orders[0].status).toBe(OrderStatus.WAITING_MAINTENANCE));
+    expect(ok).toHaveBeenCalledWith(expect.stringContaining('OS-2026-0001'));
+    spy.mockRestore();
+  });
+
+  it('o cliente recusa pelo link: avisa que recusou', async () => {
+    const { result } = await mount();
+    const info = vi.spyOn(toast, 'info');
+    fake.tables.service_orders[0].status = 'Devolução';
+    const spy = comeBack();
+    await waitFor(() => expect(result.current.orders[0].status).toBe(OrderStatus.RETURN));
+    expect(info).toHaveBeenCalledWith(expect.stringContaining('recusou'));
+    spy.mockRestore();
+  });
+
+  it('nada mudou: não avisa e não recarrega; e voltar à aba logo em seguida não repete a conferência', async () => {
+    const { result } = await mount();
+    const ok = vi.spyOn(toast, 'success');
+    const before = result.current.orders;
+    const spy = comeBack();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(ok).not.toHaveBeenCalled();
+    expect(result.current.orders).toBe(before);
+    spy.mockRestore();
+
+    const selects = () => fake.calls.filter((c) => c.table === 'service_orders').length;
+    const n = selects();
+    act(() => { window.dispatchEvent(new Event('focus')); }); // menos de 10 s depois: ignora
+    await new Promise((r) => setTimeout(r, 50));
+    expect(selects()).toBe(n);
+  });
+});
