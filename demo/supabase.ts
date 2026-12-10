@@ -39,6 +39,9 @@ const ok = (data: unknown = true) => ({ data, error: null });
 // Painel da TV: ligado de fábrica no demo, com uma chave fixa para o link de exemplo.
 const tv = { enabled: true, token: '11111111-2222-4333-8444-555555555555' };
 const fail = (message: string) => ({ data: null, error: { message } });
+type DemoInvite = { id: string; token: string; role: string; email: string | null; name: string | null; created_at: string; expires_at: string; used_at: string | null; used_by: string | null; revoked_at: string | null };
+const invites: DemoInvite[] = [];
+const inviteState = (i: DemoInvite) => (i.used_at ? 'used' : i.revoked_at ? 'revoked' : new Date(i.expires_at).getTime() <= Date.now() ? 'expired' : 'pending');
 const counters: Record<string, number> = { OS: 13, OC: 3 };
 
 // Relógio estritamente crescente: eventos do mesmo instante mantêm a ordem.
@@ -556,6 +559,49 @@ Object.assign(fake.rpcHandlers, {
     tv.token = crypto.randomUUID();
     return ok({ ...tv });
   },
+  // ---- Convites de acesso da equipe (no demo o código fica em memória; no banco só o hash) ----
+  create_staff_invite: ({ p_role, p_email, p_name, p_days }: any) => {
+    if (roleNow() !== 'admin') return fail('Apenas administradores podem convidar');
+    if (!['admin', 'tecnico', 'atendente'].includes(p_role)) return fail(`Perfil inválido: ${p_role}`);
+    const email = String(p_email ?? '').trim().toLowerCase() || null;
+    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail('E-mail inválido');
+    if (email && T.profiles.some((p) => p.email?.toLowerCase() === email && ['admin', 'tecnico', 'atendente'].includes(p.role))) return fail('Este e-mail já faz parte da equipe.');
+    const days = Math.max(1, Math.min(Number(p_days) || 7, 30));
+    const inv = {
+      id: crypto.randomUUID(), token: crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, ''),
+      role: p_role, email, name: String(p_name ?? '').trim() || null,
+      created_at: stamp(), expires_at: new Date(Date.now() + days * 86_400_000).toISOString(), used_at: null as string | null, used_by: null as string | null, revoked_at: null as string | null,
+    };
+    invites.unshift(inv);
+    return ok({ id: inv.id, token: inv.token, role: inv.role, email: inv.email, name: inv.name, expires_at: inv.expires_at });
+  },
+  list_staff_invites: () => {
+    if (roleNow() !== 'admin') return fail('Apenas administradores podem ver convites');
+    return ok(invites.map((i) => ({ id: i.id, role: i.role, email: i.email, name: i.name, state: inviteState(i), created_at: i.created_at, expires_at: i.expires_at, used_at: i.used_at, used_by: i.used_by ?? '' })));
+  },
+  revoke_staff_invite: ({ p_id }: any) => {
+    if (roleNow() !== 'admin') return fail('Apenas administradores podem cancelar convites');
+    const i = invites.find((x) => x.id === p_id && !x.used_at && !x.revoked_at);
+    if (!i) return fail('Convite não encontrado ou já utilizado');
+    i.revoked_at = stamp();
+    return ok(true);
+  },
+  invite_info: ({ p_token }: any) => {
+    const i = invites.find((x) => x.token === p_token);
+    if (!i) return ok({ valid: false, reason: 'not_found' });
+    const s = inviteState(i);
+    return ok(s === 'pending' ? { valid: true, role: i.role, email: i.email, name: i.name, expires_at: i.expires_at } : { valid: false, reason: s });
+  },
+  accept_staff_invite: ({ p_token }: any) => {
+    const i = invites.find((x) => x.token === p_token);
+    if (!i || inviteState(i) !== 'pending') return fail('Convite inválido, usado ou expirado. Peça um novo ao administrador.');
+    if (i.email && i.email !== ACTOR.toLowerCase()) return fail(`Este convite é para outro e-mail (${i.email}).`);
+    const p = T.profiles.find((x) => x.id === me);
+    if (p) { p.role = i.role; p.is_master = i.role === 'admin'; }
+    i.used_at = stamp(); i.used_by = ACTOR;
+    return ok(i.role);
+  },
+
   tv_board_data: ({ p_token }: any) => {
     if (!tv.enabled || p_token !== tv.token) return ok(null);
     const first = (s: string) => {

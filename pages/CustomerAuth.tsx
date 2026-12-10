@@ -4,17 +4,9 @@ import { MailCheck } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { Button, Card, CardBody, Field, Input } from '../components/ui';
 import { CustomerShell } from '../components/warranty/CustomerShell';
+import { friendlyAuthError as friendly } from '../lib/authErrors';
 
 type Mode = 'login' | 'signup' | 'forgot';
-
-const friendly = (msg: string) => {
-  if (/invalid login credentials/i.test(msg)) return 'E-mail ou senha incorretos.';
-  if (/email not confirmed/i.test(msg)) return 'Confirme seu e-mail pelo link que enviamos antes de entrar.';
-  if (/already registered|already been registered/i.test(msg)) return 'Já existe uma conta com este e-mail. Use "Entrar" ou recupere a senha.';
-  if (/password/i.test(msg) && /(least|short|weak)/i.test(msg)) return 'A senha precisa ter pelo menos 8 caracteres.';
-  if (/rate limit|too many/i.test(msg)) return 'Muitas tentativas. Aguarde alguns minutos e tente de novo.';
-  return msg || 'Não foi possível concluir. Tente novamente.';
-};
 
 /** Entrar, criar conta e recuperar senha do cliente. */
 const CustomerAuth = () => {

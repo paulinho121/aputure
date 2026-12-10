@@ -91,12 +91,16 @@ export function useAuthState() {
     [apply],
   );
 
-  /** Cadastro de cliente. Com "Confirm email" ligado no Supabase, não há sessão até a pessoa confirmar. */
-  const signUp = useCallback(async (email: string, password: string, name: string): Promise<{ needsConfirmation: boolean }> => {
+  /**
+   * Cadastro. Sem convite a conta nasce como "cliente"; com `inviteToken` válido o banco já cria
+   * a conta com o perfil do convite (a regra está no gatilho, não aqui).
+   * Com "Confirm email" ligado no Supabase, não há sessão até a pessoa confirmar.
+   */
+  const signUp = useCallback(async (email: string, password: string, name: string, inviteToken?: string): Promise<{ needsConfirmation: boolean }> => {
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
-      options: { data: { name }, emailRedirectTo: `${window.location.origin}/` },
+      options: { data: inviteToken ? { name, invite_token: inviteToken } : { name }, emailRedirectTo: `${window.location.origin}/` },
     });
     if (error) throw error;
     if (data.session?.user) apply(data.session.user);

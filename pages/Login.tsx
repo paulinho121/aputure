@@ -33,7 +33,7 @@ const Login = () => {
             <img src="/mci-logo.png" alt="MCI Logo" className="w-full h-full object-contain" />
           </div>
           <h1 className="text-xl md:text-2xl font-bold text-white tracking-tight">ASSISTÊNCIA TÉCNICA</h1>
-          <p className="text-muted text-sm">Faça login para acessar o sistema</p>
+          <p className="text-muted text-sm">Acesso restrito à equipe, somente por convite</p>
         </div>
 
         {error && (
@@ -80,6 +80,9 @@ const Login = () => {
         </form>
 
         <p className="mt-6 border-t border-slate-800 pt-4 text-center text-sm text-muted">
+          Ainda não tem acesso? Peça um convite ao administrador e use o link que ele enviar.
+        </p>
+        <p className="mt-3 text-center text-sm text-muted">
           É cliente? <a href="#/garantia" className="font-medium text-brand-400 hover:text-brand-300 hover:underline">Consulte ou cadastre a garantia do seu produto</a>
         </p>
 

@@ -20,7 +20,7 @@ interface AppContextType {
   /** Verdadeiro quando o perfil de acesso (admin/técnico/atendente) já foi lido do banco. */
   profileReady: boolean;
   login: (email: string, password: string) => Promise<void>;
-  signUp: (email: string, password: string, name: string) => Promise<{ needsConfirmation: boolean }>;
+  signUp: (email: string, password: string, name: string, inviteToken?: string) => Promise<{ needsConfirmation: boolean }>;
   resetPassword: (email: string) => Promise<void>;
   updatePassword: (password: string) => Promise<void>;
   /** Verdadeiro quando a pessoa chegou pelo link "esqueci a senha" e precisa definir uma nova. */

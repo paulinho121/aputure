@@ -8,6 +8,7 @@ import {
 import { PERMISSIONS, ROLES, ROLE_HINT, ROLE_LABEL, roleCan } from '../lib/permissions';
 import type { Role, TeamMember } from '../types';
 import { TvPanelCard } from '../components/team/TvPanelCard';
+import { InvitesCard } from '../components/team/InvitesCard';
 
 type Period = 'today' | 'week' | 'month';
 const PERIOD_LABEL: Record<Period, string> = { today: 'Hoje', week: 'Últimos 7 dias', month: 'Este mês' };
@@ -135,11 +136,13 @@ const Team = () => {
             <Button type="submit" loading={adding} disabled={!newEmail.trim()}>Adicionar</Button>
           </form>
           <p className="mt-3 rounded-lg bg-surface-2 px-3 py-2 text-xs text-ink-2">
-            Quem cria conta pelo site entra como <b>cliente</b>, sem acesso ao sistema. Para dar acesso à equipe, a pessoa cria a conta
-            (ou você cria em Authentication → Users no Supabase) e você informa o e-mail aqui.
+            Para <b>novas pessoas</b>, use <b>Convites de acesso</b> logo abaixo. Este campo serve para quem <b>já tem conta</b> (por exemplo, criada como
+            cliente): informe o e-mail dela para dar acesso à equipe. Quem cria conta sozinho entra como <b>cliente</b>, sem acesso ao sistema.
           </p>
         </CardBody>
       </Card>
+
+      <InvitesCard />
 
       <TvPanelCard />
 

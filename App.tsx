@@ -22,6 +22,7 @@ import Warranty from './pages/Warranty';
 import CustomerAuth from './pages/CustomerAuth';
 import MyProducts from './pages/MyProducts';
 import TvBoard from './pages/TvBoard';
+import AcceptInvite from './pages/AcceptInvite';
 import StockTake from './pages/StockTake';
 import { SetNewPassword } from './components/warranty/SetNewPassword';
 import { Loader2, ShieldAlert } from 'lucide-react';
@@ -69,6 +70,7 @@ const AppContent = () => {
       <Route path="/login" element={authLoading ? <SessionLoading /> : user ? <Navigate to="/" /> : <Login />} />
       <Route path="/tracking/:osId" element={<Tracking />} />
       <Route path="/tv/:token" element={<TvBoard />} />
+      <Route path="/convite/:token" element={<AcceptInvite />} />
       <Route path="/garantia" element={<Warranty />} />
       <Route path="/conta/entrar" element={<CustomerAuth />} />
       <Route path="/minha-conta" element={<MyProducts />} />
