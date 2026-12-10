@@ -213,3 +213,35 @@ export const product_registrations = [
   reg('r5', 'demo-other', 'Roberto Lima', 'Creamsource', 'Vortex 8', 'CSV8-3344', 1, 'pending', { customer_phone: '(21) 98888-1111' }),
   reg('r6', 'demo-other', 'Roberto Lima', 'Aputure', 'LS 300x', 'SN48654', 200, 'approved', { warranty_months: 12, warranty_end: addM(dateAgo(200), 12), reviewed_by_name: 'ana@mci.example', reviewed_at: ago(190) }),
 ];
+
+// ---------- Fase 7: gestão (pedidos de peças e dados para os relatórios) ----------
+const pr = (id: string, order_id: string, status: string, items: object[], reqAgo: number, extra: Record<string, unknown> = {}) => ({
+  id, order_id, portal_ref: null, status, items, tracking_code: null, carrier: null, eta: null, notes: null,
+  requested_at: ago(reqAgo), approved_at: null, shipped_at: null, received_at: null, created_by_name: 'ana@mci.example', ...extra,
+});
+export const warranty_part_requests = [
+  pr('wp1', 'OS-2026-0005', 'shipped', [{ code: 'AST-PX-03', name: 'Módulo de pixels segmento 3', qty: 1 }], 9,
+    { portal_ref: 'RMA-24017', approved_at: ago(7), shipped_at: ago(5), tracking_code: 'BR908877665DE', carrier: 'DHL', eta: dateAgo(1) }),
+  pr('wp2', 'OS-2026-0009', 'received', [{ code: 'AP-FAN-600', name: 'Ventoinha 600d', qty: 2 }], 14,
+    { portal_ref: 'RMA-23988', approved_at: ago(12), shipped_at: ago(10), received_at: ago(5), tracking_code: 'BR123400099DE', carrier: 'DHL' }),
+  pr('wp3', 'OS-2026-0004', 'requested', [{ name: 'Placa driver LED', qty: 1 }], 1, { notes: 'Aguardando aprovação da Aputure' }),
+];
+
+// Conclusões e consumo de peças: dão números reais aos relatórios de serviços e estoque.
+export const completion_events = [
+  ev('OS-2026-0009', 'status', 'Status: Em Reparo → Pronto', 3, { from: 'Em Reparo', to: 'Pronto' }),
+  ev('OS-2026-0011', 'status', 'Status: Em Reparo → Pronto', 36, { from: 'Em Reparo', to: 'Pronto' }),
+  ev('OS-2026-0011', 'status', 'Status: Pronto → Entregue', 35, { from: 'Pronto', to: 'Entregue' }),
+  ev('OS-2026-0012', 'status', 'Status: Em Reparo → Pronto', 12, { from: 'Em Reparo', to: 'Pronto' }),
+  ev('OS-2026-0012', 'status', 'Status: Pronto → Entregue', 10, { from: 'Pronto', to: 'Entregue' }),
+];
+const out = (id: string, partId: string, delta: number, reason: string, refId: string | null, d: number) => {
+  const p = parts.find((x) => x.id === partId)!;
+  return { id, part_id: partId, part_name: p.name, part_code: p.code, delta, balance_after: p.quantity, reason, ref_id: refId, note: null, actor_name: 'demo@mci.example', created_at: ago(d) };
+};
+export const extra_movements = [
+  out('mvx1', 'p3', -2, 'service_order', 'OS-2026-0009', 3), out('mvx2', 'p9', -1, 'service_order', 'OS-2026-0011', 35),
+  out('mvx3', 'p5', -3, 'service_order', 'OS-2026-0012', 12), out('mvx4', 'p5', -2, 'service_order', 'OS-2026-0013', 4),
+  out('mvx5', 'p19', -1, 'service_order', 'OS-2026-0013', 4), out('mvx6', 'p3', -1, 'manual', null, 8),
+  out('mvx7', 'p5', 4, 'return', 'OS-2026-0020', 2),
+];

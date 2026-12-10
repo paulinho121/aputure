@@ -211,7 +211,7 @@ export interface RepairTemplate {
   steps: RepairTemplateStep[];
 }
 
-export type OrderEventKind = 'created' | 'status' | 'edited' | 'items' | 'step' | 'steps' | 'stock' | 'deleted' | 'note' | 'notified';
+export type OrderEventKind = 'created' | 'status' | 'edited' | 'items' | 'step' | 'steps' | 'stock' | 'deleted' | 'note' | 'notified' | 'parts';
 
 export interface OrderEvent {
   id: string;
@@ -219,6 +219,8 @@ export interface OrderEvent {
   orderId: string;
   kind: OrderEventKind | string;
   summary: string;
+  /** Dados estruturados do evento (ex.: { from, to } nas mudanças de status). */
+  data?: Record<string, any>;
   actorName?: string;
   createdAt: string;
 }
@@ -235,4 +237,31 @@ export interface StockMovement {
   note?: string;
   actorName?: string;
   createdAt: string;
+}
+
+// ---------- Fase 7: pedidos de peças de garantia ----------
+export type PartRequestStatus = 'requested' | 'approved' | 'shipped' | 'received' | 'cancelled';
+
+export interface PartRequestItem {
+  code?: string;
+  name: string;
+  qty: number;
+}
+
+/** Pedido de peças à Aputure para uma OS em garantia. */
+export interface PartRequest {
+  id: string;
+  orderId: string;
+  portalRef?: string; // nº do pedido/ticket no portal da Aputure
+  status: PartRequestStatus;
+  items: PartRequestItem[];
+  trackingCode?: string;
+  carrier?: string;
+  eta?: string; // AAAA-MM-DD
+  notes?: string;
+  requestedAt: string;
+  approvedAt?: string;
+  shippedAt?: string;
+  receivedAt?: string;
+  createdByName?: string;
 }

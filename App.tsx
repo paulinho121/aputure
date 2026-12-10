@@ -16,6 +16,7 @@ import Cloud from './pages/Cloud';
 import Tracking from './pages/Tracking';
 import Team from './pages/Team';
 import Registrations from './pages/Registrations';
+import PartRequests from './pages/PartRequests';
 import Warranty from './pages/Warranty';
 import CustomerAuth from './pages/CustomerAuth';
 import MyProducts from './pages/MyProducts';
@@ -128,6 +129,12 @@ const AppContent = () => {
       <Route path="/maintenance" element={
         <ProtectedRoute permission="maintenance">
           <Maintenance />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/warranty-parts" element={
+        <ProtectedRoute>
+          <PartRequests />
         </ProtectedRoute>
       } />
 

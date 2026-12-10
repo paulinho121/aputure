@@ -15,7 +15,8 @@ const fake = createFakeSupabase({
   purchase_orders: seed.purchase_orders, purchase_order_items: seed.purchase_order_items,
   settings: seed.settings, profiles: seed.profiles,
   repair_templates: seed.repair_templates, repair_steps: seed.repair_steps,
-  order_events: seed.order_events, stock_movements: seed.stock_movements,
+  order_events: [...seed.order_events, ...seed.completion_events], stock_movements: [...seed.stock_movements, ...seed.extra_movements],
+  warranty_part_requests: seed.warranty_part_requests,
   work_sessions: seed.work_sessions, repair_photos: seed.repair_photos,
   product_registrations: seed.product_registrations,
 });
@@ -282,6 +283,37 @@ Object.assign(fake.rpcHandlers, {
     if (!p) return fail(`Nenhuma conta com o e-mail ${p_email}. A pessoa precisa criar a conta antes.`);
     p.role = p_role; p.is_master = p_role === 'admin';
     return ok(p.id);
+  },
+
+  // ----- Fase 7: pedidos de peças de garantia -----
+  create_part_request: ({ p_order_id, p_items, p_portal_ref, p_notes }: any) => {
+    if (!T.service_orders.some((o) => o.id === p_order_id)) return fail(`OS ${p_order_id} não encontrada`);
+    if (!Array.isArray(p_items) || p_items.length < 1 || p_items.length > 30) return fail('Informe de 1 a 30 peças');
+    if (p_items.some((i: any) => !String(i.name ?? '').trim() || !(i.qty >= 1 && i.qty <= 999))) return fail('Cada peça precisa de nome (até 120 letras) e quantidade de 1 a 999');
+    const id = `wp-${seq++}`;
+    T.warranty_part_requests.push({
+      id, order_id: p_order_id, portal_ref: p_portal_ref, status: 'requested', items: p_items, tracking_code: null, carrier: null, eta: null,
+      notes: p_notes, requested_at: stamp(), approved_at: null, shipped_at: null, received_at: null, created_by_name: ACTOR,
+    });
+    log('service', p_order_id, 'parts', 'Peças de garantia solicitadas: ' + p_items.map((i: any) => `${i.qty}× ${i.name}`).join(', '));
+    return ok(id);
+  },
+  update_part_request: ({ p_id, p_status, p_portal_ref, p_tracking, p_carrier, p_eta, p_notes }: any) => {
+    const r = T.warranty_part_requests.find((x) => x.id === p_id);
+    if (!r) return fail('Pedido não encontrado');
+    const flow = ['requested', 'approved', 'shipped', 'received'];
+    if (['received', 'cancelled'].includes(r.status) && p_status !== r.status) return fail('Pedido já finalizado: não dá para mudar o status');
+    if (p_status !== 'cancelled' && flow.indexOf(p_status) < flow.indexOf(r.status)) return fail('O status não pode voltar atrás');
+    const now = stamp();
+    const changed = p_status !== r.status;
+    Object.assign(r, {
+      status: p_status, portal_ref: p_portal_ref, tracking_code: p_tracking, carrier: p_carrier, eta: p_eta, notes: p_notes,
+      approved_at: r.approved_at ?? (['approved', 'shipped', 'received'].includes(p_status) ? now : null),
+      shipped_at: r.shipped_at ?? (['shipped', 'received'].includes(p_status) ? now : null),
+      received_at: r.received_at ?? (p_status === 'received' ? now : null),
+    });
+    if (changed) log('service', r.order_id, 'parts', `Pedido de peças${p_portal_ref ? ' ' + p_portal_ref : ''}: → ${p_status}`);
+    return ok(null);
   },
 
   get_tracking_photos: ({ p_order_id, p_token }: any) => {

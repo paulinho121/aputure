@@ -38,6 +38,7 @@ export const eventFromRow = (r: any): OrderEvent => ({
   orderId: r.order_id,
   kind: r.kind,
   summary: r.summary,
+  data: r.data ?? undefined,
   actorName: r.actor_name ?? undefined,
   createdAt: r.created_at,
 });

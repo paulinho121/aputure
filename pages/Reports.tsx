@@ -1,217 +1,97 @@
-import React, { useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Boxes, DollarSign, ShieldCheck, Wrench } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
-import { DollarSign, AlertTriangle, CheckCircle, TrendingUp } from 'lucide-react';
-import { summarizeFinance } from '../lib/finance';
-import { brl } from '../lib/money';
+import { EmptyState, PageHeader, toast } from '../components/ui';
+import { PeriodPicker } from '../components/reports/Common';
+import { FinanceReport } from '../components/reports/FinanceReport';
+import { StockReportView } from '../components/reports/StockReport';
+import { ServicesReportView } from '../components/reports/ServicesReport';
+import { WarrantyReportView } from '../components/reports/WarrantyReport';
+import { resolvePeriod, type PeriodId } from '../lib/reports';
+import { fetchMovementsSince, fetchStatusEventsSince } from '../lib/reportData';
+import { fetchPartRequests } from '../lib/partRequests';
+import { fetchAllRegistrations } from '../lib/warranty';
+import { workSummary, type WorkSummary } from '../lib/team';
+import { can } from '../lib/permissions';
+import { cn } from '../lib/cn';
+import type { OrderEvent, PartRequest, ProductRegistration, StockMovement } from '../types';
 
+type Tab = 'finance' | 'stock' | 'services' | 'warranty';
+const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
+  { id: 'finance', label: 'Faturamento', icon: <DollarSign size={16} aria-hidden /> },
+  { id: 'stock', label: 'Estoque', icon: <Boxes size={16} aria-hidden /> },
+  { id: 'services', label: 'Serviços', icon: <Wrench size={16} aria-hidden /> },
+  { id: 'warranty', label: 'Garantia', icon: <ShieldCheck size={16} aria-hidden /> },
+];
+
+/** Relatórios de gestão. Cada aba busca seus dados extras só quando é aberta. */
 const Reports = () => {
-    const { orders } = useApp();
+  const { orders, parts, user } = useApp();
+  const [tab, setTab] = useState<Tab>('finance');
+  const [periodId, setPeriodId] = useState<PeriodId>('month');
+  const [start, setStart] = useState('');
+  const [end, setEnd] = useState('');
+  const period = useMemo(() => resolvePeriod(periodId, { start, end }), [periodId, start, end]);
 
-    // Date Filtering State
-    const [dateFilter, setDateFilter] = React.useState<'all' | 'today' | 'week' | 'month' | 'custom'>('month');
-    const [customStart, setCustomStart] = React.useState('');
-    const [customEnd, setCustomEnd] = React.useState('');
+  const [movements, setMovements] = useState<StockMovement[] | null>(null);
+  const [events, setEvents] = useState<OrderEvent[] | null>(null);
+  const [work, setWork] = useState<WorkSummary | null>(null);
+  const [requests, setRequests] = useState<PartRequest[] | null>(null);
+  const [regs, setRegs] = useState<ProductRegistration[] | null>(null);
+  const [failed, setFailed] = useState('');
+  const canSeeWork = can(user, 'team.manage');
 
-    // Filter Logic
-    const filteredOrders = useMemo(() => {
-        let start = new Date(0); // Epoch
-        let end = new Date();
-        end.setHours(23, 59, 59, 999);
+  const guard = useCallback(<T,>(p: Promise<T>, set: (v: T) => void, what: string) => {
+    let live = true;
+    p.then((v) => { if (live) { set(v); setFailed(''); } }).catch(() => { if (live) { setFailed(what); toast.error(`Não foi possível carregar ${what}.`); } });
+    return () => { live = false; };
+  }, []);
 
-        const now = new Date();
+  const fromKey = period.from.getTime();
+  useEffect(() => {
+    if (tab === 'stock') { setMovements(null); return guard(fetchMovementsSince(period.from), setMovements, 'o extrato de estoque'); }
+    if (tab === 'services') {
+      setEvents(null); setWork(null);
+      const stop1 = guard(fetchStatusEventsSince(period.from), setEvents, 'o histórico das OS');
+      const stop2 = canSeeWork ? guard(workSummary(period.from, period.to), setWork, 'o tempo de bancada') : () => {};
+      return () => { stop1(); stop2(); };
+    }
+    if (tab === 'warranty') {
+      setRequests(null); setRegs(null);
+      const a = guard(fetchPartRequests(), setRequests, 'os pedidos de peças');
+      const b = guard(fetchAllRegistrations(), setRegs, 'os cadastros de garantia');
+      return () => { a(); b(); };
+    }
+  }, [tab, fromKey, period.to.getTime(), canSeeWork, guard]); // eslint-disable-line react-hooks/exhaustive-deps
 
-        switch (dateFilter) {
-            case 'today':
-                start = new Date(now.setHours(0, 0, 0, 0));
-                break;
-            case 'week':
-                // First day of current week (Sunday)
-                start = new Date(now.setDate(now.getDate() - now.getDay()));
-                start.setHours(0, 0, 0, 0);
-                break;
-            case 'month':
-                start = new Date(now.getFullYear(), now.getMonth(), 1);
-                break;
-            case 'custom':
-                if (customStart) start = new Date(customStart + 'T00:00:00');
-                if (customEnd) end = new Date(customEnd + 'T23:59:59');
-                break;
-            case 'all':
-            default:
-                break;
-        }
+  const loading = <p className="py-10 text-center text-sm text-muted" role="status">Carregando…</p>;
 
-        return orders.filter(o => {
-            if (!o.entryDate) return false;
-            const entry = new Date(o.entryDate); // Assuming entryDate is ISO string or YYYY-MM-DD
-            // If entryDate is just YYYY-MM-DD, new Date() treats it as UTC, which might cause off-by-one. 
-            // Better to normalize everything to YYYY-MM-DD strings for comparison if possible, or use simple timestamps
-            // For now, simple timestamp comparison:
-            return entry >= start && entry <= end;
-        });
-    }, [orders, dateFilter, customStart, customEnd]);
+  return (
+    <div className="space-y-5">
+      <PageHeader title="Relatórios" description="Números para acompanhar e administrar o negócio. Cada quadro pode ser exportado para planilha."
+        actions={<PeriodPicker value={periodId} onChange={setPeriodId} start={start} end={end} onRange={(s, e) => { setStart(s); setEnd(e); }} />} />
 
-    // Mesma regra do Faturamento (lib/finance): desconto em %, garantia fora da receita.
-    // Aqui entram só as OS; as vendas de peças aparecem no Faturamento do painel.
-    const metrics = useMemo(() => {
-        const f = summarizeFinance(filteredOrders);
-        return {
-            revenue: f.revenue,
-            warrantyValue: f.warrantyCost,
-            countPaid: f.paidCount,
-            countWarranty: f.warrantyCount,
-            countTotal: f.paidCount + f.warrantyCount
-        };
-    }, [filteredOrders]);
+      <div role="tablist" aria-label="Relatórios" className="inline-flex flex-wrap rounded-lg bg-surface-2 p-1">
+        {TABS.map((t) => (
+          <button key={t.id} role="tab" id={`tab-${t.id}`} aria-selected={tab === t.id} aria-controls="report-panel" onClick={() => setTab(t.id)}
+            className={cn('flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors', tab === t.id ? 'bg-surface text-ink shadow-card' : 'text-muted hover:text-ink')}>
+            {t.icon}{t.label}
+          </button>
+        ))}
+      </div>
 
-    const breakdownData = [
-        { name: 'Peças', value: metrics.revenue.parts, fill: '#3B82F6' },
-        { name: 'Serviços', value: metrics.revenue.labor, fill: '#10B981' },
-        { name: 'Frete', value: metrics.revenue.shipping, fill: '#6366F1' },
-    ];
-
-    const pieData = [
-        { name: 'Pago', value: metrics.countPaid },
-        { name: 'Garantia', value: metrics.countWarranty },
-    ];
-
-    const COLORS = ['#10B981', '#F59E0B'];
-
-    return (
-        <div className="space-y-6">
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                <div>
-                    <h1 className="text-2xl font-bold text-ink">Relatórios de Faturamento</h1>
-                    <p className="text-muted text-sm">Controle financeiro detalhado</p>
-                </div>
-
-                {/* Filters */}
-                <div className="flex flex-wrap items-center gap-2 bg-surface p-2 rounded-lg border border-line shadow-sm">
-                    <select
-                        value={dateFilter}
-                        onChange={(e) => setDateFilter(e.target.value as any)}
-                        className="p-2 text-sm border-r border-line focus:outline-none bg-transparent"
-                    >
-                        <option value="month">Este Mês</option>
-                        <option value="today">Hoje</option>
-                        <option value="week">Esta Semana</option>
-                        <option value="all">Todo o Período</option>
-                        <option value="custom">Personalizado</option>
-                    </select>
-
-                    {dateFilter === 'custom' && (
-                        <div className="flex items-center gap-2 px-2">
-                            <input
-                                type="date"
-                                value={customStart}
-                                onChange={(e) => setCustomStart(e.target.value)}
-                                className="text-sm p-1 border rounded"
-                            />
-                            <span className="text-muted">-</span>
-                            <input
-                                type="date"
-                                value={customEnd}
-                                onChange={(e) => setCustomEnd(e.target.value)}
-                                className="text-sm p-1 border rounded"
-                            />
-                        </div>
-                    )}
-                </div>
-            </div>
-
-            {/* Metrics Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-                <div className="bg-brand-50 p-6 rounded-xl shadow-sm border border-brand-100">
-                    <div className="flex justify-between items-start mb-2">
-                        <span className="p-2 bg-brand-100 rounded-lg text-brand-700"><DollarSign size={20} /></span>
-                    </div>
-                    <p className="text-sm font-medium text-brand-800">Receita Total</p>
-                    <h3 className="text-2xl font-bold text-brand-700">{brl(metrics.revenue.total)}</h3>
-                    <p className="text-xs text-brand-700 mt-1">{metrics.countPaid} serviços pagos</p>
-                </div>
-
-                <div className="bg-surface p-6 rounded-xl shadow-sm border border-line">
-                    <p className="text-xs font-bold text-muted uppercase mb-1">Peças</p>
-                    <h3 className="text-xl font-bold text-ink">{brl(metrics.revenue.parts)}</h3>
-                    <div className="w-full bg-surface-2 h-1 mt-2 rounded-full overflow-hidden">
-                        <div className="bg-blue-500 h-full" style={{ width: `${(metrics.revenue.parts / metrics.revenue.total || 0) * 100}%` }}></div>
-                    </div>
-                </div>
-
-                <div className="bg-surface p-6 rounded-xl shadow-sm border border-line">
-                    <p className="text-xs font-bold text-muted uppercase mb-1">Mão de Obra</p>
-                    <h3 className="text-xl font-bold text-ink">{brl(metrics.revenue.labor)}</h3>
-                    <div className="w-full bg-surface-2 h-1 mt-2 rounded-full overflow-hidden">
-                        <div className="bg-brand-500 h-full" style={{ width: `${(metrics.revenue.labor / metrics.revenue.total || 0) * 100}%` }}></div>
-                    </div>
-                </div>
-
-                <div className="bg-surface p-6 rounded-xl shadow-sm border border-line">
-                    <p className="text-xs font-bold text-muted uppercase mb-1">Frete</p>
-                    <h3 className="text-xl font-bold text-ink">{brl(metrics.revenue.shipping)}</h3>
-                    <div className="w-full bg-surface-2 h-1 mt-2 rounded-full overflow-hidden">
-                        <div className="bg-indigo-500 h-full" style={{ width: `${(metrics.revenue.shipping / metrics.revenue.total || 0) * 100}%` }}></div>
-                    </div>
-                </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="bg-surface p-6 rounded-xl shadow-sm border border-line">
-                    <h3 className="text-lg font-bold text-ink mb-6 flex items-center gap-2">
-                        <TrendingUp size={20} className="text-muted" />
-                        Detalhamento da Receita
-                    </h3>
-                    <div className="h-64">
-                        <ResponsiveContainer width="100%" height="100%">
-                            <BarChart data={breakdownData} layout="vertical" margin={{ left: 20 }}>
-                                <CartesianGrid strokeDasharray="3 3" horizontal={false} />
-                                <XAxis type="number" />
-                                <YAxis dataKey="name" type="category" width={80} />
-                                <Tooltip formatter={(value: number) => `${brl(value)}`} />
-                                <Bar dataKey="value" name="Valor (R$)" radius={[0, 4, 4, 0]} barSize={40}>
-                                    {
-                                        breakdownData.map((entry, index) => (
-                                            <Cell key={`cell-${index}`} fill={entry.fill} />
-                                        ))
-                                    }
-                                </Bar>
-                            </BarChart>
-                        </ResponsiveContainer>
-                    </div>
-                </div>
-
-                <div className="bg-surface p-6 rounded-xl shadow-sm border border-line">
-                    <h3 className="text-lg font-bold text-ink mb-6">Volume de Serviços</h3>
-                    <div className="h-64">
-                        <ResponsiveContainer width="100%" height="100%">
-                            <PieChart>
-                                <Pie
-                                    data={pieData}
-                                    cx="50%"
-                                    cy="50%"
-                                    innerRadius={60}
-                                    outerRadius={80}
-                                    paddingAngle={5}
-                                    dataKey="value"
-                                    label
-                                >
-                                    {pieData.map((entry, index) => (
-                                        <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                                    ))}
-                                </Pie>
-                                <Tooltip />
-                                <Legend />
-                            </PieChart>
-                        </ResponsiveContainer>
-                    </div>
-                    <div className="mt-4 text-center">
-                        <p className="text-sm font-medium text-amber-700">Valor em Garantias (Custo): {brl(metrics.warrantyValue)}</p>
-                    </div>
-                </div>
-            </div>
-        </div>
-    );
+      <div role="tabpanel" id="report-panel" aria-labelledby={`tab-${tab}`}>
+        {failed ? <EmptyState title={`Não foi possível carregar ${failed}`} description="Verifique a conexão e troque de aba para tentar de novo." /> : (
+          <>
+            {tab === 'finance' && <FinanceReport orders={orders} period={period} />}
+            {tab === 'stock' && (movements ? <StockReportView parts={parts} movements={movements} period={period} /> : loading)}
+            {tab === 'services' && (events ? <ServicesReportView orders={orders} events={events} period={period} work={work} canSeeWork={canSeeWork} /> : loading)}
+            {tab === 'warranty' && (requests && regs ? <WarrantyReportView orders={orders} requests={requests} registrations={regs} period={period} /> : loading)}
+          </>
+        )}
+      </div>
+    </div>
+  );
 };
 
 export default Reports;
