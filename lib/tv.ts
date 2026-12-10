@@ -17,6 +17,8 @@ export interface TvQueueItem {
   /** Quando o orçamento foi aprovado (ordena a coluna de manutenção). */
   approvedAt?: string;
   warranty: boolean;
+  /** Técnico (primeiro nome) com o cronômetro ligado nesta OS agora. */
+  workedBy?: string;
 }
 
 export interface TvMember {
@@ -87,18 +89,31 @@ export interface TvColumn extends TvColumnDef {
   items: TvQueueItem[];
 }
 
+/** Situações em que uma OS com técnico trabalhando agora conta como "em reparo" (antes do pronto/aprovação/peça). */
+const WORKABLE = ['Recebido', 'Em Análise', 'Aguardando Manutenção', 'Em Reparo'];
+
 /**
  * Distribui a fila nas colunas; dentro de cada uma, o mais antigo primeiro (fila justa).
  * Na coluna da manutenção a ordem é a de APROVAÇÃO: o 1º da lista é o próximo a ser consertado.
+ *
+ * Realidade da oficina: o técnico liga o cronômetro na OS e nem sempre muda o status dela. Por isso, a OS
+ * em que alguém está trabalhando AGORA (`team`) aparece em "Em reparo", com o nome do técnico.
  */
-export const groupQueue = (queue: TvQueueItem[]): TvColumn[] =>
-  TV_COLUMNS.map((c) => {
+export const groupQueue = (queue: TvQueueItem[], team: TvMember[] = []): TvColumn[] => {
+  const working = new Map<string, string>();
+  for (const m of team) if (m.orderId) working.set(m.orderId, m.name);
+  const effective = queue.map((q): TvQueueItem => {
+    const who = working.get(q.id);
+    return who && WORKABLE.includes(q.status) ? { ...q, status: 'Em Reparo', workedBy: who } : q;
+  });
+  return TV_COLUMNS.map((c) => {
     const when = (q: TvQueueItem) => new Date(c.id === 'queue' ? q.approvedAt ?? q.entryDate : q.entryDate).getTime();
     return {
       ...c,
-      items: queue.filter((q) => c.statuses.includes(q.status)).sort((a, b) => when(a) - when(b) || a.id.localeCompare(b.id)),
+      items: effective.filter((q) => c.statuses.includes(q.status)).sort((a, b) => when(a) - when(b) || a.id.localeCompare(b.id)),
     };
   });
+};
 
 /** Dias inteiros desde a entrada (0 = hoje). */
 export const daysInShop = (entryDate: string, now: number = Date.now()): number => {

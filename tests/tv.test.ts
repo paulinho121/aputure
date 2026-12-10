@@ -108,3 +108,29 @@ describe('fila de manutenção: ordem de aprovação', () => {
     expect(tv.boardFromJson({ queue: [{ id: 'A', model: 'M', status: 'Aguardando Manutenção', entry_date: 'e', approved_at: 'a' }] }).queue[0].approvedAt).toBe('a');
   });
 });
+
+describe('painel da TV: OS em que o técnico está trabalhando agora conta como "em reparo"', () => {
+  const member = (orderId?: string, name = 'Jonathan') => ({ name, orderId, stepsDone: 0, stepsTotal: 0 });
+  const repair = (cols: ReturnType<typeof tv.groupQueue>) => cols.find((c) => c.id === 'repair')!.items;
+
+  it('OS com cronômetro ligado vai para "Em reparo" com o nome do técnico, mesmo sem mudar o status', () => {
+    const cols = tv.groupQueue([q('A', 'Recebido', 3), q('B', 'Em Análise', 2), q('C', 'Aguardando Manutenção', 1), q('D', 'Recebido', 5)], [member('A'), member('C', 'Felipe')]);
+    expect(repair(cols).map((o) => [o.id, o.workedBy])).toEqual([['A', 'Jonathan'], ['C', 'Felipe']]);
+    expect(cols.find((c) => c.id === 'analysis')!.items.map((o) => o.id)).toEqual(['D', 'B']);
+    expect(cols.find((c) => c.id === 'queue')!.items).toHaveLength(0);
+  });
+
+  it('não mexe em quem está só aguardando (aprovação/peça), pronto, nem em técnico sem OS', () => {
+    const cols = tv.groupQueue([q('A', 'Aguardando Aprovação', 3), q('B', 'Aguardando Peça', 2), q('C', 'Pronto', 1)], [member('A'), member('B'), member('C'), member(undefined, 'Paulinho')]);
+    expect(repair(cols)).toHaveLength(0);
+    expect(cols.find((c) => c.id === 'ready')!.items.map((o) => o.id)).toEqual(['C']);
+  });
+
+  it('OS já em "Em Reparo" continua lá; sem equipe o comportamento é o de antes; não altera a lista original', () => {
+    const queue = [q('A', 'Em Reparo', 3), q('B', 'Recebido', 2)];
+    expect(repair(tv.groupQueue(queue)).map((o) => o.id)).toEqual(['A']);
+    expect(repair(tv.groupQueue(queue, [member('A')])).map((o) => [o.id, o.workedBy])).toEqual([['A', 'Jonathan']]);
+    tv.groupQueue(queue, [member('B')]);
+    expect(queue[1].status).toBe('Recebido');
+  });
+});

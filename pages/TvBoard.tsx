@@ -112,7 +112,7 @@ const TvBoardPage = () => {
     };
   }, [toggleFullscreen]);
 
-  const columns = useMemo(() => groupQueue(board?.queue ?? []), [board]);
+  const columns = useMemo(() => groupQueue(board?.queue ?? [], board?.team ?? []), [board]);
   const total = board?.queue.length ?? 0;
   const inRepair = columns.find((c) => c.id === 'repair')?.items.length ?? 0;
   const ready = columns.find((c) => c.id === 'ready')?.items.length ?? 0;
@@ -192,6 +192,7 @@ const TvBoardPage = () => {
                       </div>
                       <p className="mt-1 text-lg font-semibold leading-tight">{o.model}</p>
                       <p className="mt-0.5 text-sm text-muted">
+                        {o.workedBy && <span className="mr-2 inline-flex items-center gap-1 font-medium text-brand-300"><Wrench size={14} aria-hidden /> {o.workedBy}</span>}
                         {col.id === 'ready' ? <span className="inline-flex items-center gap-1 text-green-300"><CheckCircle2 size={14} aria-hidden /> Pode retirar</span> : daysLabel(daysInShop(o.entryDate, now))}
                       </p>
                     </li>
