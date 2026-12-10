@@ -1,10 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
-import { Search, Plus, AlertCircle, Filter, Package, Settings, Database, LayoutGrid, List as ListIcon, Edit2, Trash2, CheckSquare, Square, X, History, ClipboardList, PackagePlus, SlidersHorizontal } from 'lucide-react';
+import { Search, Plus, AlertCircle, Package, Settings, Boxes, PackageX, LayoutGrid, List as ListIcon, Edit2, Trash2, CheckSquare, X, History, ClipboardList, PackagePlus, SlidersHorizontal } from 'lucide-react';
 import { Part } from '../types';
 import InventoryMaintenance from '../components/inventory/InventoryMaintenance';
-import { toast, confirmAction, ModalShell } from '../components/ui';
+import { toast, confirmAction, ModalShell, Badge, Button, IconButton, PageHeader, EmptyState, Stat, type Tone } from '../components/ui';
 import { brl } from '../lib/money';
 import { can } from '../lib/permissions';
 import { availabilityOf, reservedByPart, type StockLevel } from '../lib/stock';
@@ -13,8 +13,10 @@ import { StockCountModal } from '../components/inventory/StockCountModal';
 import { AdjustStockModal } from '../components/inventory/AdjustStockModal';
 import { formatNcm, ncmError, normalizeNcm } from '../lib/ncm';
 
-const LEVEL_TEXT: Record<StockLevel, string> = { ok: 'text-ink-2', low: 'text-amber-700', short: 'text-red-600', out: 'text-red-600' };
-const LEVEL_LABEL: Record<StockLevel, string> = { ok: '', low: 'Estoque baixo', short: 'Reservas passam do saldo', out: 'Sem estoque' };
+const LEVEL_TONE: Record<StockLevel, Tone> = { ok: 'success', low: 'warning', short: 'danger', out: 'danger' };
+const LEVEL_LABEL: Record<StockLevel, string> = { ok: 'Normal', low: 'Estoque baixo', short: 'Reservas > saldo', out: 'Sem estoque' };
+
+const StockBadge = ({ level }: { level: StockLevel }) => <Badge tone={LEVEL_TONE[level]} dot>{LEVEL_LABEL[level]}</Badge>;
 
 type BulkEditState = {
   applyCategory: boolean; category: string;
@@ -53,6 +55,13 @@ const Inventory = () => {
   const [showCount, setShowCount] = useState(false);
   // Reservas: peças já escolhidas em orçamentos/vendas abertos que ainda não baixaram do estoque.
   const reserved = useMemo(() => reservedByPart(orders, purchaseOrders), [orders, purchaseOrders]);
+  const stockTotals = useMemo(() => ({
+    units: parts.reduce((s, p) => s + Math.max(0, Number(p.quantity) || 0), 0),
+    out: parts.filter((p) => (Number(p.quantity) || 0) <= 0).length,
+  }), [parts]);
+  const deleteWithConfirm = async (part: Part) => {
+    if (await confirmAction({ message: 'Excluir esta peça definitivamente?', danger: true, confirmLabel: 'Excluir' })) deletePart(part.id);
+  };
   const alertCount = useMemo(() => parts.filter((p) => availabilityOf(p, reserved).level !== 'ok').length, [parts, reserved]);
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -192,342 +201,232 @@ const Inventory = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-ink">Estoque de Peças</h1>
-          <p className="text-muted text-sm">Gerenciamento de componentes Aputure e Astera</p>
-        </div>
+      <PageHeader
+        title="Estoque de Peças"
+        description="Saldo físico, reservas e disponibilidade das peças Aputure, Amaran, Creamsource e Astera."
+        actions={activeTab === 'list' ? (
+          <>
+            {canCount && (
+              <Button variant="secondary" icon={<ClipboardList size={16} />} onClick={() => setShowCount(true)}>Contagem</Button>
+            )}
+            {canReceive && (
+              <Link to="/receiving" className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-line-strong bg-surface px-4 text-sm font-semibold text-ink shadow-sm transition-colors hover:bg-surface-2">
+                <PackagePlus size={16} /> Receber mercadoria
+              </Link>
+            )}
+            <Button icon={<Plus size={16} />} onClick={handleOpenAdd}>Nova peça</Button>
+          </>
+        ) : undefined}
+      />
 
-        <div className="flex bg-surface p-1 rounded-lg border border-line shadow-sm w-full md:w-auto">
+      <div role="tablist" aria-label="Seções do estoque" className="-mt-2 flex gap-1 border-b border-line">
+        {([['list', 'Consulta', Package], ['maintenance', 'Manutenção', Settings]] as const).map(([id, label, Icon]) => (
           <button
-            onClick={() => setActiveTab('list')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-colors flex-1 md:flex-initial ${activeTab === 'list'
-              ? 'bg-brand-50 text-brand-700'
-              : 'text-ink-2 hover:text-ink hover:bg-surface-2'
-              }`}
+            key={id} role="tab" aria-selected={activeTab === id} onClick={() => setActiveTab(id)}
+            className={`-mb-px flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${activeTab === id ? 'border-brand-600 text-brand-700 dark:text-brand-300' : 'border-transparent text-muted hover:text-ink'}`}
           >
-            <Package size={18} />
-            <span className="hidden sm:inline">Consulta</span>
+            <Icon size={16} aria-hidden /> {label}
           </button>
-          <button
-            onClick={() => setActiveTab('maintenance')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-colors flex-1 md:flex-initial ${activeTab === 'maintenance'
-              ? 'bg-brand-50 text-brand-700'
-              : 'text-ink-2 hover:text-ink hover:bg-surface-2'
-              }`}
-          >
-            <Settings size={18} />
-            <span className="hidden sm:inline">Manutenção</span>
-          </button>
-        </div>
+        ))}
       </div>
 
       {activeTab === 'list' ? (
         <>
-          <div className="flex flex-col gap-4">
-            {/* Brand Filter Buttons */}
-            <div className="flex flex-wrap gap-2">
-              <button
-                onClick={() => setManufacturerFilter('all')}
-                className={`px-3 py-2 rounded-lg text-xs sm:text-sm font-bold border transition-all ${manufacturerFilter === 'all'
-                  ? 'bg-slate-800 text-white border-slate-800'
-                  : 'bg-surface text-ink-2 border-line hover:bg-surface-2'
-                  }`}
-              >
-                Todos
-              </button>
-              {brands.map(brand => (
-                <button
-                  key={brand.id}
-                  onClick={() => setManufacturerFilter(brand.name as any)}
-                  className={`px-3 py-2 rounded-lg text-xs sm:text-sm font-bold border transition-all flex items-center gap-1 sm:gap-2 justify-center ${manufacturerFilter === brand.name
-                    ? 'bg-brand-600 text-white border-brand-600'
-                    : 'bg-surface text-ink-2 border-line hover:bg-surface-2'
-                    }`}
-                >
-                  {brand.logoUrl && <img src={brand.logoUrl} alt={brand.name} className="w-4 h-4 sm:w-5 sm:h-5 object-contain" />}
-                  <span>{brand.name}</span>
-                </button>
-              ))}
-            </div>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <Stat label="Peças cadastradas" value={parts.length.toLocaleString('pt-BR')} icon={<Package size={18} />} tone="brand" />
+            <Stat label="Unidades em estoque" value={stockTotals.units.toLocaleString('pt-BR')} icon={<Boxes size={18} />} tone="blue" />
+            <Stat label="Em alerta" value={alertCount} hint="baixo, reservas acima do saldo ou zerado" icon={<AlertCircle size={18} />} tone="amber" />
+            <Stat label="Sem estoque" value={stockTotals.out} icon={<PackageX size={18} />} tone="red" />
+          </div>
 
-            <div className="flex flex-col sm:flex-row gap-2">
-              {/* View Toggles */}
-              <div className="flex bg-surface p-1 rounded-lg border border-line shadow-sm w-fit">
-                <button
-                  onClick={() => setViewMode('grid')}
-                  className={`p-2 rounded-md transition-colors ${viewMode === 'grid' ? 'bg-surface-2 text-ink' : 'text-muted hover:text-ink-2'}`}
-                  title="Visualização em Grade"
-                >
-                  <LayoutGrid size={20} />
-                </button>
-                <button
-                  onClick={() => setViewMode('list')}
-                  className={`p-2 rounded-md transition-colors ${viewMode === 'list' ? 'bg-surface-2 text-ink' : 'text-muted hover:text-ink-2'}`}
-                  title="Visualização em Lista"
-                >
-                  <ListIcon size={20} />
-                </button>
+          {/* Filtros */}
+          <div className="rounded-xl border border-line bg-surface shadow-card">
+            <div className="flex flex-col gap-3 p-4 lg:flex-row lg:items-center">
+              <div className="relative flex-1">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" size={18} aria-hidden />
+                <input
+                  type="search"
+                  aria-label="Buscar peça"
+                  placeholder="Buscar por nome, SKU interno, SKU do fabricante ou NCM…"
+                  className="h-10 w-full rounded-lg border border-line-strong bg-surface pl-10 pr-4 text-sm text-ink placeholder:text-muted focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                />
               </div>
-
-              <button
-                onClick={handleOpenAdd}
-                className="bg-brand-600 hover:bg-brand-700 text-white px-4 py-2 rounded-lg flex items-center justify-center gap-2 transition-colors shadow-sm w-full sm:w-auto"
-              >
-                <Plus size={18} />
-                Nova Peça
-              </button>
-
-              {canReceive && (
-                <Link
-                  to="/receiving"
-                  className="bg-surface hover:bg-surface-2 text-ink-2 px-4 py-2 rounded-lg flex items-center justify-center gap-2 transition-colors border border-line-strong w-full sm:w-auto"
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button" aria-pressed={alertsOnly} onClick={() => setAlertsOnly(!alertsOnly)}
+                  className={`inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-lg border px-3 text-sm font-semibold transition-colors ${alertsOnly ? 'border-amber-400 bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300' : 'border-line-strong text-ink-2 hover:bg-surface-2'}`}
                 >
-                  <PackagePlus size={18} />
-                  Receber mercadoria
-                </Link>
-              )}
+                  <AlertCircle size={16} aria-hidden /> Só alertas
+                  <span className="rounded-full bg-surface-2 px-1.5 text-xs tabular-nums text-ink-2">{alertCount}</span>
+                </button>
+                <div className="flex rounded-lg border border-line-strong p-0.5" role="group" aria-label="Modo de exibição">
+                  {([['list', 'Lista', ListIcon], ['grid', 'Grade', LayoutGrid]] as const).map(([mode, label, Icon]) => (
+                    <button
+                      key={mode} type="button" aria-pressed={viewMode === mode} aria-label={`Visualização em ${label.toLowerCase()}`} title={`Visualização em ${label.toLowerCase()}`}
+                      onClick={() => setViewMode(mode)}
+                      className={`flex h-9 w-9 items-center justify-center rounded-md transition-colors ${viewMode === mode ? 'bg-surface-2 text-ink' : 'text-muted hover:text-ink-2'}`}
+                    >
+                      <Icon size={18} />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
 
+            <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3">
+              <span className="mr-1 text-xs font-semibold uppercase tracking-wide text-muted">Marca</span>
+              {[{ id: 'all', name: 'Todas', logoUrl: undefined as string | undefined }, ...brands].map((brand) => {
+                const value = brand.id === 'all' ? 'all' : brand.name;
+                const active = manufacturerFilter === value;
+                return (
+                  <button
+                    key={brand.id} type="button" aria-pressed={active} onClick={() => setManufacturerFilter(value)}
+                    className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors ${active ? 'border-brand-600 bg-brand-600 text-white' : 'border-line-strong bg-surface text-ink-2 hover:bg-surface-2'}`}
+                  >
+                    {brand.logoUrl && <img src={brand.logoUrl} alt="" className="h-4 w-4 object-contain" />}
+                    {brand.name}
+                  </button>
+                );
+              })}
               <button
-                onClick={() => {
-                  const name = prompt('Nome da nova marca:');
-                  if (name) addBrand(name);
-                }}
-                className="bg-surface-2 hover:bg-line text-ink-2 px-4 py-2 rounded-lg flex items-center justify-center gap-2 transition-colors border border-line w-full sm:w-auto"
+                type="button"
+                onClick={() => { const name = prompt('Nome da nova marca:'); if (name) addBrand(name); }}
+                className="inline-flex h-8 items-center gap-1 rounded-full border border-dashed border-line-strong px-3 text-xs font-semibold text-muted transition-colors hover:text-ink"
               >
-                <Database size={18} />
-                Cadastrar Marca
+                <Plus size={12} aria-hidden /> Marca
               </button>
+              <span className="ml-auto text-xs text-muted" aria-live="polite">
+                {filteredParts.length === parts.length ? `${parts.length} peças` : `${filteredParts.length} de ${parts.length} peças`}
+              </span>
             </div>
           </div>
 
-          {/* Filters */}
-          <div className="bg-surface p-4 rounded-xl shadow-sm border border-line flex flex-col md:flex-row gap-4">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" size={18} />
-              <input
-                type="text"
-                placeholder="Buscar por nome, SKU interno, SKU do fabricante ou NCM..."
-                className="w-full pl-10 pr-4 py-2 border border-line rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-              />
-            </div>
-            <button
-              type="button" aria-pressed={alertsOnly} onClick={() => setAlertsOnly(!alertsOnly)}
-              className={`flex items-center gap-2 px-4 py-2 border rounded-lg whitespace-nowrap ${alertsOnly ? 'border-amber-400 bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300' : 'border-line text-ink-2 hover:bg-surface-2'}`}
-            >
-              <AlertCircle size={18} />
-              <span>Só alertas ({alertCount})</span>
-            </button>
-            {canCount && <button
-              type="button" onClick={() => setShowCount(true)}
-              className="flex items-center gap-2 px-4 py-2 border border-line rounded-lg text-ink-2 hover:bg-surface-2 whitespace-nowrap"
-            >
-              <ClipboardList size={18} />
-              <span>Contagem</span>
-            </button>}
-            <label className="flex items-center gap-2 px-4 py-2 border border-line rounded-lg text-ink-2 hover:bg-surface-2 cursor-pointer select-none whitespace-nowrap">
-              <input
-                type="checkbox"
-                className="w-4 h-4 rounded accent-brand-600"
-                checked={allFilteredSelected}
-                onChange={toggleSelectAll}
-                disabled={filteredParts.length === 0}
-              />
-              <span className="text-sm">Selecionar todos ({filteredParts.length})</span>
-            </label>
-          </div>
-
-          {/* Bulk actions bar */}
+          {/* Ações em massa */}
           {selectedIds.size > 0 && (
-            <div className="bg-brand-50 border border-brand-200 rounded-xl p-3 flex flex-col sm:flex-row items-center justify-between gap-3 sticky top-2 z-10 shadow-sm">
-              <div className="flex items-center gap-2 text-sm font-semibold text-brand-800">
+            <div className="sticky top-2 z-10 flex flex-col items-center justify-between gap-3 rounded-xl border border-brand-200 bg-brand-50 p-3 shadow-sm sm:flex-row dark:border-brand-500/30 dark:bg-brand-500/15">
+              <div className="flex items-center gap-2 text-sm font-semibold text-brand-800 dark:text-brand-200">
                 <CheckSquare size={18} />
                 {selectedIds.size} peça(s) selecionada(s)
               </div>
-              <div className="flex gap-2 w-full sm:w-auto">
-                <button
-                  onClick={clearSelection}
-                  className="flex items-center gap-1 px-3 py-2 text-sm text-ink-2 hover:bg-surface rounded-lg transition-colors"
-                >
-                  <X size={14} /> Limpar
-                </button>
-                <button
-                  onClick={openBulkEdit}
-                  className="flex items-center gap-1 px-3 py-2 text-sm bg-surface border border-brand-300 text-brand-700 hover:bg-brand-100 rounded-lg font-medium transition-colors flex-1 sm:flex-initial justify-center"
-                >
-                  <Edit2 size={14} /> Editar em massa
-                </button>
-                {canDelete && (
-                <button
-                  onClick={handleBulkDelete}
-                  className="flex items-center gap-1 px-3 py-2 text-sm bg-red-600 hover:bg-red-700 text-white rounded-lg font-medium transition-colors flex-1 sm:flex-initial justify-center"
-                >
-                  <Trash2 size={14} /> Excluir selecionados
-                </button>
-                )}
+              <div className="flex w-full gap-2 sm:w-auto">
+                <Button variant="ghost" size="sm" icon={<X size={14} />} onClick={clearSelection}>Limpar</Button>
+                <Button variant="secondary" size="sm" icon={<Edit2 size={14} />} onClick={openBulkEdit} className="flex-1 sm:flex-initial">Editar em massa</Button>
+                {canDelete && <Button variant="danger" size="sm" icon={<Trash2 size={14} />} onClick={handleBulkDelete} className="flex-1 sm:flex-initial">Excluir selecionados</Button>}
               </div>
             </div>
           )}
 
-          {/* Content */}
-          {viewMode === 'grid' ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-              {filteredParts.map(part => (
-                <div key={part.id} className={`bg-surface rounded-xl shadow-sm border overflow-hidden hover:shadow-md transition-shadow group relative ${selectedIds.has(part.id) ? 'border-brand-400 ring-2 ring-brand-200' : 'border-line'}`}>
-                  <button
-                    onClick={() => toggleSelect(part.id)}
-                    className="absolute top-3 left-3 z-10 bg-white/90 rounded-md p-0.5 shadow-sm"
-                    title="Selecionar"
-                  >
-                    {selectedIds.has(part.id) ? <CheckSquare size={20} className="text-brand-700" /> : <Square size={20} className="text-muted" />}
-                  </button>
-                  <div className="flex p-4 gap-4">
-                    <img src={part.imageUrl} alt={part.name} className="w-20 h-20 object-cover rounded-lg bg-surface-2" />
-                    <div className="flex-1 min-w-0">
-                      <div className="flex justify-between items-start">
-                        <h3 className="font-bold text-ink truncate">{part.name}</h3>
-                        {availabilityOf(part, reserved).level !== 'ok' && (
-                          <div className={LEVEL_TEXT[availabilityOf(part, reserved).level]} title={LEVEL_LABEL[availabilityOf(part, reserved).level]}>
-                            <AlertCircle size={18} />
-                          </div>
-                        )}
+          {/* Conteúdo */}
+          {filteredParts.length === 0 ? (
+            <div className="rounded-xl border border-line bg-surface shadow-card">
+              <EmptyState
+                title="Nenhuma peça encontrada"
+                description={parts.length === 0 ? 'Cadastre a primeira peça ou registre um recebimento de mercadoria.' : 'Ajuste a busca, a marca ou desligue o filtro de alertas.'}
+                icon={<Package size={24} aria-hidden />}
+              />
+            </div>
+          ) : viewMode === 'grid' ? (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {filteredParts.map((part) => {
+                const a = availabilityOf(part, reserved);
+                return (
+                  <div key={part.id} className={`group relative overflow-hidden rounded-xl border bg-surface shadow-card transition-shadow hover:shadow-md ${selectedIds.has(part.id) ? 'border-brand-400 ring-2 ring-brand-200' : 'border-line'}`}>
+                    <label className="absolute left-3 top-3 z-10 cursor-pointer rounded-md bg-surface/90 p-1 shadow-sm">
+                      <input type="checkbox" className="h-4 w-4 rounded accent-brand-600" aria-label={`Selecionar ${part.name}`} checked={selectedIds.has(part.id)} onChange={() => toggleSelect(part.id)} />
+                    </label>
+                    <div className="flex gap-4 p-4 pl-12">
+                      <img src={part.imageUrl} alt="" className="h-16 w-16 shrink-0 rounded-lg bg-surface-2 object-cover" />
+                      <div className="min-w-0 flex-1">
+                        <h3 className="line-clamp-2 font-semibold text-ink">{part.name}</h3>
+                        <p className="mt-0.5 font-mono text-xs text-muted">{part.code}</p>
+                        <p className="text-[11px] text-muted">
+                          {part.skuManufacturer && <>Fab. <span className="font-mono">{part.skuManufacturer}</span></>}
+                          {part.skuManufacturer && part.ncm && ' · '}
+                          {part.ncm && <>NCM {formatNcm(part.ncm)}</>}
+                        </p>
                       </div>
-                      <p className="text-xs font-mono text-muted">{part.code}</p>
-                      <p className="mb-2 text-[11px] text-muted">
-                        {part.skuManufacturer && <>Fab. <span className="font-mono">{part.skuManufacturer}</span></>}
-                        {part.skuManufacturer && part.ncm && ' · '}
-                        {part.ncm && <>NCM {formatNcm(part.ncm)}</>}
-                      </p>
-                      <div className="flex items-center justify-between mt-2">
-                        <span className="text-sm text-ink-2 bg-surface-2 px-2 py-1 rounded-md">
-                          Loc: {part.location}
-                        </span>
-                        <div className="text-right">
-                          <p className="text-xs text-muted">Qtd</p>
-                          <p className={`font-bold ${availabilityOf(part, reserved).level === 'ok' ? 'text-ink' : LEVEL_TEXT[availabilityOf(part, reserved).level]}`}>
-                            {part.quantity} un
-                          </p>
-                          {availabilityOf(part, reserved).reserved > 0 && (
-                            <p className="text-[11px] text-muted">{availabilityOf(part, reserved).reserved} reservada(s)</p>
-                          )}
-                        </div>
+                    </div>
+                    <div className="grid grid-cols-3 divide-x divide-line border-t border-line text-center">
+                      <div className="px-2 py-2.5"><p className="text-[11px] uppercase tracking-wide text-muted">Saldo</p><p className={`text-base font-bold tabular-nums ${a.quantity <= 0 ? 'text-red-600' : 'text-ink'}`}>{a.quantity}</p></div>
+                      <div className="px-2 py-2.5"><p className="text-[11px] uppercase tracking-wide text-muted">Reservado</p><p className="text-base font-semibold tabular-nums text-ink-2">{a.reserved}</p></div>
+                      <div className="px-2 py-2.5"><p className="text-[11px] uppercase tracking-wide text-muted">Disponível</p><p className={`text-base font-bold tabular-nums ${a.available < 0 ? 'text-red-600' : 'text-ink'}`}>{a.available}</p></div>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 border-t border-line bg-surface-2 px-4 py-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-semibold tabular-nums text-ink">{brl(part.price)}</span>
+                        <StockBadge level={a.level} />
+                      </div>
+                      <div className="flex gap-1">
+                        <IconButton size="sm" label={`Extrato de ${part.name}`} onClick={() => setMovementsPart(part)}><History size={16} /></IconButton>
+                        <IconButton size="sm" label="Editar" onClick={() => handleOpenEdit(part)}><Edit2 size={16} /></IconButton>
+                        {canDelete && <IconButton size="sm" label="Excluir" className="hover:!text-red-600" onClick={() => deleteWithConfirm(part)}><Trash2 size={16} /></IconButton>}
                       </div>
                     </div>
                   </div>
-                  <div className="bg-surface-2 px-4 py-2 border-t border-line flex justify-between items-center">
-                    <span className="text-sm font-medium text-ink-2">{brl(part.price)}</span>
-                    <div className="flex gap-2">
-                      <button
-                        onClick={() => setMovementsPart(part)}
-                        className="text-xs text-muted hover:text-brand-700 font-medium flex items-center gap-1 transition-colors"
-                      >
-                        <History size={12} /> Extrato
-                      </button>
-                      <button
-                        onClick={() => handleOpenEdit(part)}
-                        className="text-xs text-muted hover:text-brand-700 font-medium flex items-center gap-1 transition-colors"
-                      >
-                        <Edit2 size={12} /> Editar
-                      </button>
-                      {canDelete && (
-                      <button
-                        onClick={async () => { if (await confirmAction({ message: 'Excluir esta peça definitivamente?', danger: true, confirmLabel: 'Excluir' })) deletePart(part.id) }}
-                        className="text-xs text-red-400 hover:text-red-600 font-medium flex items-center gap-1 transition-colors"
-                      >
-                        <Trash2 size={12} /> Excluir
-                      </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           ) : (
-            <div className="bg-surface rounded-xl shadow-sm border border-line overflow-x-auto">
-              <table className="w-full text-left min-w-[980px]">
-                <thead className="bg-surface-2 text-muted text-xs uppercase font-semibold">
+            <div className="overflow-auto rounded-xl border border-line bg-surface shadow-card lg:max-h-[calc(100vh-14rem)]">
+              <table className="w-full min-w-[1180px] border-separate border-spacing-0 text-left text-sm">
+                <thead className="sticky top-0 z-10 bg-surface-2 text-[11px] font-semibold uppercase tracking-wide text-muted">
                   <tr>
-                    <th className="px-4 md:px-6 py-3 w-10">
-                      <input
-                        type="checkbox"
-                        className="w-4 h-4 rounded accent-brand-600"
-                        checked={allFilteredSelected}
-                        onChange={toggleSelectAll}
-                        disabled={filteredParts.length === 0}
-                      />
+                    <th scope="col" className="w-10 border-b border-line py-3 pl-4">
+                      <input type="checkbox" className="h-4 w-4 rounded accent-brand-600" aria-label="Selecionar todas as peças filtradas" checked={allFilteredSelected} onChange={toggleSelectAll} />
                     </th>
-                    <th className="px-4 md:px-6 py-3">Peça</th>
-                    <th className="px-4 md:px-6 py-3">SKU interno</th>
-                    <th className="px-4 md:px-6 py-3">SKU fabricante</th>
-                    <th className="px-4 md:px-6 py-3">NCM</th>
-                    <th className="px-4 md:px-6 py-3">Localização</th>
-                    <th className="px-4 md:px-6 py-3 text-right">Preço</th>
-                    <th className="px-4 md:px-6 py-3 text-right">Qtd</th>
-                    <th className="px-4 md:px-6 py-3 text-center">Ações</th>
+                    <th scope="col" className="border-b border-line px-3 py-3">Peça</th>
+                    <th scope="col" className="border-b border-line px-3 py-3">SKU interno</th>
+                    <th scope="col" className="border-b border-line px-3 py-3">SKU fabricante</th>
+                    <th scope="col" className="border-b border-line px-3 py-3">NCM</th>
+                    <th scope="col" className="border-b border-line px-3 py-3">Local</th>
+                    <th scope="col" className="border-b border-line px-3 py-3 text-right">Preço</th>
+                    <th scope="col" className="border-b border-line px-3 py-3 text-right">Saldo</th>
+                    <th scope="col" className="border-b border-line px-3 py-3 text-right">Reserv.</th>
+                    <th scope="col" className="border-b border-line px-3 py-3 text-right">Disp.</th>
+                    <th scope="col" className="border-b border-line px-3 py-3">Situação</th>
+                    <th scope="col" className="border-b border-line py-3 pl-3 pr-4 text-right"><span className="sr-only">Ações</span></th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-line">
-                  {filteredParts.map(part => (
-                    <tr key={part.id} className={`hover:bg-surface-2 transition-colors ${selectedIds.has(part.id) ? 'bg-brand-50/60' : ''}`}>
-                      <td className="px-4 md:px-6 py-4">
-                        <input
-                          type="checkbox"
-                          className="w-4 h-4 rounded accent-brand-600"
-                          checked={selectedIds.has(part.id)}
-                          onChange={() => toggleSelect(part.id)}
-                        />
-                      </td>
-                      <td className="px-4 md:px-6 py-4">
-                        <div className="flex items-center gap-3">
-                          <img src={part.imageUrl} alt="" className="w-8 h-8 rounded object-cover bg-line" />
-                          <span className="font-medium text-ink min-w-[10rem]">{part.name}</span>
-                        </div>
-                      </td>
-                      <td className="px-4 md:px-6 py-4 text-sm font-mono text-ink-2 whitespace-nowrap">{part.code}</td>
-                      <td className="px-4 md:px-6 py-4 text-sm font-mono text-ink-2 whitespace-nowrap">{part.skuManufacturer || <span className="text-muted">—</span>}</td>
-                      <td className="px-4 md:px-6 py-4 text-sm font-mono text-ink-2 whitespace-nowrap">{part.ncm ? formatNcm(part.ncm) : <span className="text-muted">—</span>}</td>
-                      <td className="px-4 md:px-6 py-4 text-sm text-ink-2">{part.location}</td>
-                      <td className="px-4 md:px-6 py-4 text-sm text-ink-2 text-right">{brl(part.price)}</td>
-                      <td className={`px-4 md:px-6 py-4 text-sm font-bold text-right ${LEVEL_TEXT[availabilityOf(part, reserved).level]}`}>
-                        {part.quantity}
-                        {availabilityOf(part, reserved).reserved > 0 && (
-                          <span className="block text-[11px] font-normal text-muted" title="Peças já escolhidas em orçamentos/vendas abertos">
-                            {availabilityOf(part, reserved).reserved} reservada(s) · disp. {availabilityOf(part, reserved).available}
-                          </span>
-                        )}
-                        {availabilityOf(part, reserved).level !== 'ok' && (
-                          <span className="block text-[11px] font-semibold">{LEVEL_LABEL[availabilityOf(part, reserved).level]}</span>
-                        )}
-                      </td>
-                      <td className="px-4 md:px-6 py-4 text-center">
-                        <button
-                          onClick={() => setMovementsPart(part)}
-                          className="p-1 text-muted hover:text-brand-700 hover:bg-brand-50 rounded transition-colors"
-                          title="Extrato de movimentações" aria-label={`Extrato de ${part.name}`}
-                        >
-                          <History size={16} />
-                        </button>
-                        <button
-                          onClick={() => handleOpenEdit(part)}
-                          className="p-1 text-muted hover:text-brand-700 hover:bg-brand-50 rounded transition-colors"
-                          title="Editar"
-                        >
-                          <Edit2 size={16} />
-                        </button>
-                        {canDelete && (
-                        <button
-                          onClick={async () => { if (await confirmAction({ message: 'Excluir esta peça definitivamente?', danger: true, confirmLabel: 'Excluir' })) deletePart(part.id) }}
-                          className="p-1 text-muted hover:text-red-600 hover:bg-red-50 rounded transition-colors"
-                          title="Excluir"
-                        >
-                          <Trash2 size={16} />
-                        </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
+                <tbody>
+                  {filteredParts.map((part) => {
+                    const a = availabilityOf(part, reserved);
+                    const selected = selectedIds.has(part.id);
+                    const cell = 'border-b border-line px-3 py-2.5 align-middle';
+                    return (
+                      <tr key={part.id} className={`transition-colors hover:bg-surface-2 ${selected ? 'bg-brand-50/60 dark:bg-brand-500/10' : ''}`}>
+                        <td className={`${cell} pl-4`}>
+                          <input type="checkbox" className="h-4 w-4 rounded accent-brand-600" aria-label={`Selecionar ${part.name}`} checked={selected} onChange={() => toggleSelect(part.id)} />
+                        </td>
+                        <td className={cell}>
+                          <div className="flex min-w-[240px] items-center gap-3">
+                            <img src={part.imageUrl} alt="" className="h-10 w-10 shrink-0 rounded-md bg-surface-2 object-cover" />
+                            <div className="min-w-0">
+                              <p className="line-clamp-2 font-semibold leading-snug text-ink" title={part.name}>{part.name}</p>
+                              {part.manufacturer && <p className="text-xs text-muted">{part.manufacturer}</p>}
+                            </div>
+                          </div>
+                        </td>
+                        <td className={`${cell} whitespace-nowrap font-mono text-xs text-ink`}>{part.code}</td>
+                        <td className={`${cell} whitespace-nowrap font-mono text-xs text-ink-2`}>{part.skuManufacturer || <span className="text-muted">—</span>}</td>
+                        <td className={`${cell} whitespace-nowrap font-mono text-xs text-ink-2`}>{part.ncm ? formatNcm(part.ncm) : <span className="text-muted">—</span>}</td>
+                        <td className={`${cell} whitespace-nowrap text-ink-2`}>{part.location || <span className="text-muted">—</span>}</td>
+                        <td className={`${cell} whitespace-nowrap text-right tabular-nums text-ink`}>{brl(part.price)}</td>
+                        <td className={`${cell} text-right text-base font-bold tabular-nums ${a.quantity <= 0 ? 'text-red-600' : 'text-ink'}`}>{a.quantity}</td>
+                        <td className={`${cell} text-right tabular-nums ${a.reserved > 0 ? 'font-semibold text-ink-2' : 'text-muted'}`} title={a.reserved > 0 ? 'Peças já escolhidas em orçamentos/vendas abertos' : undefined}>{a.reserved || '—'}</td>
+                        <td className={`${cell} text-right font-semibold tabular-nums ${a.available < 0 ? 'text-red-600' : 'text-ink'}`}>{a.available}</td>
+                        <td className={cell}><StockBadge level={a.level} /></td>
+                        <td className={`${cell} pl-3 pr-4`}>
+                          <div className="flex justify-end gap-0.5">
+                            <IconButton size="sm" label={`Extrato de ${part.name}`} onClick={() => setMovementsPart(part)}><History size={16} /></IconButton>
+                            <IconButton size="sm" label="Editar" onClick={() => handleOpenEdit(part)}><Edit2 size={16} /></IconButton>
+                            {canDelete && <IconButton size="sm" label="Excluir" className="hover:!text-red-600" onClick={() => deleteWithConfirm(part)}><Trash2 size={16} /></IconButton>}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
