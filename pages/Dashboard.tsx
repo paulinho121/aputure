@@ -1,229 +1,258 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowUpRight, Boxes, CheckCircle2, ClipboardCheck, DollarSign, LayoutDashboard, Package, ShoppingCart, Users, Wrench, AlertTriangle } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { OrderStatus } from '../types';
-import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell,
-  PieChart, Pie, Legend
-} from 'recharts';
-import { Wrench, Package, AlertTriangle, Clock, LayoutDashboard, DollarSign, PieChart as PieIcon, BarChart as BarIcon, Users } from 'lucide-react';
+import { OrderStatus, type ServiceOrder } from '../types';
 import Billing from '../components/dashboard/Billing';
 import { isInProgress } from '../lib/status';
+import { availabilityOf, reservedByPart, stockAlerts, type StockLevel } from '../lib/stock';
+import { Badge, Card, CardHeader, EmptyState, PageHeader, StatusBadge, type Tone } from '../components/ui';
+import { cn } from '../lib/cn';
 
-const StatCard = ({ title, value, icon, color }: any) => (
-  <div className="bg-surface p-6 rounded-xl shadow-sm border border-line flex items-start justify-between">
-    <div>
-      <p className="text-sm text-muted font-medium mb-1">{title}</p>
-      <h3 className="text-3xl font-bold text-ink">{value}</h3>
+type KpiTone = 'brand' | 'amber' | 'red' | 'blue' | 'green' | 'slate';
+const KPI_TONE: Record<KpiTone, string> = {
+  brand: 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300',
+  amber: 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
+  red: 'bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-300',
+  blue: 'bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300',
+  green: 'bg-green-50 text-green-700 dark:bg-green-500/15 dark:text-green-300',
+  slate: 'bg-surface-2 text-ink-2',
+};
+
+/** Indicador clicável: leva para a tela onde o número se resolve. */
+const Kpi = ({ to, label, value, hint, icon, tone }: { to: string; label: string; value: React.ReactNode; hint: string; icon: React.ReactNode; tone: KpiTone }) => (
+  <Link
+    to={to}
+    className="group block rounded-xl border border-line bg-surface p-5 shadow-card transition-all hover:-translate-y-0.5 hover:border-line-strong hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50"
+  >
+    <div className="flex items-start justify-between gap-3">
+      <div className="min-w-0">
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted">{label}</p>
+        <p className="mt-2 text-3xl font-bold tabular-nums tracking-tight text-ink">{value}</p>
+      </div>
+      <div className={cn('shrink-0 rounded-lg p-2.5', KPI_TONE[tone])} aria-hidden>{icon}</div>
     </div>
-    <div className={`p-3 rounded-lg ${color} text-white`}>
-      {icon}
-    </div>
-  </div>
+    <p className="mt-3 flex items-start justify-between gap-2 text-xs text-muted">
+      <span>{hint}</span>
+      <ArrowUpRight size={14} className="shrink-0 opacity-0 transition-opacity group-hover:opacity-100" aria-hidden />
+    </p>
+  </Link>
 );
 
-const DashboardOverview = ({ activeRepairs, pendingQuotes, lowStock, partsLength, data, COLORS, recentOrders, activeClients, purchaseOrdersCount }: any) => {
-  const [chartType, setChartType] = useState<'bar' | 'pie'>('bar');
+const PIPELINE: { status: OrderStatus; bar: string }[] = [
+  { status: OrderStatus.PENDING, bar: 'bg-slate-400' },
+  { status: OrderStatus.DIAGNOSING, bar: 'bg-blue-500' },
+  { status: OrderStatus.WAITING_APPROVAL, bar: 'bg-amber-500' },
+  { status: OrderStatus.WAITING_PARTS, bar: 'bg-orange-500' },
+  { status: OrderStatus.IN_REPAIR, bar: 'bg-brand-500' },
+  { status: OrderStatus.COMPLETED, bar: 'bg-green-500' },
+];
+
+const LEVEL_TONE: Record<StockLevel, Tone> = { ok: 'success', low: 'warning', short: 'danger', out: 'danger' };
+const LEVEL_LABEL: Record<StockLevel, string> = { ok: 'Normal', low: 'Estoque baixo', short: 'Reservas > saldo', out: 'Sem estoque' };
+
+const MS_DAY = 86_400_000;
+const daysSince = (iso: string) => {
+  const t = new Date(iso).getTime();
+  return Number.isNaN(t) ? 0 : Math.max(0, Math.floor((Date.now() - t) / MS_DAY));
+};
+const fmtDate = (iso: string) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString('pt-BR');
+};
+const OPEN_EXCLUDED: string[] = [OrderStatus.COMPLETED, OrderStatus.DELIVERED, OrderStatus.RETURN];
+
+const DashboardOverview = () => {
+  const { orders, parts, clients, purchaseOrders } = useApp();
+
+  const m = useMemo(() => {
+    const reserved = reservedByPart(orders, purchaseOrders);
+    const alerts = stockAlerts(parts, reserved);
+    const count = (s: OrderStatus) => orders.filter((o) => o.status === s).length;
+    const pipeline = PIPELINE.map((p) => ({ ...p, n: count(p.status) }));
+    const pipelineTotal = pipeline.reduce((s, p) => s + p.n, 0);
+    const byEntry = (a: ServiceOrder, b: ServiceOrder) => new Date(a.entryDate).getTime() - new Date(b.entryDate).getTime();
+    return {
+      active: orders.filter((o) => isInProgress(o.status)).length,
+      approval: count(OrderStatus.WAITING_APPROVAL),
+      ready: count(OrderStatus.COMPLETED),
+      delivered: count(OrderStatus.DELIVERED),
+      returned: count(OrderStatus.RETURN),
+      alerts,
+      outCount: parts.filter((p) => availabilityOf(p, reserved).level === 'out').length,
+      pipeline,
+      pipelineTotal,
+      oldest: orders.filter((o) => !OPEN_EXCLUDED.includes(o.status)).sort(byEntry).slice(0, 6),
+      recent: [...orders].sort((a, b) => byEntry(b, a)).slice(0, 6),
+    };
+  }, [orders, parts, purchaseOrders]);
+
+  const clientName = (id: string) => clients.find((c) => c.id === id)?.name;
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        <StatCard
-          title="Em Manutenção"
-          value={activeRepairs}
-          icon={<Wrench size={24} />}
-          color="bg-blue-500"
+      <section aria-label="Indicadores" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Kpi to="/bench" label="Em manutenção" value={m.active} hint="OS em andamento na bancada" icon={<Wrench size={20} />} tone="blue" />
+        <Kpi to="/quotes" label="Aguardando aprovação" value={m.approval} hint="Orçamentos enviados ao cliente" icon={<ClipboardCheck size={20} />} tone="amber" />
+        <Kpi to="/orders" label="Prontos p/ entrega" value={m.ready} hint="Consertos finalizados" icon={<CheckCircle2 size={20} />} tone="green" />
+        <Kpi
+          to="/inventory" label="Alertas de estoque" value={m.alerts.length}
+          hint={m.outCount > 0 ? `${m.outCount} peça(s) sem estoque` : 'Baixo ou com reservas acima do saldo'}
+          icon={<AlertTriangle size={20} />} tone={m.alerts.length > 0 ? 'red' : 'slate'}
         />
-        <StatCard
-          title="Orçamentos Pendentes"
-          value={pendingQuotes}
-          icon={<Clock size={24} />}
-          color="bg-amber-500"
-        />
-        <StatCard
-          title="Vendas de Peças"
-          value={purchaseOrdersCount.toString()}
-          icon={<DollarSign className="text-white" size={24} />}
-          color="bg-purple-500"
-        />
-        <StatCard
-          title="Clientes Ativos"
-          value={activeClients.toString()}
-          icon={<Users className="text-white" size={24} />}
-          color="bg-brand-500"
-        />
-        <StatCard
-          title="Peças Totais"
-          value={partsLength}
-          icon={<Package size={24} />}
-          color="bg-slate-600"
-        />
-        <StatCard
-          title="Estoque Baixo"
-          value={lowStock}
-          icon={<AlertTriangle size={24} />}
-          color={lowStock > 0 ? "bg-red-500" : "bg-slate-400"}
-        />
-      </div>
+      </section>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 bg-surface p-6 rounded-xl shadow-sm border border-line">
-          <div className="flex items-center justify-between mb-6">
-            <h2 className="text-lg font-bold text-ink">Status dos Serviços</h2>
-            <div className="flex bg-surface-2 p-1 rounded-lg">
-              <button
-                onClick={() => setChartType('bar')}
-                className={`p-1.5 rounded-md transition-all ${chartType === 'bar' ? 'bg-surface shadow-sm text-brand-700' : 'text-muted hover:text-ink-2'}`}
-                title="Gráfico de Barras"
-              >
-                <BarIcon size={18} />
-              </button>
-              <button
-                onClick={() => setChartType('pie')}
-                className={`p-1.5 rounded-md transition-all ${chartType === 'pie' ? 'bg-surface shadow-sm text-brand-700' : 'text-muted hover:text-ink-2'}`}
-                title="Gráfico de Pizza"
-              >
-                <PieIcon size={18} />
-              </button>
-            </div>
-          </div>
-          <div className="h-48 sm:h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              {chartType === 'bar' ? (
-                <BarChart data={data}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                  <XAxis dataKey="name" tick={{ fontSize: 12 }} />
-                  <YAxis />
-                  <Tooltip
-                    contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
-                    cursor={{ fill: '#f1f5f9' }}
-                  />
-                  <Bar dataKey="value" radius={[4, 4, 0, 0]} barSize={40}>
-                    {data.map((entry: any, index: number) => (
-                      <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                    ))}
-                  </Bar>
-                </BarChart>
-              ) : (
-                <PieChart>
-                  <Pie
-                    data={data}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={60}
-                    outerRadius={80}
-                    paddingAngle={5}
-                    dataKey="value"
-                  >
-                    {data.map((entry: any, index: number) => (
-                      <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip
-                    contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
-                  />
-                  <Legend verticalAlign="middle" align="right" layout="vertical" iconType="circle" />
-                </PieChart>
-              )}
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        <div className="bg-surface p-6 rounded-xl shadow-sm border border-line">
-          <h2 className="text-lg font-bold text-ink mb-4">Entradas Recentes</h2>
-          <div className="space-y-4">
-            {recentOrders.map((order: any) => (
-              <div key={order.id} className="flex items-center justify-between border-b border-line pb-3 last:border-0 last:pb-0">
-                <div>
-                  <p className="font-medium text-ink">{order.model}</p>
-                  <p className="text-xs text-muted">{order.id} • {new Date(order.entryDate).toLocaleDateString()}</p>
-                </div>
-                <span className={`px-2 py-1 text-xs rounded-full font-medium ${order.status === OrderStatus.COMPLETED ? 'bg-green-100 text-green-700' :
-                  order.status === OrderStatus.WAITING_APPROVAL ? 'bg-amber-100 text-amber-700' :
-                    'bg-surface-2 text-ink-2'
-                  }`}>
-                  {order.status}
-                </span>
+      <Card>
+        <dl className="grid grid-cols-1 divide-y divide-line sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+          {[
+            { label: 'Clientes cadastrados', value: clients.length, icon: <Users size={18} />, to: '/clients' },
+            { label: 'Peças no catálogo', value: parts.length, icon: <Boxes size={18} />, to: '/inventory' },
+            { label: 'Vendas de peças', value: purchaseOrders.length, icon: <ShoppingCart size={18} />, to: '/purchase-orders' },
+          ].map((s) => (
+            <Link key={s.label} to={s.to} className="flex items-center gap-3 px-5 py-4 transition-colors hover:bg-surface-2">
+              <span className="rounded-lg bg-surface-2 p-2 text-ink-2" aria-hidden>{s.icon}</span>
+              <div>
+                <dt className="text-xs text-muted">{s.label}</dt>
+                <dd className="text-xl font-bold tabular-nums text-ink">{s.value.toLocaleString('pt-BR')}</dd>
               </div>
-            ))}
+            </Link>
+          ))}
+        </dl>
+      </Card>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 2xl:grid-cols-3">
+        {/* Fluxo de serviços */}
+        <Card className="2xl:col-span-2">
+          <CardHeader title="Fluxo de serviços" description={`${m.pipelineTotal} OS em aberto, por etapa`} />
+          <div className="p-5">
+            {m.pipelineTotal === 0 ? (
+              <EmptyState icon={<Wrench size={24} aria-hidden />} title="Nenhuma OS em aberto" description="As OS recebidas aparecem aqui, etapa por etapa." />
+            ) : (
+              <>
+                <div className="flex h-3 overflow-hidden rounded-full bg-surface-2" role="img" aria-label={m.pipeline.map((p) => `${p.status}: ${p.n}`).join(', ')}>
+                  {m.pipeline.filter((p) => p.n > 0).map((p) => (
+                    <div key={p.status} className={cn('h-full first:rounded-l-full last:rounded-r-full', p.bar)} style={{ width: `${(p.n / m.pipelineTotal) * 100}%` }} title={`${p.status}: ${p.n}`} />
+                  ))}
+                </div>
+                <ul className="mt-5 grid grid-cols-1 gap-x-8 gap-y-1 2xl:grid-cols-2">
+                  {m.pipeline.map((p) => (
+                    <li key={p.status} className="flex items-center gap-3 border-b border-line py-2.5 text-sm last:border-b-0 2xl:[&:nth-last-child(2)]:border-b-0">
+                      <span className={cn('h-2.5 w-2.5 shrink-0 rounded-full', p.bar)} aria-hidden />
+                      <span className="flex-1 text-ink-2">{p.status}</span>
+                      <span className="w-14 text-right text-xs tabular-nums text-muted">{Math.round((p.n / m.pipelineTotal) * 100)}%</span>
+                      <span className="w-10 text-right font-semibold tabular-nums text-ink">{p.n}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-4 text-xs text-muted">Encerradas: {m.delivered} entregue(s) · {m.returned} devolução(ões)</p>
+              </>
+            )}
           </div>
-        </div>
+        </Card>
+
+        {/* Entradas recentes */}
+        <Card>
+          <CardHeader title="Entradas recentes" description="Últimas OS recebidas" action={<Link to="/orders" className="text-xs font-semibold text-brand-700 hover:underline dark:text-brand-300">Ver todas</Link>} />
+          {m.recent.length === 0 ? (
+            <EmptyState title="Sem entradas ainda" />
+          ) : (
+            <ul className="divide-y divide-line">
+              {m.recent.map((o) => (
+                <li key={o.id} className="flex items-center justify-between gap-3 px-5 py-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-ink">{o.model}</p>
+                    <p className="truncate text-xs text-muted"><span className="font-mono">{o.id}</span> · {fmtDate(o.entryDate)}</p>
+                  </div>
+                  <StatusBadge status={o.status} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+
+        {/* Mais antigas em aberto */}
+        <Card className="2xl:col-span-2">
+          <CardHeader title="Há mais tempo na oficina" description="OS em aberto mais antigas: onde o prazo pode estourar" action={<Link to="/bench" className="text-xs font-semibold text-brand-700 hover:underline dark:text-brand-300">Abrir bancada</Link>} />
+          {m.oldest.length === 0 ? (
+            <EmptyState icon={<CheckCircle2 size={24} aria-hidden />} title="Tudo em dia" description="Não há OS em aberto no momento." />
+          ) : (
+            <ul className="divide-y divide-line">
+              {m.oldest.map((o) => {
+                const days = daysSince(o.entryDate);
+                const tone: Tone = days >= 30 ? 'danger' : days >= 15 ? 'warning' : 'neutral';
+                return (
+                  <li key={o.id}>
+                    <Link to={`/bench?os=${encodeURIComponent(o.id)}`} className="flex items-center gap-4 px-5 py-3 transition-colors hover:bg-surface-2">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold text-ink">{o.model}</p>
+                        <p className="truncate text-xs text-muted"><span className="font-mono">{o.id}</span>{clientName(o.clientId) ? ` · ${clientName(o.clientId)}` : ''}</p>
+                      </div>
+                      <StatusBadge status={o.status} />
+                      <Badge tone={tone}>{days} {days === 1 ? 'dia' : 'dias'}</Badge>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Card>
+
+        {/* Estoque em atenção */}
+        <Card>
+          <CardHeader title="Estoque em atenção" description="Peças que precisam de reposição" action={<Link to="/inventory" className="text-xs font-semibold text-brand-700 hover:underline dark:text-brand-300">Ver estoque</Link>} />
+          {m.alerts.length === 0 ? (
+            <EmptyState icon={<Package size={24} aria-hidden />} title="Estoque saudável" description="Nenhuma peça abaixo do mínimo." />
+          ) : (
+            <ul className="divide-y divide-line">
+              {m.alerts.slice(0, 6).map((a) => (
+                <li key={a.part.id} className="flex items-center justify-between gap-3 px-5 py-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-ink">{a.part.name}</p>
+                    <p className="truncate text-xs text-muted"><span className="font-mono">{a.part.code}</span> · disp. {a.available} de {a.quantity}</p>
+                  </div>
+                  <Badge tone={LEVEL_TONE[a.level]} dot>{LEVEL_LABEL[a.level]}</Badge>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
       </div>
     </div>
   );
 };
 
+const TABS = [
+  { id: 'overview', label: 'Visão geral', icon: LayoutDashboard },
+  { id: 'billing', label: 'Faturamento', icon: DollarSign },
+] as const;
+
 const Dashboard = () => {
-  const { orders, parts, clients, purchaseOrders } = useApp();
   const [activeTab, setActiveTab] = useState<'overview' | 'billing'>('overview');
-
-  // "Em andamento" vem de lib/status (inclui Aguardando Peça, que antes sumia da contagem).
-  const activeRepairs = orders.filter(o => isInProgress(o.status)).length;
-
-  const pendingQuotes = orders.filter(o => o.status === OrderStatus.WAITING_APPROVAL).length;
-
-  const lowStock = parts.filter(p => p.quantity <= p.minStock).length;
-
-  const recentOrders = orders.slice(0, 5);
-
-  const data = [
-    { name: 'Recebidos', value: orders.filter(o => o.status === OrderStatus.PENDING).length },
-    { name: 'Diagnóstico', value: orders.filter(o => o.status === OrderStatus.DIAGNOSING).length },
-    { name: 'Aprovação', value: orders.filter(o => o.status === OrderStatus.WAITING_APPROVAL).length },
-    { name: 'Em Reparo', value: orders.filter(o => o.status === OrderStatus.IN_REPAIR).length },
-    { name: 'Prontos', value: orders.filter(o => o.status === OrderStatus.COMPLETED).length },
-  ];
-
-  const COLORS = ['#94a3b8', '#3b82f6', '#f59e0b', '#ef4444', '#10b981'];
+  const today = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-ink">Dashboard</h1>
-          <p className="text-muted text-sm">Visão geral da assistência</p>
-        </div>
+      <PageHeader title="Dashboard" description={`Visão geral da assistência · ${today}`} />
 
-        <div className="flex bg-surface p-1 rounded-lg border border-line shadow-sm w-full md:w-auto">
+      <div role="tablist" aria-label="Seções do dashboard" className="-mt-2 flex gap-1 border-b border-line">
+        {TABS.map(({ id, label, icon: Icon }) => (
           <button
-            onClick={() => setActiveTab('overview')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-colors flex-1 md:flex-initial ${activeTab === 'overview'
-              ? 'bg-brand-50 text-brand-700'
-              : 'text-ink-2 hover:text-ink hover:bg-surface-2'
-              }`}
+            key={id} role="tab" aria-selected={activeTab === id} onClick={() => setActiveTab(id)}
+            className={cn('-mb-px flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors', activeTab === id ? 'border-brand-600 text-brand-700 dark:text-brand-300' : 'border-transparent text-muted hover:text-ink')}
           >
-            <LayoutDashboard size={18} />
-            <span className="hidden sm:inline">Visão Geral</span>
+            <Icon size={16} aria-hidden /> {label}
           </button>
-          <button
-            onClick={() => setActiveTab('billing')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-colors flex-1 md:flex-initial ${activeTab === 'billing'
-              ? 'bg-brand-50 text-brand-700'
-              : 'text-ink-2 hover:text-ink hover:bg-surface-2'
-              }`}
-          >
-            <DollarSign size={18} />
-            <span className="hidden sm:inline">Faturamento</span>
-          </button>
-        </div>
+        ))}
       </div>
 
-      {activeTab === 'overview' ? (
-        <DashboardOverview
-          activeRepairs={activeRepairs}
-          pendingQuotes={pendingQuotes}
-          lowStock={lowStock}
-          partsLength={parts.length}
-          data={data}
-          COLORS={COLORS}
-          recentOrders={recentOrders}
-          activeClients={clients.length}
-          purchaseOrdersCount={purchaseOrders.length}
-        />
-      ) : (
-        <Billing orders={orders} purchaseOrders={purchaseOrders} />
-      )}
+      {activeTab === 'overview' ? <DashboardOverview /> : <BillingTab />}
     </div>
   );
+};
+
+const BillingTab = () => {
+  const { orders, purchaseOrders } = useApp();
+  return <Billing orders={orders} purchaseOrders={purchaseOrders} />;
 };
 
 export default Dashboard;
