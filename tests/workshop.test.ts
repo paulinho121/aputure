@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { OrderStatus, type Part, type PurchaseOrder, type RepairStep, type ServiceOrder } from '../types';
 import { groupByPhase, parseTemplateText, stepsProgress, templateToText } from '../lib/workshop';
-import { availabilityOf, pendingSummary, reservedByPart, stockAlerts, usageRows } from '../lib/stock';
+import { availabilityOf, pendingSummary, reservationsOf, reservedByPart, stockAlerts, usageRows } from '../lib/stock';
 import { buildMessage, normalizePhone, whatsappUrl } from '../lib/notifications';
 
 const step = (o: Partial<RepairStep>): RepairStep => ({
@@ -71,6 +71,19 @@ describe('reserva e disponibilidade', () => {
     expect(rows.find((r) => r.partId === 'x')).toMatchObject({ missing: true, enough: false });
     expect(pendingSummary(order({ items: [{ partId: 'b', quantity: 2, unitPrice: 1 }] }), [part('b', 1)])).toBe('2× b');
     expect(pendingSummary(order({ items: [{ partId: 'b', quantity: 2, unitPrice: 1, consumedQty: 2 }] }), [part('b', 1)])).toBe('');
+  });
+  it('lista de onde vem a reserva de uma peça (mesma regra do total)', () => {
+    const orders = [
+      order({ id: 'OS-1', items: [{ partId: 'a', quantity: 2, unitPrice: 1 }] }),
+      order({ id: 'OS-2', status: OrderStatus.IN_REPAIR, items: [{ partId: 'a', quantity: 5, unitPrice: 1, consumedQty: 3 }] }),
+      order({ id: 'OS-3', status: OrderStatus.DELIVERED, items: [{ partId: 'a', quantity: 9, unitPrice: 1 }] }),
+      order({ id: 'OS-4', items: [{ partId: 'b', quantity: 1, unitPrice: 1 }] }),
+    ];
+    const pos = [{ id: 'OC-1', clientId: 'c', status: 'Pendente', stockDeducted: false, items: [{ partId: 'a', quantity: 1, unitPrice: 1 }] } as PurchaseOrder];
+    const rows = reservationsOf('a', orders, pos);
+    expect(rows.map((r) => [r.kind, r.id, r.qty])).toEqual([['os', 'OS-1', 2], ['os', 'OS-2', 2], ['oc', 'OC-1', 1]]);
+    expect(rows.reduce((s, r) => s + r.qty, 0)).toBe(reservedByPart(orders, pos).get('a'));
+    expect(reservationsOf('zzz', orders, pos)).toEqual([]);
   });
   it('classifica o nível e sugere reposição até 2× o mínimo', () => {
     const r = new Map([['b', 6]]);

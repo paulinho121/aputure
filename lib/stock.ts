@@ -42,6 +42,31 @@ export const reservedByPart = (orders: ServiceOrder[], purchaseOrders: PurchaseO
   return reserved;
 };
 
+/** Documento que está segurando peças de um item (para mostrar de onde vem a reserva). */
+export interface Reservation {
+  kind: 'os' | 'oc';
+  id: string;
+  clientId: string;
+  status: string;
+  qty: number;
+}
+
+/** Reservas de UMA peça, uma linha por documento aberto (mesma regra de `reservedByPart`). */
+export const reservationsOf = (partId: string, orders: ServiceOrder[], purchaseOrders: PurchaseOrder[] = []): Reservation[] => {
+  const out: Reservation[] = [];
+  for (const o of orders) {
+    if (RELEASED_STATUSES.includes(o.status)) continue;
+    const q = pendingParts(o).get(partId) ?? 0;
+    if (q > 0) out.push({ kind: 'os', id: o.id, clientId: o.clientId, status: o.status, qty: q });
+  }
+  for (const o of purchaseOrders) {
+    if (o.stockDeducted || o.status !== PURCHASE_STATUS.PENDING) continue;
+    const q = (o.items ?? []).filter((i) => i.partId === partId).reduce((s, i) => s + (Number(i.quantity) || 0), 0);
+    if (q > 0) out.push({ kind: 'oc', id: o.id, clientId: o.clientId, status: o.status, qty: q });
+  }
+  return out;
+};
+
 export type StockLevel = 'ok' | 'low' | 'out' | 'short';
 
 export interface Availability {

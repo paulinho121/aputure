@@ -11,6 +11,7 @@ import { availabilityOf, reservedByPart, type StockLevel } from '../lib/stock';
 import { StockMovementsModal } from '../components/inventory/StockMovementsModal';
 import { StockCountModal } from '../components/inventory/StockCountModal';
 import { AdjustStockModal } from '../components/inventory/AdjustStockModal';
+import { PartDetailDrawer } from '../components/inventory/PartDetailDrawer';
 import { formatNcm, ncmError, normalizeNcm } from '../lib/ncm';
 
 const LEVEL_TONE: Record<StockLevel, Tone> = { ok: 'success', low: 'warning', short: 'danger', out: 'danger' };
@@ -35,7 +36,7 @@ const emptyBulkEdit: BulkEditState = {
 };
 
 const Inventory = () => {
-  const { user, parts, orders, purchaseOrders, addPart, updatePart, deletePart, bulkDeleteParts, bulkUpdateParts, refreshParts, brands, addBrand, adjustStock } = useApp();
+  const { user, parts, orders, purchaseOrders, clients, addPart, updatePart, deletePart, bulkDeleteParts, bulkUpdateParts, refreshParts, brands, addBrand, adjustStock } = useApp();
   const [activeTab, setActiveTab] = useState<'list' | 'maintenance'>('list');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('list');
   const [manufacturerFilter, setManufacturerFilter] = useState<string>('all'); // Add filter state
@@ -50,6 +51,8 @@ const Inventory = () => {
   const canCount = can(user, 'inventory.adjust');
   const canReceive = can(user, 'stock.receive');
   const [adjustPart, setAdjustPart] = useState<Part | null>(null);
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const detailPart = detailId ? parts.find((p) => p.id === detailId) ?? null : null;
   const [alertsOnly, setAlertsOnly] = useState(false);
   const [movementsPart, setMovementsPart] = useState<Part | null>(null);
   const [showCount, setShowCount] = useState(false);
@@ -339,7 +342,7 @@ const Inventory = () => {
                     <div className="flex gap-4 p-4 pl-12">
                       <img src={part.imageUrl} alt="" className="h-16 w-16 shrink-0 rounded-lg bg-surface-2 object-cover" />
                       <div className="min-w-0 flex-1">
-                        <h3 className="line-clamp-2 font-semibold text-ink">{part.name}</h3>
+                        <h3 className="line-clamp-2 font-semibold text-ink"><button type="button" onClick={() => setDetailId(part.id)} className="text-left hover:text-brand-700 hover:underline focus-visible:underline">{part.name}</button></h3>
                         <p className="mt-0.5 font-mono text-xs text-muted">{part.code}</p>
                         <p className="text-[11px] text-muted">
                           {part.skuManufacturer && <>Fab. <span className="font-mono">{part.skuManufacturer}</span></>}
@@ -395,15 +398,15 @@ const Inventory = () => {
                     const selected = selectedIds.has(part.id);
                     const cell = 'border-b border-line px-3 py-2.5 align-middle';
                     return (
-                      <tr key={part.id} className={`transition-colors hover:bg-surface-2 ${selected ? 'bg-brand-50/60 dark:bg-brand-500/10' : ''}`}>
-                        <td className={`${cell} pl-4`}>
+                      <tr key={part.id} onClick={() => setDetailId(part.id)} className={`cursor-pointer transition-colors hover:bg-surface-2 ${selected ? 'bg-brand-50/60 dark:bg-brand-500/10' : ''}`}>
+                        <td className={`${cell} pl-4`} onClick={(e) => e.stopPropagation()}>
                           <input type="checkbox" className="h-4 w-4 rounded accent-brand-600" aria-label={`Selecionar ${part.name}`} checked={selected} onChange={() => toggleSelect(part.id)} />
                         </td>
                         <td className={cell}>
                           <div className="flex min-w-[240px] items-center gap-3">
                             <img src={part.imageUrl} alt="" className="h-10 w-10 shrink-0 rounded-md bg-surface-2 object-cover" />
                             <div className="min-w-0">
-                              <p className="line-clamp-2 font-semibold leading-snug text-ink" title={part.name}>{part.name}</p>
+                              <button type="button" onClick={(e) => { e.stopPropagation(); setDetailId(part.id); }} title="Abrir ficha da peça" className="line-clamp-2 text-left font-semibold leading-snug text-ink hover:text-brand-700 hover:underline focus-visible:underline">{part.name}</button>
                               {part.manufacturer && <p className="text-xs text-muted">{part.manufacturer}</p>}
                             </div>
                           </div>
@@ -417,7 +420,7 @@ const Inventory = () => {
                         <td className={`${cell} text-right tabular-nums ${a.reserved > 0 ? 'font-semibold text-ink-2' : 'text-muted'}`} title={a.reserved > 0 ? 'Peças já escolhidas em orçamentos/vendas abertos' : undefined}>{a.reserved || '—'}</td>
                         <td className={`${cell} text-right font-semibold tabular-nums ${a.available < 0 ? 'text-red-600' : 'text-ink'}`}>{a.available}</td>
                         <td className={cell}><StockBadge level={a.level} /></td>
-                        <td className={`${cell} pl-3 pr-4`}>
+                        <td className={`${cell} pl-3 pr-4`} onClick={(e) => e.stopPropagation()}>
                           <div className="flex justify-end gap-0.5">
                             <IconButton size="sm" label={`Extrato de ${part.name}`} onClick={() => setMovementsPart(part)}><History size={16} /></IconButton>
                             <IconButton size="sm" label="Editar" onClick={() => handleOpenEdit(part)}><Edit2 size={16} /></IconButton>
@@ -436,6 +439,17 @@ const Inventory = () => {
         <InventoryMaintenance onUpdate={refreshParts} />
       )}
 
+      {detailPart && (
+        <PartDetailDrawer
+          part={detailPart} reserved={reserved} orders={orders} purchaseOrders={purchaseOrders} clients={clients}
+          canAdjust={canCount} canReceive={canReceive} canDelete={canDelete}
+          onClose={() => setDetailId(null)}
+          onEdit={(p) => { setDetailId(null); handleOpenEdit(p); }}
+          onAdjust={(p) => { setDetailId(null); setAdjustPart(p); }}
+          onMovements={(p) => { setDetailId(null); setMovementsPart(p); }}
+          onDelete={(p) => { setDetailId(null); deleteWithConfirm(p); }}
+        />
+      )}
       <AdjustStockModal part={adjustPart} onClose={() => setAdjustPart(null)} onSave={adjustStock} />
       <StockMovementsModal part={movementsPart} onClose={() => setMovementsPart(null)} />
       <StockCountModal open={showCount} onClose={() => setShowCount(false)} parts={filteredParts} onApplied={refreshParts} />
