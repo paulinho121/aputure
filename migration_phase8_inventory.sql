@@ -70,7 +70,7 @@ create trigger parts_normalize
   before insert or update on public.parts
   for each row execute function public.trg_parts_normalize();
 
-update public.parts set code = btrim(code), sku_manufacturer = nullif(btrim(coalesce(sku_manufacturer, '')), ''), ncm = nullif(regexp_replace(coalesce(ncm, ''), '\D', '', 'g'), '');
+update public.parts set code = btrim(code), sku_manufacturer = nullif(btrim(coalesce(sku_manufacturer, '')), ''), ncm = nullif(regexp_replace(coalesce(ncm, ''), '\D', '', 'g'), '') where true; -- (safeupdate do Supabase exige WHERE)
 
 -- SKU interno único no estoque inteiro (antes era único só por código + fabricante).
 do $$
@@ -431,7 +431,7 @@ begin
   if v_old is distinct from v_new then
     -- Guarda o confirmado por peça, troca as linhas e redistribui o confirmado nas novas.
     create temp table if not exists _consumed_keep (part_id uuid primary key, c int not null) on commit drop;
-    delete from _consumed_keep;
+    delete from _consumed_keep where true; -- safeupdate do Supabase exige WHERE
     insert into _consumed_keep select part_id, sum(consumed_qty)::int from public.service_order_items
       where service_order_id = p_order_id and consumed_qty > 0 and part_id is not null group by part_id;
 
