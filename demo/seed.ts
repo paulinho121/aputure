@@ -320,3 +320,8 @@ export const pickup_events = [
   { id: 'pe8', pickup_id: 'pk4', status: 'collected', summary: 'Equipamento coletado · Correios', actor_name: 'ana@mci.example', created_at: ago(9) },
   { id: 'pe9', pickup_id: 'pk4', status: 'received', summary: 'Equipamento recebido na MCI · OS OS-2026-0005', actor_name: 'carlos@mci.example', created_at: ago(7) },
 ];
+
+// ---------- Faturamento: notas já enviadas ----------
+export const billing_submissions = [
+  { id: 'bs1', order_id: 'OS-2026-0009', tipo: 'nfse_servico', external_id: 'OS-2026-0009-NFSE-345', numero: '345', amount: 0, duplicate: false, note: null, sent_by_name: 'ana@mci.example', sent_at: ago(1) },
+];

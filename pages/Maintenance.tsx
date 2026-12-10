@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { Download, Database, Server, Users, Wrench, Package, AlertTriangle, CheckCircle, Loader2, Mail, Phone } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { StorageUsageCard } from '../components/team/StorageUsageCard';
+import { BillingConnectionCard } from '../components/billing/BillingConnectionCard';
 
 const Maintenance = () => {
     const { settings, updateSettings } = useApp();
@@ -293,6 +294,7 @@ const Maintenance = () => {
             </div>
 
             <StorageUsageCard />
+            <BillingConnectionCard />
 
             {message && (
                 <div className={`mb-6 p-4 rounded-lg flex flex-col gap-2 ${message.type === 'success' ? 'bg-brand-50 text-brand-700 border border-brand-200' :

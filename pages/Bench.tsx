@@ -10,6 +10,7 @@ import {
 } from '../components/ui';
 import { OrderTimeline } from '../components/workshop/OrderTimeline';
 import { NotifyClient } from '../components/workshop/NotifyClient';
+import { BillingPanel } from '../components/billing/BillingPanel';
 import { TemplatesModal } from '../components/workshop/TemplatesModal';
 import { WorkTimer } from '../components/workshop/WorkTimer';
 import { PhotoGallery, StepPhotoButton, usePhotoUpload } from '../components/workshop/PhotoGallery';
@@ -529,6 +530,9 @@ const Bench = () => {
                   {blockedFinish && <p className="text-sm text-amber-700">Conclua as {progress.requiredPending} etapa(s) obrigatória(s) restantes para finalizar.</p>}
                 </CardBody>
               </Card>}
+
+              {/* Último passo: enviar a nota ao faturamento */}
+              <BillingPanel order={order as ServiceOrder} client={client} />
 
               {/* Histórico */}
               <Card>

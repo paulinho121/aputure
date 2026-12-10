@@ -1,0 +1,156 @@
+// @vitest-environment jsdom
+import { describe, expect, it } from 'vitest';
+import { BillingInputError, buildBillingPlan, handleBilling, interpretUpstream, type BillingDeps } from '../api/faturamento';
+import { BILLING_EMITTER_CNPJ, canBill, inspectNfeXml } from '../lib/billing';
+import { can } from '../lib/permissions';
+
+const KEY = '35261205502390000383550010000001231000001234';
+const nfe = (over: { cnpj?: string; cStat?: string; prot?: boolean; key?: string } = {}) => `<?xml version="1.0"?>
+<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00"><NFe><infNFe Id="NFe${over.key ?? KEY}" versao="4.00">
+<ide><nNF>123</nNF><serie>1</serie><dhEmi>2026-12-08T10:00:00-03:00</dhEmi></ide>
+<emit><CNPJ>${over.cnpj ?? BILLING_EMITTER_CNPJ}</CNPJ><xNome>MCI COMERCIO LTDA</xNome></emit>
+<det nItem="1"><prod><cProd>P1</cProd><xProd>Fonte</xProd><qCom>1.0000</qCom><vUnCom>890.00</vUnCom></prod></det>
+<det nItem="2"><prod><cProd>P2</cProd><xProd>Cabo</xProd><qCom>2.0000</qCom><vUnCom>24.00</vUnCom></prod></det>
+<total><ICMSTot><vNF>938.00</vNF></ICMSTot></total></infNFe></NFe>
+${over.prot === false ? '' : `<protNFe versao="4.00"><infProt><cStat>${over.cStat ?? '100'}</cStat></infProt></protNFe>`}</nfeProc>`;
+const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64');
+
+describe('conferência do XML antes de enviar (navegador)', () => {
+  it('nota autorizada da filial SP: sem problemas, com dados', () => {
+    const r = inspectNfeXml(nfe());
+    expect(r.problems).toEqual([]);
+    expect(r).toMatchObject({ key: KEY, number: '123', issuedOn: '2026-12-08', total: 938, itemCount: 2, emitterCnpj: BILLING_EMITTER_CNPJ });
+  });
+
+  it('recusa nota sem protocolo, não autorizada, de outro emissor ou que não é NF-e', () => {
+    expect(inspectNfeXml(nfe({ prot: false })).problems.join(' ')).toMatch(/protocolo/);
+    expect(inspectNfeXml(nfe({ cStat: '101' })).problems.join(' ')).toMatch(/não está autorizada/);
+    expect(inspectNfeXml(nfe({ cnpj: '11111111000191' })).problems.join(' ')).toMatch(/filial SP/);
+    expect(inspectNfeXml('<a><b></a>').problems[0]).toMatch(/XML válido/);
+    expect(inspectNfeXml('<outra/>').problems[0]).toMatch(/não é uma NF-e/);
+  });
+});
+
+describe('pedido ao faturamento (servidor)', () => {
+  it('NF-e: monta o corpo com id_externo fixo pela OS + chave e manda o XML como veio', () => {
+    const plan = buildBillingPlan({ orderId: 'OS-2026-0009', tipo: 'nfe_pecas', xmlBase64: b64(nfe()), observacao: 'Peças da OS' });
+    expect(plan).toMatchObject({ tipo: 'nfe_pecas', externalId: `OS-2026-0009-NFE-${KEY}`, numero: '123', amount: 938 });
+    expect(plan.upstream).toMatchObject({ tipo: 'nfe_pecas', id_externo: `OS-2026-0009-NFE-${KEY}`, observacao: 'Peças da OS' });
+    expect(plan.upstream.xml_base64).toBe(b64(nfe()));
+  });
+
+  it('NF-e: recusa sem protocolo/cStat 100, sem chave, base64 ruim e arquivo enorme', () => {
+    expect(() => buildBillingPlan({ orderId: 'OS-1', tipo: 'nfe_pecas', xmlBase64: b64(nfe({ prot: false })) })).toThrow(/autorizada/);
+    expect(() => buildBillingPlan({ orderId: 'OS-1', tipo: 'nfe_pecas', xmlBase64: b64(nfe({ cStat: '110' })) })).toThrow(/autorizada/);
+    expect(() => buildBillingPlan({ orderId: 'OS-1', tipo: 'nfe_pecas', xmlBase64: b64('<x/>') })).toThrow(/não é uma NF-e/);
+    expect(() => buildBillingPlan({ orderId: 'OS-1', tipo: 'nfe_pecas', xmlBase64: '%%%' })).toThrow(/base64/);
+    expect(() => buildBillingPlan({ orderId: 'OS-1', tipo: 'nfe_pecas', xmlBase64: 'A'.repeat(4_400_000) })).toThrow(/grande demais/);
+  });
+
+  it('NFS-e: aceita dados válidos e normaliza o valor', () => {
+    const plan = buildBillingPlan({ orderId: 'OS-2026-0009', tipo: 'nfse_servico', numero: '345', dataEmissao: '2026-12-08', cliente: 'CINEMA EXEMPLO LTDA', valor: '1250,5', observacao: 'Manutenção' });
+    expect(plan.externalId).toBe('OS-2026-0009-NFSE-345');
+    expect(plan.upstream).toEqual({ tipo: 'nfse_servico', id_externo: 'OS-2026-0009-NFSE-345', numero: '345', data_emissao: '2026-12-08', cliente: 'CINEMA EXEMPLO LTDA', valor: 1250.5, observacao: 'Manutenção' });
+  });
+
+  it('NFS-e: recusa número vazio/longo, data ruim, cliente vazio, valor negativo e tipo desconhecido', () => {
+    const ok = { orderId: 'OS-1', tipo: 'nfse_servico', numero: '1', dataEmissao: '2026-12-08', cliente: 'X Y', valor: 10 } as const;
+    expect(() => buildBillingPlan({ ...ok, numero: '' })).toThrow(BillingInputError);
+    expect(() => buildBillingPlan({ ...ok, numero: '1'.repeat(13) })).toThrow(/máximo/);
+    expect(() => buildBillingPlan({ ...ok, dataEmissao: '08/12/2026' })).toThrow(/data/i);
+    expect(() => buildBillingPlan({ ...ok, dataEmissao: '2026-13-45' })).toThrow(/data/i);
+    expect(() => buildBillingPlan({ ...ok, cliente: ' ' })).toThrow(/obrigatório/);
+    expect(() => buildBillingPlan({ ...ok, valor: -1 })).toThrow(/Valor/);
+    expect(() => buildBillingPlan({ ...ok, tipo: 'outro' as any })).toThrow(/Tipo/);
+    expect(() => buildBillingPlan({ ...ok, orderId: 'OS 1; drop' })).toThrow(/OS inválida/);
+  });
+
+  it('traduz as respostas do faturamento (201, 409 = sucesso; 400/404 = erro dele; 401/5xx = nosso)', () => {
+    const plan = buildBillingPlan({ orderId: 'OS-1', tipo: 'nfse_servico', numero: '9', dataEmissao: '2026-12-08', cliente: 'AB', valor: 1 });
+    expect(interpretUpstream(201, { numero: '9' }, plan)).toMatchObject({ http: 200, body: { ok: true, duplicado: false } });
+    expect(interpretUpstream(409, { duplicado: true }, plan)).toMatchObject({ http: 200, body: { ok: true, duplicado: true } });
+    expect(interpretUpstream(400, { error: 'Data inválida' }, plan)).toEqual({ http: 422, body: { ok: false, error: 'Data inválida' } });
+    expect(interpretUpstream(404, { error: 'CNPJ não é da filial SP' }, plan).body.error).toMatch(/filial SP/);
+    expect(interpretUpstream(401, {}, plan).body.error).toMatch(/segredo/);
+    expect(interpretUpstream(500, {}, plan)).toMatchObject({ http: 502, body: { ok: false } });
+    expect(JSON.stringify(interpretUpstream(401, {}, plan))).not.toMatch(/x-webhook/i);
+  });
+});
+
+// --- handler com dependências falsas
+const call = async (deps: Partial<BillingDeps>, opts: { method?: string; auth?: string; body?: unknown } = {}) => {
+  const forwarded: any[] = [];
+  const full: BillingDeps = {
+    config: { url: 'https://fat.example/api/assistencia-nota', secret: 'S3CRET' },
+    authorize: async () => ({ role: 'tecnico' }),
+    orderStatus: async () => 'Pronto',
+    forward: async (m, u, s, b) => { forwarded.push({ m, u, s, b }); return { status: 201, json: { ok: true, numero: '9' } }; },
+    ...deps,
+  };
+  const req: any = { method: opts.method ?? 'POST', headers: { authorization: opts.auth ?? 'Bearer tok' }, body: opts.body };
+  let status = 0; let text = '';
+  const res: any = { statusCode: 0, setHeader() {}, end(t: string) { status = res.statusCode; text = t; } };
+  await handleBilling(req, res, full);
+  return { status, json: JSON.parse(text), forwarded };
+};
+const nfseBody = { orderId: 'OS-2026-0009', tipo: 'nfse_servico', numero: '345', dataEmissao: '2026-12-08', cliente: 'CINEMA', valor: 100 };
+
+describe('função /api/faturamento', () => {
+  it('envia com o segredo no header e devolve o necessário para registrar', async () => {
+    const r = await call({}, { body: nfseBody });
+    expect(r.status).toBe(200);
+    expect(r.json).toMatchObject({ ok: true, duplicado: false, externalId: 'OS-2026-0009-NFSE-345', amount: 100 });
+    expect(r.forwarded[0]).toMatchObject({ m: 'POST', s: 'S3CRET', u: 'https://fat.example/api/assistencia-nota' });
+    expect(JSON.stringify(r.json)).not.toContain('S3CRET');
+  });
+
+  it('exige login, equipe e configuração', async () => {
+    expect((await call({}, { body: nfseBody, auth: '' })).status).toBe(401);
+    expect((await call({ authorize: async () => null }, { body: nfseBody })).status).toBe(401);
+    expect((await call({ authorize: async () => ({ role: 'cliente' }) }, { body: nfseBody })).status).toBe(403);
+    expect((await call({ authorize: async () => ({ role: 'almoxarife' }) }, { body: nfseBody })).status).toBe(403);
+    expect((await call({ config: {} }, { body: nfseBody })).status).toBe(503);
+    expect((await call({}, { method: 'DELETE' })).status).toBe(405);
+  });
+
+  it('não envia se a OS não existe ou ainda não está pronta', async () => {
+    const a = await call({ orderStatus: async () => null }, { body: nfseBody });
+    expect(a.status).toBe(404); expect(a.forwarded).toHaveLength(0);
+    const b = await call({ orderStatus: async () => 'Em Reparo' }, { body: nfseBody });
+    expect(b.status).toBe(409); expect(b.forwarded).toHaveLength(0);
+    expect((await call({ orderStatus: async () => 'Entregue' }, { body: nfseBody })).status).toBe(200);
+  });
+
+  it('pedido inválido não chega ao faturamento; duplicado (409) vira sucesso; queda vira 502', async () => {
+    const bad = await call({}, { body: { ...nfseBody, valor: -5 } });
+    expect(bad.status).toBe(400); expect(bad.forwarded).toHaveLength(0);
+    const dup = await call({ forward: async () => ({ status: 409, json: { duplicado: true } }) }, { body: nfseBody });
+    expect(dup.json).toMatchObject({ ok: true, duplicado: true });
+    const down = await call({ forward: async () => { throw new Error('timeout'); } }, { body: nfseBody });
+    expect(down.status).toBe(502);
+    const refused = await call({ forward: async () => ({ status: 404, json: { error: 'CNPJ do emissor não é da filial SP' } }) }, { body: nfseBody });
+    expect(refused.status).toBe(422);
+    expect(refused.json.error).toMatch(/filial SP/);
+  });
+
+  it('teste de conexão: só administrador, e não cria nada', async () => {
+    expect((await call({}, { method: 'GET' })).status).toBe(403);
+    const ok = await call({ authorize: async () => ({ role: 'admin' }), forward: async () => ({ status: 200, json: { ok: true } }) }, { method: 'GET' });
+    expect(ok.json).toEqual({ ok: true });
+    const bad = await call({ authorize: async () => ({ role: 'admin' }), forward: async () => ({ status: 401, json: {} }) }, { method: 'GET' });
+    expect(bad.json.ok).toBe(false);
+    expect(bad.json.error).toMatch(/segredo/);
+  });
+});
+
+describe('regras no app', () => {
+  it('só OS pronta ou entregue vai ao faturamento; equipe de balcão/bancada envia, almoxarife e cliente não', () => {
+    expect(canBill('Pronto')).toBe(true);
+    expect(canBill('Entregue')).toBe(true);
+    expect(canBill('Em Reparo')).toBe(false);
+    expect(canBill('Aguardando Manutenção')).toBe(false);
+    expect(can({ role: 'tecnico' }, 'billing.send')).toBe(true);
+    expect(can({ role: 'almoxarife' }, 'billing.send')).toBe(false);
+    expect(can({ role: 'cliente' }, 'billing.send')).toBe(false);
+  });
+});

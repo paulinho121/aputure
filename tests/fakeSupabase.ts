@@ -141,6 +141,6 @@ export function createFakeSupabase(seed: Record<string, Row[]> = {}) {
     client, tables, calls, rpcCalls, rpcHandlers,
     onWrite: (h: WriteHook) => { writeHooks.push(h); },
     failOn: (f: (typeof failures)[number]) => failures.push(f),
-    signedInAs: (email = 'a@b.c', name = 'Técnico', id = 'u1') => { session = { user: { id, email, user_metadata: { name } } }; },
+    signedInAs: (email = 'a@b.c', name = 'Técnico', id = 'u1') => { session = { access_token: 'demo-token', user: { id, email, user_metadata: { name } } }; },
   };
 }

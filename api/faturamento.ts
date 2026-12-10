@@ -1,0 +1,237 @@
+/**
+ * Ponte segura entre o sistema da assistência e o sistema de faturamento.
+ *
+ * O faturamento exige um SEGREDO (header x-webhook-secret) e só aceita chamada de servidor para
+ * servidor. Por isso o navegador nunca fala com ele direto: fala com esta função, que
+ *   1. confere quem está chamando (token do Supabase) e se é da equipe;
+ *   2. confere que a OS existe e está pronta/entregue;
+ *   3. monta o JSON do faturamento (NF-e de peças ou NFS-e de serviço);
+ *   4. envia com o segredo (variáveis do servidor, nunca vão para o navegador).
+ *
+ * Variáveis na Vercel (Settings > Environment Variables):
+ *   FATURAMENTO_AT_URL     https://faturamentomcit.vercel.app/api/assistencia-nota
+ *   FATURAMENTO_AT_SECRET  o segredo combinado com o programador do faturamento
+ * (a URL e a chave pública do Supabase já existem: VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY)
+ *
+ * Arquivo sem imports locais de propósito: a Vercel o empacota sozinho, e o `npm run dev:demo`
+ * o usa com dependências falsas (ver vite.config.ts).
+ */
+import type { IncomingMessage, ServerResponse } from 'node:http';
+
+// ---------- Tipos ----------
+export interface BillingRequest {
+  orderId?: unknown;
+  tipo?: unknown;
+  /** NF-e de peças: XML procNFe em base64. */
+  xmlBase64?: unknown;
+  /** NFS-e de serviço. */
+  numero?: unknown;
+  dataEmissao?: unknown;
+  cliente?: unknown;
+  valor?: unknown;
+  observacao?: unknown;
+}
+
+export interface BillingPlan {
+  orderId: string;
+  tipo: 'nfe_pecas' | 'nfse_servico';
+  externalId: string;
+  numero?: string;
+  amount?: number;
+  /** Corpo exato que vai ao faturamento. */
+  upstream: Record<string, unknown>;
+}
+
+export interface BillingDeps {
+  config: { url?: string; secret?: string };
+  /** Confere o token e devolve o perfil, ou null se o token não vale. */
+  authorize: (token: string) => Promise<{ role: string } | null>;
+  /** Situação da OS (null = não existe ou sem acesso). */
+  orderStatus: (token: string, orderId: string) => Promise<string | null>;
+  /** Chamada ao faturamento. */
+  forward: (method: 'GET' | 'POST', url: string, secret: string, body?: unknown) => Promise<{ status: number; json: any }>;
+}
+
+export class BillingInputError extends Error {}
+
+// ---------- Regras puras (testadas) ----------
+const MAX_XML_BYTES = 3_200_000; // ~4,3 MB em base64: abaixo do limite de 4,5 MB da hospedagem
+const OS_RE = /^[A-Za-z0-9._-]{3,40}$/;
+const STAFF = ['admin', 'tecnico', 'atendente'];
+
+const str = (v: unknown, max: number, label: string, required = true): string => {
+  const s = typeof v === 'string' ? v.trim() : '';
+  if (!s && required) throw new BillingInputError(`${label}: campo obrigatório.`);
+  if (s.length > max) throw new BillingInputError(`${label}: máximo de ${max} caracteres.`);
+  return s;
+};
+
+/** Valida o pedido do navegador e monta o corpo para o faturamento. */
+export function buildBillingPlan(body: BillingRequest): BillingPlan {
+  const orderId = str(body.orderId, 40, 'OS');
+  if (!OS_RE.test(orderId)) throw new BillingInputError('OS inválida.');
+  const observacao = str(body.observacao, 1000, 'Observação', false);
+
+  if (body.tipo === 'nfe_pecas') {
+    const b64 = str(body.xmlBase64, 6_000_000, 'XML da NF-e').replace(/^data:[^,]*,/, '').replace(/\s+/g, '');
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) throw new BillingInputError('XML da NF-e: arquivo corrompido (base64 inválido).');
+    const bytes = Math.floor((b64.length * 3) / 4);
+    if (bytes > MAX_XML_BYTES) throw new BillingInputError('XML da NF-e grande demais para enviar (máximo de ~3 MB).');
+    const xml = Buffer.from(b64, 'base64').toString('utf8');
+    const chave = /Id="NFe(\d{44})"/.exec(xml)?.[1] ?? /<chNFe>(\d{44})<\/chNFe>/.exec(xml)?.[1];
+    if (!chave) throw new BillingInputError('Este XML não é uma NF-e (não achei a chave de acesso). Use o XML completo (procNFe).');
+    if (!/<protNFe[\s>]/.test(xml) || !/<cStat>100<\/cStat>/.test(xml)) {
+      throw new BillingInputError('A NF-e precisa estar autorizada (XML procNFe com protocolo, cStat 100). Só o DANFE/PDF não serve.');
+    }
+    const numero = /<nNF>(\d{1,12})<\/nNF>/.exec(xml)?.[1];
+    const vNF = Number(/<vNF>([\d.]+)<\/vNF>/.exec(xml)?.[1]);
+    const externalId = `${orderId}-NFE-${chave}`;
+    return {
+      orderId, tipo: 'nfe_pecas', externalId, numero, amount: Number.isFinite(vNF) ? vNF : undefined,
+      upstream: { tipo: 'nfe_pecas', id_externo: externalId, xml_base64: b64, ...(observacao ? { observacao } : {}) },
+    };
+  }
+
+  if (body.tipo === 'nfse_servico') {
+    const numero = str(body.numero, 12, 'Número da NFS-e').replace(/\D/g, '');
+    if (!numero) throw new BillingInputError('Número da NFS-e: use só dígitos.');
+    const data = str(body.dataEmissao, 10, 'Data de emissão');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || Number.isNaN(Date.parse(data + 'T12:00:00Z'))) {
+      throw new BillingInputError('Data de emissão inválida (use AAAA-MM-DD).');
+    }
+    const cliente = str(body.cliente, 200, 'Cliente (tomador)');
+    const valor = typeof body.valor === 'number' ? body.valor : Number(String(body.valor ?? '').replace(',', '.'));
+    if (!Number.isFinite(valor) || valor < 0) throw new BillingInputError('Valor do serviço inválido.');
+    const amount = Math.round(valor * 100) / 100;
+    const externalId = `${orderId}-NFSE-${numero}`;
+    return {
+      orderId, tipo: 'nfse_servico', externalId, numero, amount,
+      upstream: { tipo: 'nfse_servico', id_externo: externalId, numero, data_emissao: data, cliente, valor: amount, ...(observacao ? { observacao } : {}) },
+    };
+  }
+
+  throw new BillingInputError('Tipo de nota inválido.');
+}
+
+/** Traduz a resposta do faturamento para algo que a equipe entende (sem expor detalhes internos). */
+export function interpretUpstream(status: number, json: any, plan: BillingPlan): { http: number; body: Record<string, unknown> } {
+  const msg = typeof json?.error === 'string' ? json.error : '';
+  if (status === 201) return { http: 200, body: { ok: true, duplicado: false, tipo: plan.tipo, numero: plan.numero ?? json?.numero, externalId: plan.externalId, amount: plan.amount } };
+  if (status === 409) return { http: 200, body: { ok: true, duplicado: true, tipo: plan.tipo, numero: plan.numero, externalId: plan.externalId, amount: plan.amount } };
+  if (status === 400 || status === 404) return { http: 422, body: { ok: false, error: msg || 'O faturamento recusou esta nota. Confira os dados.' } };
+  if (status === 401) return { http: 502, body: { ok: false, error: 'O faturamento não aceitou o segredo da integração. Avise o administrador.' } };
+  return { http: 502, body: { ok: false, error: 'O faturamento está indisponível agora. Tente novamente em instantes.' } };
+}
+
+// ---------- Handler ----------
+const send = (res: ServerResponse, status: number, body: unknown) => {
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.end(JSON.stringify(body));
+};
+
+const readJson = async (req: IncomingMessage & { body?: unknown }): Promise<any> => {
+  if (req.body !== undefined && req.body !== null) return typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const c of req) {
+    size += (c as Buffer).length;
+    if (size > 6_500_000) throw new BillingInputError('Pedido grande demais.');
+    chunks.push(c as Buffer);
+  }
+  return chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {};
+};
+
+export async function handleBilling(req: IncomingMessage & { body?: unknown }, res: ServerResponse, deps: BillingDeps): Promise<void> {
+  try {
+    const method = req.method ?? 'GET';
+    if (method !== 'POST' && method !== 'GET') return send(res, 405, { ok: false, error: 'Método não permitido.' });
+
+    const auth = String(req.headers.authorization ?? '');
+    const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+    if (!token) return send(res, 401, { ok: false, error: 'Entre no sistema para enviar ao faturamento.' });
+    const who = await deps.authorize(token);
+    if (!who) return send(res, 401, { ok: false, error: 'Sessão expirada. Entre novamente.' });
+    if (!STAFF.includes(who.role)) return send(res, 403, { ok: false, error: 'Seu perfil não pode enviar ao faturamento.' });
+
+    const { url, secret } = deps.config;
+    if (!url || !secret) return send(res, 503, { ok: false, error: 'Integração com o faturamento não configurada. Avise o administrador.' });
+
+    // Teste de conexão (não cria nada): só o administrador.
+    if (method === 'GET') {
+      if (who.role !== 'admin') return send(res, 403, { ok: false, error: 'Só o administrador testa a conexão.' });
+      const r = await deps.forward('GET', url, secret).catch(() => null);
+      if (r?.status === 200 && r.json?.ok) return send(res, 200, { ok: true });
+      if (r?.status === 401) return send(res, 200, { ok: false, error: 'O faturamento recusou o segredo (401). Confira FATURAMENTO_AT_SECRET.' });
+      if (r?.status === 500) return send(res, 200, { ok: false, error: 'O faturamento respondeu erro de configuração (500). Avise o programador de lá.' });
+      return send(res, 200, { ok: false, error: 'Não consegui falar com o faturamento. Confira FATURAMENTO_AT_URL.' });
+    }
+
+    let plan: BillingPlan;
+    try { plan = buildBillingPlan(await readJson(req)); }
+    catch (err) {
+      if (err instanceof BillingInputError) return send(res, 400, { ok: false, error: err.message });
+      return send(res, 400, { ok: false, error: 'Pedido inválido.' });
+    }
+
+    const status = await deps.orderStatus(token, plan.orderId);
+    if (status === null) return send(res, 404, { ok: false, error: `OS ${plan.orderId} não encontrada.` });
+    if (status !== 'Pronto' && status !== 'Entregue') {
+      return send(res, 409, { ok: false, error: 'Só é possível enviar ao faturamento uma OS pronta ou entregue.' });
+    }
+
+    let up: { status: number; json: any };
+    try { up = await deps.forward('POST', url, secret, plan.upstream); }
+    catch { return send(res, 502, { ok: false, error: 'O faturamento está indisponível agora. Tente novamente em instantes.' }); }
+
+    const out = interpretUpstream(up.status, up.json, plan);
+    return send(res, out.http, out.body);
+  } catch {
+    return send(res, 500, { ok: false, error: 'Erro inesperado ao enviar ao faturamento.' });
+  }
+}
+
+// ---------- Produção (Vercel) ----------
+const env = (k: string) => (typeof process !== 'undefined' ? process.env[k] : undefined);
+
+const productionDeps = (): BillingDeps => {
+  const base = (env('SUPABASE_URL') || env('VITE_SUPABASE_URL') || '').replace(/\/$/, '');
+  const anon = env('SUPABASE_ANON_KEY') || env('VITE_SUPABASE_ANON_KEY') || '';
+  const headers = (token: string) => ({ apikey: anon, Authorization: `Bearer ${token}` });
+  return {
+    config: { url: env('FATURAMENTO_AT_URL'), secret: env('FATURAMENTO_AT_SECRET') },
+    authorize: async (token) => {
+      if (!base || !anon) return null;
+      const u = await fetch(`${base}/auth/v1/user`, { headers: headers(token) });
+      if (!u.ok) return null;
+      const role = await fetch(`${base}/rest/v1/rpc/my_role`, { method: 'POST', headers: { ...headers(token), 'Content-Type': 'application/json' }, body: '{}' });
+      if (!role.ok) return null;
+      const r = await role.json();
+      return { role: typeof r === 'string' ? r : '' };
+    },
+    orderStatus: async (token, orderId) => {
+      const r = await fetch(`${base}/rest/v1/service_orders?id=eq.${encodeURIComponent(orderId)}&select=status`, { headers: headers(token) });
+      if (!r.ok) return null;
+      const rows = await r.json();
+      return Array.isArray(rows) && rows[0] ? String(rows[0].status) : null;
+    },
+    forward: async (method, url, secret, body) => {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 20_000);
+      try {
+        const r = await fetch(url, {
+          method, signal: ctrl.signal,
+          headers: { 'x-webhook-secret': secret, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+          body: body ? JSON.stringify(body) : undefined,
+        });
+        const json = await r.json().catch(() => ({}));
+        return { status: r.status, json };
+      } finally { clearTimeout(timer); }
+    },
+  };
+};
+
+export default async function handler(req: IncomingMessage & { body?: unknown }, res: ServerResponse) {
+  return handleBilling(req, res, productionDeps());
+}

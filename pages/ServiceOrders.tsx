@@ -12,6 +12,7 @@ import { toast, confirmAction, ModalShell } from '../components/ui';
 import { OrderTimeline } from '../components/workshop/OrderTimeline';
 import { WarrantyHint } from '../components/warranty/WarrantyHint';
 import { NotifyClient } from '../components/workshop/NotifyClient';
+import { BillingPanel } from '../components/billing/BillingPanel';
 import { OrderPhotoPanel, PendingPhotosField, useOrderPhotos, type PendingPhoto } from '../components/photos/OrderPhotos';
 import { uploadPrepared } from '../lib/photos';
 
@@ -770,6 +771,9 @@ const ServiceOrders = () => {
                   <OrderPhotoPanel orderId={selectedOrder.id} kind="entry" photos={orderPhotos.photos} canEdit={canPhoto} onChanged={orderPhotos.reload} />
                   <OrderPhotoPanel orderId={selectedOrder.id} kind="exit" photos={orderPhotos.photos} canEdit={canPhoto} onChanged={orderPhotos.reload} />
                 </div>
+
+                {/* Faturamento: nota da OS pronta/entregue */}
+                <BillingPanel order={selectedOrder} client={clients.find((c) => c.id === selectedOrder.clientId)} />
 
                 {/* Histórico (auditoria) */}
                 <div className="border-t border-line pt-4">

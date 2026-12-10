@@ -114,6 +114,20 @@ export interface ServiceOrder {
   deliveryEta?: string;
 }
 
+/** Nota enviada da OS para o faturamento (registro do envio). */
+export interface BillingSubmission {
+  id: string;
+  orderId: string;
+  tipo: 'nfe_pecas' | 'nfse_servico';
+  externalId: string;
+  numero?: string;
+  amount?: number;
+  /** O faturamento já tinha recebido esta nota (resposta "duplicado"). */
+  duplicate: boolean;
+  sentByName?: string;
+  sentAt: string;
+}
+
 /** Coleta pedida pelo cliente: equipamento do cliente → MCI. */
 export type PickupStatus = 'requested' | 'scheduled' | 'collected' | 'received' | 'cancelled';
 

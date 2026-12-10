@@ -19,7 +19,7 @@ const fake = createFakeSupabase({
   warranty_part_requests: seed.warranty_part_requests,
   work_sessions: seed.work_sessions, repair_photos: seed.repair_photos,
   product_registrations: seed.product_registrations,
-  pickup_requests: seed.pickup_requests, pickup_events: seed.pickup_events,
+  pickup_requests: seed.pickup_requests, pickup_events: seed.pickup_events, billing_submissions: seed.billing_submissions,
   goods_receipts: seed.goods_receipts, goods_receipt_items: seed.goods_receipt_items,
 });
 
@@ -376,6 +376,20 @@ Object.assign(fake.rpcHandlers, {
       Object.assign(r, { status: 'rejected', reject_reason: String(p_reason).trim(), warranty_months: null, warranty_end: null });
     }
     Object.assign(r, { reviewed_by_name: ACTOR, reviewed_at: stamp() });
+    return ok(null);
+  },
+  record_billing_submission: (a: any) => {
+    if (!['admin', 'tecnico', 'atendente'].includes(T.profiles.find((p) => p.id === me)?.role)) return fail('Não autorizado');
+    const o = T.service_orders.find((x) => x.id === a.p_order_id);
+    if (!o) return fail(`OS ${a.p_order_id} não encontrada`);
+    if (!['Pronto', 'Entregue'].includes(o.status)) return fail('Só é possível enviar ao faturamento uma OS pronta ou entregue');
+    if (!T.billing_submissions.some((s) => s.external_id === a.p_external_id)) {
+      T.billing_submissions.push({
+        id: `bs-${seq++}`, order_id: a.p_order_id, tipo: a.p_tipo, external_id: a.p_external_id, numero: a.p_numero, amount: a.p_amount,
+        duplicate: !!a.p_duplicate, note: null, sent_by_name: ACTOR, sent_at: stamp(),
+      });
+      log('service', a.p_order_id, 'billing', `${a.p_tipo === 'nfe_pecas' ? 'NF-e de peças' : 'NFS-e de serviço'}${a.p_numero ? ' nº ' + a.p_numero : ''}${a.p_duplicate ? ' (já constava no faturamento)' : ' enviada ao faturamento'}`);
+    }
     return ok(null);
   },
   request_pickup: (a: any) => {

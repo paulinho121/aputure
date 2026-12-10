@@ -34,6 +34,7 @@ export const PERMISSIONS = {
   'inventory.photo': { label: 'Fotos do produto no estoque e inventário no celular', roles: ['admin', 'tecnico', 'atendente', 'almoxarife'], enforced: true },
   'stock.receive': { label: 'Registrar recebimento de mercadoria (entrada por nota)', roles: ['admin', 'tecnico', 'atendente', 'almoxarife'], enforced: true },
   'logistics.manage': { label: 'Logística: tratar coletas dos clientes e registrar envios com rastreio', roles: ['admin', 'tecnico', 'atendente'], enforced: true },
+  'billing.send': { label: 'Enviar a OS pronta (NF-e de peças / NFS-e) para o faturamento', roles: ['admin', 'tecnico', 'atendente'], enforced: true },
   'warranty.review': { label: 'Aprovar ou recusar cadastros de garantia', roles: ['admin', 'atendente'], enforced: true },
   'delete': { label: 'Excluir OS, vendas e peças', roles: ['admin'], enforced: true },
   'reports.view': { label: 'Ver relatórios', roles: ['admin', 'atendente'], enforced: false },
