@@ -51,7 +51,7 @@ export interface BillingDeps {
   /** Situação da OS (null = não existe ou sem acesso). `approved`: o cliente já aprovou o orçamento. */
   orderStatus: (token: string, orderId: string) => Promise<{ status: string; approved: boolean } | null>;
   /** Chamada ao faturamento. */
-  forward: (method: 'GET' | 'POST', url: string, secret: string, body?: unknown) => Promise<{ status: number; json: any }>;
+  forward: (method: 'GET' | 'POST', url: string, secret: string, body?: unknown) => Promise<{ status: number; json: any; vercelId?: string }>;
 }
 
 export class BillingInputError extends Error {}
@@ -199,6 +199,7 @@ export function buildBillingPlan(body: BillingRequest): BillingPlan {
 /** Traduz a resposta do faturamento para algo que a equipe entende (sem expor detalhes internos). */
 export function interpretUpstream(status: number, json: any, plan: BillingPlan): { http: number; body: Record<string, unknown> } {
   const msg = typeof json?.error === 'string' ? json.error : '';
+  const detail = msg || (json && typeof json === 'object' && Object.keys(json).length ? JSON.stringify(json) : '');
   if (plan.tipo === 'orcamento') {
     const base = { tipo: plan.tipo, externalId: plan.externalId, amount: plan.amount };
     if (status === 201) return { http: 200, body: { ok: true, atualizado: false, ...base } };
@@ -210,7 +211,7 @@ export function interpretUpstream(status: number, json: any, plan: BillingPlan):
   if (status === 409) return { http: 200, body: { ok: true, duplicado: true, tipo: plan.tipo, numero: plan.numero, externalId: plan.externalId, amount: plan.amount } };
   if (status === 400 || status === 404) return { http: 422, body: { ok: false, error: msg || 'O faturamento recusou esta nota. Confira os dados.' } };
   if (status === 401) return { http: 502, body: { ok: false, error: 'O faturamento não aceitou o segredo da integração. Avise o administrador.' } };
-  return { http: 502, body: { ok: false, error: `O faturamento respondeu ${status}${msg ? ` (“${msg.slice(0, 160)}”)` : ''} e não aceitou o envio agora. Se repetir, mande esta mensagem ao programador do faturamento.` } };
+  return { http: 502, body: { ok: false, error: `O faturamento respondeu ${status}${detail ? ` (“${detail.slice(0, 300)}”)` : ''} e não aceitou o envio agora. Se repetir, mande esta mensagem ao programador do faturamento.` } };
 }
 
 // ---------- Handler ----------
@@ -277,7 +278,7 @@ export async function handleBilling(req: IncomingMessage & { body?: unknown }, r
       return send(res, 409, { ok: false, error: 'Só é possível enviar ao faturamento uma OS pronta ou entregue.' });
     }
 
-    let up: { status: number; json: any };
+    let up: { status: number; json: any; vercelId?: string };
     try { up = await deps.forward('POST', url, secret, plan.upstream); }
     catch (err: any) {
       // Registra só o tipo da falha (nunca a mensagem inteira: ela pode citar cabeçalhos).
@@ -287,6 +288,9 @@ export async function handleBilling(req: IncomingMessage & { body?: unknown }, r
     }
 
     const out = interpretUpstream(up.status, up.json, plan);
+    if (out.http === 502 && up.status !== 401 && up.vercelId && typeof (out.body as any).error === 'string') {
+      (out.body as any).error += ` [X-Vercel-Id: ${up.vercelId}]`;
+    }
     if (out.http >= 500) console.error('[faturamento] resposta inesperada:', up.status, JSON.stringify(up.json ?? null).slice(0, 200));
     return send(res, out.http, out.body);
   } catch {
@@ -328,7 +332,7 @@ const productionDeps = (): BillingDeps => {
           body: body ? JSON.stringify(body) : undefined,
         });
         const json = await r.json().catch(() => ({}));
-        return { status: r.status, json };
+        return { status: r.status, json, vercelId: r.headers.get('x-vercel-id') ?? undefined };
       } finally { clearTimeout(timer); }
     },
   };

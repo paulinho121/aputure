@@ -307,5 +307,7 @@ describe('função /api/faturamento: configuração e falhas de rede (502)', () 
     const withMsg = await call({ forward: async () => ({ status: 500, json: { error: 'Falha ao gravar orçamento' } }) }, { body: nfseBody });
     expect(withMsg.status).toBe(502);
     expect(withMsg.json.error).toMatch(/respondeu 500.*Falha ao gravar orçamento/);
+    const withId = await call({ forward: async () => ({ status: 500, json: { detalhe: 'x' }, vercelId: 'gru1::abc-123' }) }, { body: nfseBody });
+    expect(withId.json.error).toMatch(/respondeu 500.*detalhe.*X-Vercel-Id: gru1::abc-123/);
   });
 });
