@@ -36,6 +36,8 @@ fake.signedInAs(DEMO_USERS[me].email, DEMO_USERS[me].name, me);
 const T = fake.tables;
 const ACTOR = DEMO_USERS[me].email;
 const ok = (data: unknown = true) => ({ data, error: null });
+// Painel da TV: ligado de fábrica no demo, com uma chave fixa para o link de exemplo.
+const tv = { enabled: true, token: '11111111-2222-4333-8444-555555555555' };
 const fail = (message: string) => ({ data: null, error: { message } });
 const counters: Record<string, number> = { OS: 13, OC: 3 };
 
@@ -504,6 +506,49 @@ Object.assign(fake.rpcHandlers, {
       if (p && Number(p.quantity) !== c.counted) { setQty(c.part_id, c.counted, 'count', undefined, p_note || 'Contagem de inventário'); adjusted++; }
     }
     return ok(adjusted);
+  },
+
+  // ---- Painel da TV ----
+  tv_settings: () => {
+    if (roleNow() !== 'admin') return fail('Apenas administradores gerenciam o painel da TV');
+    return ok({ ...tv });
+  },
+  tv_set_enabled: ({ p_enabled }: any) => {
+    if (roleNow() !== 'admin') return fail('Apenas administradores gerenciam o painel da TV');
+    tv.enabled = !!p_enabled;
+    return ok({ ...tv });
+  },
+  tv_rotate_token: () => {
+    if (roleNow() !== 'admin') return fail('Apenas administradores gerenciam o painel da TV');
+    tv.token = crypto.randomUUID();
+    return ok({ ...tv });
+  },
+  tv_board_data: ({ p_token }: any) => {
+    if (!tv.enabled || p_token !== tv.token) return ok(null);
+    const first = (s: string) => {
+      const base = String(s || 'Técnico').split('@')[0].trim().split(' ')[0];
+      return base.charAt(0).toUpperCase() + base.slice(1).toLowerCase();
+    };
+    const queue = T.service_orders
+      .filter((o) => !['Entregue', 'Devolução'].includes(o.status))
+      .sort((a, b) => String(a.entry_date).localeCompare(String(b.entry_date)))
+      .map((o) => ({ id: o.id, model: o.model, status: o.status, entry_date: o.entry_date, warranty: o.service_type === 'Warranty' }));
+    const cutoff = Date.now() - 14 * 86_400_000;
+    const team = T.profiles
+      .filter((p) => p.role === 'tecnico' || T.work_sessions.some((w) => w.user_id === p.id && new Date(w.started_at).getTime() > cutoff))
+      .map((p) => {
+        const w = T.work_sessions.find((x) => x.user_id === p.id && !x.ended_at);
+        const o = w ? T.service_orders.find((x) => x.id === w.order_id) : undefined;
+        const steps = w ? T.repair_steps.filter((s) => s.order_id === w.order_id).sort((a, b) => a.position - b.position) : [];
+        const cur = steps.find((s) => !s.done && s.visible_to_client);
+        return {
+          name: first(p.full_name || p.email), order_id: w?.order_id ?? null, model: o?.model ?? null, started_at: w?.started_at ?? null,
+          step_phase: cur?.phase ?? null, step_title: cur?.title ?? null,
+          steps_done: steps.filter((s) => s.done).length, steps_total: steps.length,
+        };
+      })
+      .sort((a, b) => Number(!!b.order_id) - Number(!!a.order_id) || a.name.localeCompare(b.name));
+    return ok({ generated_at: new Date().toISOString(), queue, team });
   },
 
   get_tracking_order: ({ p_order_id, p_token }: any) => {

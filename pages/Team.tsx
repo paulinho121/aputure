@@ -7,6 +7,7 @@ import {
 } from '../lib/team';
 import { PERMISSIONS, ROLES, ROLE_HINT, ROLE_LABEL, roleCan } from '../lib/permissions';
 import type { Role, TeamMember } from '../types';
+import { TvPanelCard } from '../components/team/TvPanelCard';
 
 type Period = 'today' | 'week' | 'month';
 const PERIOD_LABEL: Record<Period, string> = { today: 'Hoje', week: 'Últimos 7 dias', month: 'Este mês' };
@@ -139,6 +140,8 @@ const Team = () => {
           </p>
         </CardBody>
       </Card>
+
+      <TvPanelCard />
 
       <Card>
         <CardHeader

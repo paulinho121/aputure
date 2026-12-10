@@ -192,6 +192,8 @@ const sess = (id: string, order_id: string, user_id: string, user_name: string, 
 export const work_sessions = [
   sess('ws1', 'OS-2026-0004', 'demo-tec', 'Carlos Técnico', 3, 1.5), sess('ws2', 'OS-2026-0004', 'demo-tec', 'Carlos Técnico', 2, 2.25),
   sess('ws3', 'OS-2026-0004', 'demo-user', 'Técnico Demo', 1, 0.75), sess('ws4', 'OS-2026-0013', 'demo-tec', 'Carlos Técnico', 1, 3),
+  // Cronômetro aberto: aparece em "Na bancada agora" no painel da TV.
+  { id: 'ws-open', order_id: 'OS-2026-0013', user_id: 'demo-tec', user_name: 'Carlos Técnico', started_at: new Date(Date.now() - 42 * 60_000).toISOString(), ended_at: null },
   sess('ws5', 'OS-2026-0006', 'demo-user', 'Técnico Demo', 6, 4), sess('ws6', 'OS-2026-0009', 'demo-tec', 'Carlos Técnico', 5, 2.5),
 ];
 
