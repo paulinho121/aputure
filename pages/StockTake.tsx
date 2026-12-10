@@ -45,12 +45,12 @@ const PartRow = ({
               <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">No sistema</p>
               <p className="text-2xl font-bold tabular-nums text-ink">{Number(part.quantity)}</p>
             </div>
-            <label className="block">
+            <label className="block w-28">
               <span className="text-[11px] font-semibold uppercase tracking-wide text-muted">Contado</span>
               <Input
                 inputMode="numeric" pattern="[0-9]*" aria-label={`Quantidade contada de ${part.name}`}
                 value={counted ?? ''} onChange={(e) => onCount(e.target.value)} placeholder="—"
-                className={cn('h-12 w-24 text-center text-xl font-bold tabular-nums', diff && 'border-amber-500')}
+                className={cn('h-12 text-center text-xl font-bold tabular-nums', diff && 'border-amber-500')}
               />
             </label>
             {counted !== undefined && (
@@ -149,13 +149,13 @@ const StockTake = () => {
         ))}
       </div>
 
-      <div className="sticky top-0 z-10 -mx-1 space-y-2 bg-canvas/95 px-1 py-2 backdrop-blur">
+      <div className="z-10 -mx-1 space-y-2 bg-canvas/95 px-1 py-2 backdrop-blur sm:sticky sm:top-0">
         <div className="relative">
           <Search size={18} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" aria-hidden />
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por nome, SKU ou local…" aria-label="Buscar peça" className="h-12 pl-10 text-base" />
         </div>
-        <div className="flex gap-2">
-          <div role="radiogroup" aria-label="Filtro" className="flex flex-1 gap-1 overflow-x-auto pb-1">
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <div role="radiogroup" aria-label="Filtro" className="flex min-w-0 flex-1 flex-wrap gap-1.5">
             {(Object.keys(TAKE_FILTER_LABEL) as TakeFilter[])
               .filter((f) => canCount || f === 'all' || f === 'nophoto')
               .map((f) => (
@@ -169,7 +169,7 @@ const StockTake = () => {
               ))}
           </div>
           {locations.length > 0 && (
-            <div className="w-36 shrink-0">
+            <div className="w-full shrink-0 sm:w-40">
               <Select aria-label="Local" value={location} onChange={(e) => setLocation(e.target.value)}>
                 <option value="">Todos os locais</option>
                 {locations.map((l) => <option key={l} value={l}>{l}</option>)}
@@ -201,7 +201,7 @@ const StockTake = () => {
       )}
 
       {canCount && progress.counted > 0 && (
-        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur lg:left-64">
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur lg:left-64">
           <div className="mx-auto flex max-w-3xl items-center justify-between gap-3">
             <p className="text-sm text-ink-2">
               <b className="text-ink">{progress.counted}</b> contada(s) · <b className={diffs.length ? 'text-amber-600' : 'text-ink'}>{diffs.length}</b> com diferença
