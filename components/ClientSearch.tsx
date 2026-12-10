@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Search, X, Check } from 'lucide-react';
+import { Search, X, Check, UserPlus } from 'lucide-react';
 import { Client } from '../types';
+import { QuickClientModal } from './workshop/QuickClientModal';
 
 interface ClientSearchProps {
     clients: Client[];
@@ -11,6 +12,8 @@ interface ClientSearchProps {
 const ClientSearch: React.FC<ClientSearchProps> = ({ clients, onSelect, selectedClientId }) => {
     const [isOpen, setIsOpen] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
+    const [creating, setCreating] = useState(false);
+    const [draft, setDraft] = useState('');
     const wrapperRef = useRef<HTMLDivElement>(null);
 
     const selectedClient = clients.find(c => c.id === selectedClientId);
@@ -57,6 +60,12 @@ const ClientSearch: React.FC<ClientSearchProps> = ({ clients, onSelect, selected
         onSelect(client.id);
         setSearchTerm(`${client.name} - ${client.document}`);
         setIsOpen(false);
+    };
+
+    const startCreate = () => {
+        setDraft(searchTerm);
+        setIsOpen(false);
+        setCreating(true);
     };
 
     const clearSelection = (e: React.MouseEvent) => {
@@ -120,8 +129,28 @@ const ClientSearch: React.FC<ClientSearchProps> = ({ clients, onSelect, selected
                             Nenhum cliente encontrado
                         </div>
                     )}
+                    <button
+                        type="button"
+                        onClick={startCreate}
+                        className="sticky bottom-0 flex w-full items-center gap-2 border-t border-line bg-surface px-4 py-3 text-sm font-semibold text-brand-700 hover:bg-surface-2"
+                    >
+                        <UserPlus size={16} /> Cadastrar novo cliente{searchTerm ? ` “${searchTerm}”` : ''}
+                    </button>
                 </div>
             )}
+
+            {!selectedClientId && !(isOpen && searchTerm) && (
+                <button type="button" onClick={startCreate} className="mt-2 inline-flex items-center gap-1.5 text-sm font-medium text-brand-700 hover:underline">
+                    <UserPlus size={15} /> Cliente novo? Cadastrar aqui
+                </button>
+            )}
+
+            <QuickClientModal
+                open={creating}
+                onClose={() => setCreating(false)}
+                initialText={draft}
+                onCreated={(id) => { onSelect(id); setCreating(false); }}
+            />
         </div>
     );
 };

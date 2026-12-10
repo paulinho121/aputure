@@ -21,7 +21,7 @@ export function useClientsState() {
   const addClient = useCallback(
     async (client: Client): Promise<boolean> => {
       try {
-        const { error } = await supabase.from('clients').insert(clientToRow(client));
+        const { error } = await supabase.from('clients').insert({ ...(client.id ? { id: client.id } : {}), ...clientToRow(client) });
         if (error) throw error;
         await fetchClients();
         return true;
