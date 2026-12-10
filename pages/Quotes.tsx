@@ -6,10 +6,12 @@ import { FileText, Trash2, Printer, Send, CreditCard, Banknote, QrCode, Check, S
 import { orderBreakdown, sumItems, brl } from '../lib/money';
 import { uploadPaymentProof, openPaymentProof, removePaymentProof, isLegacyBlobProof } from '../lib/storage';
 import { toast, Badge, Button, IconButton, Card, CardHeader, CardBody, Field, Input, Select, Textarea, StatusBadge, PageHeader, EmptyState } from '../components/ui';
+import { NotifyClient } from '../components/workshop/NotifyClient';
 import { availabilityOf, pendingParts, pendingQty, reservedByPart } from '../lib/stock';
 
 const Quotes = () => {
-  const { orders, parts, updateOrder, clients, user, purchaseOrders } = useApp();
+  const { orders, parts, updateOrder, clients, user, purchaseOrders, settings } = useApp();
+  const [notifyOpen, setNotifyOpen] = useState(false);
   const [searchParams] = useSearchParams();
   const [selectedOrderId, setSelectedOrderId] = useState(searchParams.get('orderId') || '');
   const [partSearch, setPartSearch] = useState('');
@@ -264,11 +266,36 @@ const Quotes = () => {
   const calculateTotal = () => breakdown?.total ?? 0;
   const calculateDiscountAmount = () => breakdown?.discountAmount ?? 0;
 
-  const handleStatusChange = (status: OrderStatus) => {
-    if (selectedOrder) {
-      updateOrder({ ...selectedOrder, status });
+  /**
+   * "Enviar p/ aprovação": salva o orçamento, muda a OS para "Aguardando Aprovação" e abre a
+   * mensagem pronta (WhatsApp / e-mail) com o link. O cliente confere o orçamento nesse link e
+   * clica em autorizar; só então a OS entra na fila de manutenção.
+   */
+  const handleSendForApproval = async () => {
+    if (!selectedOrder) return;
+    if (localItems.length === 0 && !(parseFloat(laborCostLocal) > 0)) {
+      toast.error('Adicione peças ou mão de obra ao orçamento antes de enviar ao cliente.');
+      return;
     }
-  }
+    try {
+      const saved = await updateOrder({
+        ...selectedOrder,
+        items: localItems,
+        laborDescription,
+        technicalReport,
+        laborCost: parseFloat(laborCostLocal) || 0,
+        shippingCost: parseFloat(shippingCostLocal) || 0,
+        discount: parseFloat(discountLocal) || 0,
+        status: OrderStatus.WAITING_APPROVAL,
+      });
+      if (!saved) return;
+      toast.success('Orçamento salvo. Envie o link ao cliente para ele autorizar.');
+      setNotifyOpen(true);
+    } catch (err) {
+      console.error('Error sending quote:', err);
+      toast.error('Não foi possível enviar o orçamento para aprovação.');
+    }
+  };
 
   const handleSaveQuote = async () => {
     if (!selectedOrder) return;
@@ -700,7 +727,7 @@ const Quotes = () => {
                     <div className="flex flex-wrap items-center gap-2">
                       <IconButton label="Imprimir orçamento" variant="secondary" onClick={() => window.print()}><Printer size={18} /></IconButton>
                       <Button variant="secondary" icon={<Save size={16} />} onClick={handleSaveQuote}>Salvar</Button>
-                      <Button icon={<Send size={16} />} onClick={() => handleStatusChange(OrderStatus.WAITING_APPROVAL)}>Enviar p/ aprovação</Button>
+                      <Button icon={<Send size={16} />} onClick={handleSendForApproval}>Enviar p/ aprovação</Button>
                     </div>
                   </div>
                   <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-t border-line bg-surface-2/60 px-5 py-4 md:grid-cols-4">
@@ -933,7 +960,7 @@ const Quotes = () => {
                     {selectedOrder.paymentMethod && <p className="mt-2 text-xs text-muted">Pagamento: {selectedOrder.paymentMethod}</p>}
                   </div>
                   <div className="flex flex-col gap-2 border-t border-line p-4">
-                    <Button icon={<Send size={16} />} onClick={() => handleStatusChange(OrderStatus.WAITING_APPROVAL)}>Enviar p/ aprovação</Button>
+                    <Button icon={<Send size={16} />} onClick={handleSendForApproval}>Enviar p/ aprovação</Button>
                     <div className="grid grid-cols-2 gap-2">
                       <Button variant="secondary" icon={<Save size={16} />} onClick={handleSaveQuote}>Salvar</Button>
                       <Button variant="secondary" icon={<Printer size={16} />} onClick={() => window.print()}>Imprimir</Button>
@@ -953,6 +980,12 @@ const Quotes = () => {
           )}
         </div>
       </div>
+      {selectedOrder && (
+        <NotifyClient
+          open={notifyOpen} onClose={() => setNotifyOpen(false)} order={selectedOrder}
+          client={clients.find((c) => c.id === selectedOrder.clientId)} settings={settings}
+        />
+      )}
     </div>
   );
 };

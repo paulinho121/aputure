@@ -21,7 +21,7 @@ const TEMPLATES: Record<OrderStatus, Template> = {
   [OrderStatus.DIAGNOSING]: (c) =>
     `Olá, ${c.nome}! Seu ${c.modelo} (${c.os}) já está em análise na bancada. Assim que o diagnóstico estiver pronto enviamos o orçamento. Acompanhe: ${c.link}`,
   [OrderStatus.WAITING_APPROVAL]: (c) =>
-    `Olá, ${c.nome}! O orçamento do seu ${c.modelo} (${c.os}) está pronto e aguarda a sua aprovação. Veja os detalhes e aprove por este link: ${c.link}`,
+    `Olá, ${c.nome}! O orçamento do seu ${c.modelo} (${c.os}) está pronto. Confira os valores e, se estiver de acordo, clique em "Autorizar manutenção" neste link para o equipamento entrar na fila de manutenção: ${c.link}`,
   [OrderStatus.WAITING_PARTS]: (c) =>
     `Olá, ${c.nome}! O reparo do seu ${c.modelo} (${c.os}) está aguardando a chegada de uma peça. Avisaremos assim que ela chegar. Acompanhe: ${c.link}`,
   [OrderStatus.WAITING_MAINTENANCE]: (c) =>

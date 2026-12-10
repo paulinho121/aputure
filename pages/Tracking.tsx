@@ -105,14 +105,14 @@ const Tracking = () => {
         if (!order) return;
         
         const confirmMsg = approved 
-            ? "Tem certeza que deseja APROVAR este orçamento? O equipamento entra na fila de manutenção, na ordem de aprovação."
+            ? "Você autoriza a manutenção conforme este orçamento? O equipamento entra na fila de manutenção, na ordem de autorização."
             : "Tem certeza que deseja RECUSAR este orçamento?";
             
         if (!(await confirmAction({
-            title: approved ? 'Aprovar orçamento' : 'Recusar orçamento',
+            title: approved ? 'Autorizar manutenção' : 'Recusar orçamento',
             message: confirmMsg,
             danger: !approved,
-            confirmLabel: approved ? 'Aprovar' : 'Recusar',
+            confirmLabel: approved ? 'Autorizar' : 'Recusar',
         }))) return;
 
         const newStatus = approved ? OrderStatus.WAITING_MAINTENANCE : OrderStatus.RETURN;
@@ -286,7 +286,7 @@ const Tracking = () => {
                                 onClick={() => handleApproval(true)}
                                 className="flex-1 py-3 px-4 bg-brand-600 text-white rounded-xl font-bold shadow-lg shadow-brand-500/30 hover:bg-brand-700 transition-colors"
                             >
-                                Aprovar Orçamento
+                                Autorizar manutenção
                             </button>
                         </div>
                     </div>
