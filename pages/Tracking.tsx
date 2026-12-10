@@ -5,6 +5,7 @@ import { OrderStatus, ServiceOrder } from '../types';
 import { orderBreakdown, brl } from '../lib/money';
 import { CheckCircle2, Clock, Wrench, Package, Truck, MessageCircle, AlertCircle, X } from 'lucide-react';
 import { toast, confirmAction } from '../components/ui';
+import { trackingLink } from '../lib/logistics';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -79,7 +80,12 @@ const Tracking = () => {
                     discount: Number(o.discount) || 0,
                     photos: o.photos || [],
                     technicalReport: o.technical_report,
-                    trackingToken: token
+                    trackingToken: token,
+                    shippingCarrier: o.shipping_carrier || undefined,
+                    shippingCode: o.shipping_code || undefined,
+                    shippingUrl: o.shipping_url || undefined,
+                    shippedAt: o.shipped_at || undefined,
+                    deliveryEta: o.delivery_eta || undefined,
                 };
                 setRepair({
                     steps: (data.steps || []).map((st: any) => ({ phase: st.phase, title: st.title, done: !!st.done, doneAt: st.done_at || undefined })),
@@ -227,6 +233,32 @@ const Tracking = () => {
                         <p className="text-ink-2 font-medium">{new Date(order.entryDate).toLocaleDateString()} às {new Date(order.entryDate).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>
                     </div>
                 </div>
+                {/* Envio ao cliente: transportadora + rastreio */}
+                {order.shippedAt && (() => {
+                    const link = trackingLink({ carrier: order.shippingCarrier, code: order.shippingCode, url: order.shippingUrl });
+                    return (
+                        <div className="bg-surface p-6 rounded-2xl shadow-sm border border-green-500/40" aria-label="Envio">
+                            <h3 className="text-lg font-bold text-ink mb-1 flex items-center gap-2"><Truck size={20} aria-hidden /> Seu equipamento foi enviado</h3>
+                            <p className="text-sm text-ink-2">
+                                Enviado em {new Date(order.shippedAt).toLocaleDateString('pt-BR')}{order.shippingCarrier ? <> por <b>{order.shippingCarrier}</b></> : ''}.
+                                {order.deliveryEta ? <> Previsão de entrega: <b>{order.deliveryEta.split('-').reverse().join('/')}</b>.</> : ''}
+                            </p>
+                            {order.shippingCode && (
+                                <div className="mt-3 rounded-lg border border-line bg-surface-2/60 p-3">
+                                    <p className="text-xs font-semibold uppercase tracking-wide text-muted">Código de rastreio</p>
+                                    <p className="mt-1 font-mono text-lg font-semibold text-ink">{order.shippingCode}</p>
+                                    <div className="mt-2 flex flex-wrap gap-2">
+                                        {link && <a href={link} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand-600 px-4 text-sm font-medium text-white hover:bg-brand-700">Rastrear a entrega</a>}
+                                        <button type="button" className="inline-flex h-9 items-center rounded-lg border border-line bg-surface px-4 text-sm font-medium text-ink-2 hover:bg-surface-2"
+                                            onClick={async () => { try { await navigator.clipboard.writeText(order.shippingCode!); toast.success('Código copiado.'); } catch { toast.error('Não foi possível copiar.'); } }}>
+                                            Copiar código
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    );
+                })()}
                 {/* Quote Approval Block */}
                 {order.status === OrderStatus.WAITING_APPROVAL && (
                     <div className="bg-surface p-6 rounded-2xl shadow-sm border-2 border-brand-500 relative overflow-hidden animate-in fade-in slide-in-from-bottom-4">

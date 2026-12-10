@@ -21,6 +21,8 @@ import Receiving from './pages/Receiving';
 import Warranty from './pages/Warranty';
 import CustomerAuth from './pages/CustomerAuth';
 import MyProducts from './pages/MyProducts';
+import MyPickups from './pages/MyPickups';
+import Logistics from './pages/Logistics';
 import TvBoard from './pages/TvBoard';
 import AcceptInvite from './pages/AcceptInvite';
 import StockTake from './pages/StockTake';
@@ -82,6 +84,7 @@ const AppContent = () => {
       <Route path="/garantia" element={<Warranty />} />
       <Route path="/conta/entrar" element={<CustomerAuth />} />
       <Route path="/minha-conta" element={<MyProducts />} />
+      <Route path="/minha-conta/coletas" element={<MyPickups />} />
       {DesignKit && (
         <Route path="/kit" element={<AppShell><Suspense fallback={null}><DesignKit /></Suspense></AppShell>} />
       )}
@@ -157,6 +160,12 @@ const AppContent = () => {
       <Route path="/warranty-parts" element={
         <ProtectedRoute>
           <PartRequests />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/logistics" element={
+        <ProtectedRoute permission="logistics.manage">
+          <Logistics />
         </ProtectedRoute>
       } />
 

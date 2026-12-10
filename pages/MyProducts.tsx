@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Navigate } from 'react-router-dom';
-import { FileText, PackagePlus, ShieldCheck, Trash2 } from 'lucide-react';
+import { FileText, PackagePlus, ShieldCheck, Trash2, Truck } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { Badge, Button, Card, CardBody, EmptyState, confirmAction, toast } from '../components/ui';
 import { CustomerShell, stateTone } from '../components/warranty/CustomerShell';
@@ -58,6 +59,7 @@ const ProductCard = ({ r, onDelete }: { r: ProductRegistration; onDelete: () => 
 
         <div className="flex flex-wrap gap-2 border-t border-line pt-3">
           <Button variant="secondary" size="sm" icon={<FileText size={14} />} onClick={openInvoice}>Ver nota fiscal</Button>
+          <Link to={`/minha-conta/coletas?produto=${r.id}`} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm font-medium text-ink-2 hover:bg-surface-2"><Truck size={14} aria-hidden /> Solicitar coleta</Link>
           {r.status !== 'approved' && <Button variant="ghost" size="sm" icon={<Trash2 size={14} />} onClick={onDelete}>Excluir cadastro</Button>}
         </div>
       </CardBody>

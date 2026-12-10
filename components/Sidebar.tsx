@@ -2,7 +2,7 @@ import React from 'react';
 import { NavLink } from 'react-router-dom';
 import {
   LayoutDashboard, Package, Users, Wrench, FileText, BarChart3, Database,
-  ShoppingCart, Cloud, LogOut, Sun, Moon, Monitor, ClipboardCheck, UserCog, ShieldCheck, PackageSearch, PackagePlus,
+  ShoppingCart, Cloud, LogOut, Sun, Moon, Monitor, ClipboardCheck, UserCog, ShieldCheck, PackageSearch, PackagePlus, Truck,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { cn } from '../lib/cn';
@@ -21,6 +21,7 @@ const groups: { label: string; items: NavItem[] }[] = [
       { to: '/quotes', icon: FileText, label: 'Orçamentos', permission: 'shop.access' },
       { to: '/clients', icon: Users, label: 'Clientes', permission: 'shop.access' },
       { to: '/warranty', icon: ShieldCheck, label: 'Garantias', permission: 'shop.access' },
+      { to: '/logistics', icon: Truck, label: 'Logística', permission: 'logistics.manage' },
     ],
   },
   {

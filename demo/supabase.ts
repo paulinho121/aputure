@@ -19,6 +19,7 @@ const fake = createFakeSupabase({
   warranty_part_requests: seed.warranty_part_requests,
   work_sessions: seed.work_sessions, repair_photos: seed.repair_photos,
   product_registrations: seed.product_registrations,
+  pickup_requests: seed.pickup_requests, pickup_events: seed.pickup_events,
   goods_receipts: seed.goods_receipts, goods_receipt_items: seed.goods_receipt_items,
 });
 
@@ -377,6 +378,72 @@ Object.assign(fake.rpcHandlers, {
     Object.assign(r, { reviewed_by_name: ACTOR, reviewed_at: stamp() });
     return ok(null);
   },
+  request_pickup: (a: any) => {
+    const open = T.pickup_requests.filter((r) => r.owner_id === me && ['requested', 'scheduled', 'collected'].includes(r.status));
+    if (open.length >= 5) return fail('Você já tem 5 coletas em andamento. Aguarde a conclusão para pedir outra.');
+    const reg = a.p_registration ? T.product_registrations.find((r) => r.id === a.p_registration && r.owner_id === me) : null;
+    if (a.p_registration && !reg) return fail('Produto não encontrado na sua conta');
+    const id = `pk-${seq++}`;
+    const code = `COL-2026-${String(T.pickup_requests.length + 1).padStart(4, '0')}`;
+    T.pickup_requests.push({
+      id, code, owner_id: me, registration_id: a.p_registration ?? null, brand: reg?.brand ?? a.p_brand ?? null, model: reg?.model ?? a.p_model,
+      serial_number: reg?.serial_number ?? a.p_serial ?? null, problem: a.p_problem, contact_name: a.p_name, contact_phone: a.p_phone,
+      zip_code: a.p_zip, street: a.p_street, number: a.p_number, complement: a.p_complement ?? null, neighborhood: a.p_neighborhood, city: a.p_city,
+      state: String(a.p_state).toUpperCase(), packages: a.p_packages, preferred_date: a.p_preferred ?? null, notes: a.p_notes ?? null, status: 'requested',
+      scheduled_for: null, carrier: null, tracking_code: null, tracking_url: null, order_id: null, cancel_reason: null, staff_notes: null, created_at: stamp(), updated_at: stamp(),
+    });
+    T.pickup_events.push({ id: `pe-${seq++}`, pickup_id: id, status: 'requested', summary: 'Coleta solicitada', actor_name: a.p_name, created_at: stamp() });
+    return ok(id);
+  },
+  cancel_my_pickup: ({ p_id, p_reason }: any) => {
+    const r = T.pickup_requests.find((x) => x.id === p_id && x.owner_id === me);
+    if (!r) return fail('Coleta não encontrada');
+    if (!['requested', 'scheduled'].includes(r.status)) return fail('Esta coleta já foi realizada e não pode mais ser cancelada. Fale com a assistência.');
+    Object.assign(r, { status: 'cancelled', cancel_reason: p_reason || null, updated_at: stamp() });
+    T.pickup_events.push({ id: `pe-${seq++}`, pickup_id: p_id, status: 'cancelled', summary: 'Cancelada pelo cliente', actor_name: r.contact_name, created_at: stamp() });
+    return ok(null);
+  },
+  staff_update_pickup: (a: any) => {
+    if (!['admin', 'tecnico', 'atendente'].includes(T.profiles.find((p) => p.id === me)?.role)) return fail('Não autorizado');
+    const r = T.pickup_requests.find((x) => x.id === a.p_id);
+    if (!r) return fail('Coleta não encontrada');
+    if (a.p_status === 'scheduled' && !a.p_scheduled_for) return fail('Informe a data da coleta');
+    if (a.p_status === 'cancelled' && !a.p_message) return fail('Informe o motivo do cancelamento (o cliente verá)');
+    if (a.p_tracking_url && !/^https:\/\/\S+$/i.test(a.p_tracking_url)) return fail('O link de rastreio deve começar com https://');
+    if (a.p_order_id && !T.service_orders.some((o) => o.id === a.p_order_id)) return fail(`OS ${a.p_order_id} não encontrada`);
+    const code = a.p_tracking_code ? String(a.p_tracking_code).replace(/\s+/g, '').toUpperCase() : null;
+    const changed = r.status !== a.p_status;
+    Object.assign(r, {
+      status: a.p_status, carrier: a.p_carrier ?? null, tracking_code: code, tracking_url: a.p_tracking_url ?? null,
+      scheduled_for: a.p_scheduled_for ?? null, order_id: a.p_order_id ?? null, cancel_reason: a.p_status === 'cancelled' ? a.p_message : null,
+      staff_notes: a.p_staff_notes ?? null, updated_at: stamp(),
+    });
+    if (changed) {
+      const label: Record<string, string> = {
+        requested: 'Coleta voltou para "solicitada"', scheduled: `Coleta agendada para ${String(a.p_scheduled_for).split('-').reverse().join('/')}${a.p_carrier ? ' · ' + a.p_carrier : ''}`,
+        collected: `Equipamento coletado${a.p_carrier ? ' · ' + a.p_carrier : ''}${code ? ' · rastreio ' + code : ''}`,
+        received: `Equipamento recebido na MCI${a.p_order_id ? ' · OS ' + a.p_order_id : ''}`, cancelled: `Coleta cancelada: ${a.p_message}`,
+      };
+      T.pickup_events.push({ id: `pe-${seq++}`, pickup_id: r.id, status: a.p_status, summary: label[a.p_status], actor_name: ACTOR, created_at: stamp() });
+    }
+    return ok(null);
+  },
+  register_shipment: ({ p_order_id, p_carrier, p_code, p_url, p_eta }: any) => {
+    if (!['admin', 'tecnico', 'atendente'].includes(T.profiles.find((p) => p.id === me)?.role)) return fail('Não autorizado');
+    const o = T.service_orders.find((x) => x.id === p_order_id);
+    if (!o) return fail(`OS ${p_order_id} não encontrada`);
+    if (!String(p_carrier ?? '').trim()) {
+      const had = !!o.shipped_at;
+      Object.assign(o, { shipping_carrier: null, shipping_tracking_code: null, shipping_tracking_url: null, shipped_at: null, delivery_eta: null });
+      if (had) log('service', o.id, 'shipment', 'Envio desfeito');
+      return ok(null);
+    }
+    if (p_url && !/^https:\/\/\S+$/i.test(p_url)) return fail('O link de rastreio deve começar com https://');
+    const code = p_code ? String(p_code).replace(/\s+/g, '').toUpperCase() : null;
+    Object.assign(o, { shipping_carrier: p_carrier, shipping_tracking_code: code, shipping_tracking_url: p_url ?? null, shipped_at: o.shipped_at ?? stamp(), delivery_eta: p_eta ?? null });
+    log('service', o.id, 'shipment', `Enviado por ${p_carrier}${code ? ' · rastreio ' + code : ''}`, { carrier: p_carrier, code });
+    return ok(null);
+  },
   check_warranty: ({ p_serial, p_brand }: any) => {
     const norm = String(p_serial ?? '').replace(/\s+/g, '').toUpperCase();
     if (norm.length < 3) return ok([]);
@@ -671,8 +738,9 @@ Object.assign(fake.rpcHandlers, {
       .filter((e) => e.order_type === 'service' && e.order_id === o.id && e.kind === 'status')
       .sort((a, b) => (a.created_at > b.created_at ? 1 : -1))
       .map((e) => ({ status: e.data?.to, at: e.created_at }));
-    const { client_id, tracking_token, payment_method, payment_proof_url, ...order } = o;
-    return ok({ order, items, steps, history, settings: T.settings[0] });
+    const { client_id, tracking_token, payment_method, payment_proof_url, shipping_tracking_code, shipping_tracking_url, ...order } = o;
+    // O banco real expõe o envio como shipping_code / shipping_url.
+    return ok({ order: { ...order, shipping_code: shipping_tracking_code, shipping_url: shipping_tracking_url }, items, steps, history, settings: T.settings[0] });
   },
   update_order_status_public: ({ p_order_id, p_token, p_new_status }: any) => {
     const o = T.service_orders.find((x) => x.id === p_order_id && x.tracking_token === p_token);

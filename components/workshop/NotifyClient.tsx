@@ -16,6 +16,7 @@ export const NotifyClient = ({
   order,
   client,
   settings,
+  message,
   onSent,
 }: {
   open: boolean;
@@ -23,6 +24,8 @@ export const NotifyClient = ({
   order: ServiceOrder;
   client?: Client;
   settings?: Settings | null;
+  /** Texto pronto (ex.: aviso de envio). Sem ele, a mensagem vem do status da OS. */
+  message?: string;
   onSent?: () => void;
 }) => {
   const [text, setText] = useState('');
@@ -30,10 +33,10 @@ export const NotifyClient = ({
   // Recalcula quando abre ou quando o status muda; não pisa no que o técnico digitou.
   useEffect(() => {
     if (!open) return;
-    setText(buildMessage({
+    setText(message ?? buildMessage({
       order, client, settings: settings ?? undefined, trackingUrl: trackingUrlFor(window.location.origin, order),
     }));
-  }, [open, order.id, order.status]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, order.id, order.status, message]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const wa = whatsappUrl(client?.phone, text);
   const mail = mailtoUrl(client?.email, `Sua OS ${order.id} — ${order.model}`, text);
@@ -70,7 +73,7 @@ export const NotifyClient = ({
       open={open}
       onClose={onClose}
       title="Avisar o cliente"
-      description={`${client?.name ?? 'Cliente'} · status: ${order.status}`}
+      description={`${client?.name ?? 'Cliente'} · ${message ? 'envio' : `status: ${order.status}`}`}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>Cancelar</Button>

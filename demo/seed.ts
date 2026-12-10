@@ -74,6 +74,11 @@ const orderDefs: O[] = [
   ['OS-2026-0015', 'c4', 'LS 300x', 'Aguardando Manutenção', 10, 'Paid', 180, 40, 0, 'Display sem imagem.', 'Display OLED a trocar. Orçamento aprovado.', [['p7', 1, 410]]],
   ['OS-2026-0016', 'c1', 'Amaran 100x', 'Aguardando Manutenção', 4, 'Warranty', 0, 0, 0, 'Não acende após queda.', 'Garantia aprovada.', []],
 ];
+/** Envio ao cliente já registrado (código de rastreio): dias atrás, transportadora, código. */
+const shippedDefs: Record<string, [number, string, string, number]> = {
+  'OS-2026-0009': [1, 'Correios', 'AA123456789BR', 3],
+  'OS-2026-0007': [14, 'Jadlog', '10000234567', -10],
+};
 /** Dias atrás em que o orçamento foi aprovado (quem já passou pela aprovação). */
 const approvedAgo: Record<string, number> = {
   'OS-2026-0004': 3, 'OS-2026-0005': 5, 'OS-2026-0013': 4, 'OS-2026-0014': 5, 'OS-2026-0015': 2, 'OS-2026-0016': 1,
@@ -81,6 +86,9 @@ const approvedAgo: Record<string, number> = {
 export const service_orders = orderDefs.map(([id, client_id, model, status, d, service_type, labor_cost, shipping_cost, discount, fault, report], i) => ({
   id, client_id, model, status, service_type, labor_cost, shipping_cost, discount,
   approved_at: approvedAgo[id] != null ? ago(approvedAgo[id]) : null,
+  shipping_carrier: shippedDefs[id]?.[1] ?? null, shipping_tracking_code: shippedDefs[id]?.[2] ?? null, shipping_tracking_url: null,
+  shipped_at: shippedDefs[id] ? ago(shippedDefs[id][0]) : null,
+  delivery_eta: shippedDefs[id] ? new Date(Date.now() + shippedDefs[id][3] * day).toISOString().slice(0, 10) : null,
   serial_number: `SN${(48210 + i * 37).toString()}`, condition: 'Usado, riscos leves', fault_description: fault,
   accessories: i % 2 ? ['Cabo de energia'] : ['Cabo de energia', 'Case'], entry_date: ago(d), created_at: ago(d),
   labor_description: labor_cost ? 'Diagnóstico, reparo e testes de bancada' : '', shipping_method: shipping_cost ? 'Sedex' : null,
@@ -281,4 +289,34 @@ export const goods_receipts = [
 export const goods_receipt_items = [
   rcItem('gri1', 'gr1', 'p3', 10, 42), rcItem('gri2', 'gr1', 'p5', 20, 31), rcItem('gri3', 'gr1', 'p9', 2, 340),
   rcItem('gri4', 'gr2', 'p3', 2, 0),
+];
+
+// ---------- Logística: coletas pedidas pelos clientes ----------
+const pickup = (id: string, code: string, owner: string, name: string, model: string, serial: string, problem: string, status: string, createdAgo: number, extra: Record<string, unknown> = {}) => ({
+  id, code, owner_id: owner, registration_id: null, brand: 'Aputure', model, serial_number: serial, problem,
+  contact_name: name, contact_phone: '(11) 99999-0000', zip_code: '01310100', street: 'Av. Paulista', number: '1000', complement: 'Sala 12',
+  neighborhood: 'Bela Vista', city: 'São Paulo', state: 'SP', packages: 1, preferred_date: null, notes: null, status,
+  scheduled_for: null, carrier: null, tracking_code: null, tracking_url: null, order_id: null, cancel_reason: null, staff_notes: null,
+  created_at: ago(createdAgo), updated_at: ago(createdAgo), ...extra,
+});
+export const pickup_requests = [
+  pickup('pk1', 'COL-2026-0001', 'demo-cli', 'Marina Albuquerque', 'LS 600d Pro', 'AP600D-2201', 'Liga e desliga sozinha depois de alguns minutos.', 'collected', 4,
+    { registration_id: 'r1', carrier: 'Correios', tracking_code: 'AA987654321BR', scheduled_for: dateAgo(2) }),
+  pickup('pk2', 'COL-2026-0002', 'demo-cli', 'Marina Albuquerque', '200x S', 'AM200XS-7788', 'Ventoinha com ruído alto.', 'requested', 0,
+    { registration_id: 'r2', preferred_date: dateAgo(-3) }),
+  pickup('pk3', 'COL-2026-0003', 'demo-other', 'Roberto Lima', 'LS 300x', 'SN48654', 'Display apagado.', 'scheduled', 1,
+    { registration_id: 'r6', carrier: 'Loggi', scheduled_for: dateAgo(-1), city: 'Rio de Janeiro', state: 'RJ', zip_code: '20040020' }),
+  pickup('pk4', 'COL-2026-0004', 'demo-cli', 'Marina Albuquerque', 'Titan Tube', 'ASTT-5521', 'Pixels apagados.', 'received', 12,
+    { carrier: 'Correios', tracking_code: 'AA111222333BR', order_id: 'OS-2026-0005', scheduled_for: dateAgo(9) }),
+];
+export const pickup_events = [
+  { id: 'pe1', pickup_id: 'pk1', status: 'requested', summary: 'Coleta solicitada', actor_name: 'Marina Albuquerque', created_at: ago(4) },
+  { id: 'pe2', pickup_id: 'pk1', status: 'scheduled', summary: 'Coleta agendada', actor_name: 'ana@mci.example', created_at: ago(3) },
+  { id: 'pe3', pickup_id: 'pk1', status: 'collected', summary: 'Equipamento coletado · Correios · rastreio AA987654321BR', actor_name: 'ana@mci.example', created_at: ago(2) },
+  { id: 'pe4', pickup_id: 'pk2', status: 'requested', summary: 'Coleta solicitada', actor_name: 'Marina Albuquerque', created_at: ago(0) },
+  { id: 'pe5', pickup_id: 'pk3', status: 'requested', summary: 'Coleta solicitada', actor_name: 'Roberto Lima', created_at: ago(1.2) },
+  { id: 'pe6', pickup_id: 'pk3', status: 'scheduled', summary: 'Coleta agendada', actor_name: 'ana@mci.example', created_at: ago(1) },
+  { id: 'pe7', pickup_id: 'pk4', status: 'requested', summary: 'Coleta solicitada', actor_name: 'Marina Albuquerque', created_at: ago(12) },
+  { id: 'pe8', pickup_id: 'pk4', status: 'collected', summary: 'Equipamento coletado · Correios', actor_name: 'ana@mci.example', created_at: ago(9) },
+  { id: 'pe9', pickup_id: 'pk4', status: 'received', summary: 'Equipamento recebido na MCI · OS OS-2026-0005', actor_name: 'carlos@mci.example', created_at: ago(7) },
 ];

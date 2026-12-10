@@ -106,6 +106,57 @@ export interface ServiceOrder {
   technicalReport?: string;
   stockDeducted?: boolean;
   trackingToken?: string;
+  // Envio ao cliente (rastreável)
+  shippingCarrier?: string;
+  shippingCode?: string;
+  shippingUrl?: string;
+  shippedAt?: string;
+  deliveryEta?: string;
+}
+
+/** Coleta pedida pelo cliente: equipamento do cliente → MCI. */
+export type PickupStatus = 'requested' | 'scheduled' | 'collected' | 'received' | 'cancelled';
+
+export interface PickupRequest {
+  id: string;
+  code: string;
+  ownerId: string;
+  registrationId?: string;
+  brand?: string;
+  model: string;
+  serialNumber?: string;
+  problem: string;
+  contactName: string;
+  contactPhone: string;
+  zipCode: string;
+  street: string;
+  number: string;
+  complement?: string;
+  neighborhood: string;
+  city: string;
+  state: string;
+  packages: number;
+  preferredDate?: string;
+  notes?: string;
+  status: PickupStatus;
+  scheduledFor?: string;
+  carrier?: string;
+  trackingCode?: string;
+  trackingUrl?: string;
+  orderId?: string;
+  cancelReason?: string;
+  staffNotes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PickupEvent {
+  id: string;
+  pickupId: string;
+  status: PickupStatus;
+  summary: string;
+  actorName?: string;
+  createdAt: string;
 }
 
 export interface Settings {

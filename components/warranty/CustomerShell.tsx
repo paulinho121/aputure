@@ -22,6 +22,7 @@ export const CustomerShell = ({ children, wide = false }: { children: React.Reac
             {user ? (
               <>
                 <Link to="/minha-conta" className="rounded-lg px-3 py-1.5 font-medium text-ink-2 hover:bg-surface-2">Meus produtos</Link>
+                <Link to="/minha-conta/coletas" className="rounded-lg px-3 py-1.5 font-medium text-ink-2 hover:bg-surface-2">Coletas</Link>
                 {isStaffRole(user.role) && <Link to="/" className="rounded-lg px-3 py-1.5 font-medium text-brand-700 hover:bg-surface-2">Sistema</Link>}
                 <button
                   onClick={async () => { await logout(); navigate('/garantia'); }}
