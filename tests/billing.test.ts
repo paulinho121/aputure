@@ -304,5 +304,8 @@ describe('função /api/faturamento: configuração e falhas de rede (502)', () 
     const odd = await call({ forward: async () => ({ status: 503, json: {} }) }, { body: nfseBody });
     expect(odd.status).toBe(502);
     expect(odd.json.error).toMatch(/respondeu 503/);
+    const withMsg = await call({ forward: async () => ({ status: 500, json: { error: 'Falha ao gravar orçamento' } }) }, { body: nfseBody });
+    expect(withMsg.status).toBe(502);
+    expect(withMsg.json.error).toMatch(/respondeu 500.*Falha ao gravar orçamento/);
   });
 });

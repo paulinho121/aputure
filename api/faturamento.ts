@@ -210,7 +210,7 @@ export function interpretUpstream(status: number, json: any, plan: BillingPlan):
   if (status === 409) return { http: 200, body: { ok: true, duplicado: true, tipo: plan.tipo, numero: plan.numero, externalId: plan.externalId, amount: plan.amount } };
   if (status === 400 || status === 404) return { http: 422, body: { ok: false, error: msg || 'O faturamento recusou esta nota. Confira os dados.' } };
   if (status === 401) return { http: 502, body: { ok: false, error: 'O faturamento não aceitou o segredo da integração. Avise o administrador.' } };
-  return { http: 502, body: { ok: false, error: `O faturamento respondeu ${status} e não aceitou o envio agora. Tente novamente em instantes; se repetir, avise o administrador.` } };
+  return { http: 502, body: { ok: false, error: `O faturamento respondeu ${status}${msg ? ` (“${msg.slice(0, 160)}”)` : ''} e não aceitou o envio agora. Se repetir, mande esta mensagem ao programador do faturamento.` } };
 }
 
 // ---------- Handler ----------
