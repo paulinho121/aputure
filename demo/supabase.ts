@@ -290,8 +290,14 @@ function receiveGoods(a: any) {
 
 Object.assign(fake.rpcHandlers, {
   next_document_id: ({ p_prefix }: any) => {
-    counters[p_prefix] = (counters[p_prefix] ?? 0) + 1;
-    return ok(`${p_prefix}-${new Date().getFullYear()}-${String(counters[p_prefix]).padStart(4, '0')}`);
+    // Nunca repete um número que já exista nos dados de exemplo (o banco de verdade garante isso com o contador).
+    const taken = new Set<string>([...T.service_orders, ...T.purchase_orders].map((o: any) => o.id));
+    let id: string;
+    do {
+      counters[p_prefix] = (counters[p_prefix] ?? 0) + 1;
+      id = `${p_prefix}-${new Date().getFullYear()}-${String(counters[p_prefix]).padStart(4, '0')}`;
+    } while (taken.has(id));
+    return ok(id);
   },
   replace_service_order_items: (a: any) => replaceItems('service_order_items', 'service_order_id', 'service_orders', a.p_order_id, a.p_items),
   replace_purchase_order_items: (a: any) => replaceItems('purchase_order_items', 'purchase_order_id', 'purchase_orders', a.p_order_id, a.p_items),

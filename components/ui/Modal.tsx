@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 import { X, AlertTriangle } from 'lucide-react';
 import { cn } from '../../lib/cn';
 import { Button, IconButton } from './Button';
@@ -27,6 +27,7 @@ export const Modal = ({
   children: React.ReactNode;
 }) => {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
 
   useEffect(() => {
     const dialog = ref.current;
@@ -44,6 +45,7 @@ export const Modal = ({
   return (
     <dialog
       ref={ref}
+      aria-labelledby={titleId}
       onCancel={(e) => {
         e.preventDefault();
         onClose();
@@ -62,7 +64,7 @@ export const Modal = ({
         <div className="flex max-h-[85vh] flex-col">
           <header className="flex items-start justify-between gap-4 border-b border-line px-6 py-4">
             <div className="min-w-0">
-              <h2 className="text-base font-semibold text-ink">{title}</h2>
+              <h2 id={titleId} className="text-base font-semibold text-ink">{title}</h2>
               {description && <p className="mt-0.5 text-sm text-muted">{description}</p>}
             </div>
             <IconButton label="Fechar" size="sm" onClick={onClose}>
