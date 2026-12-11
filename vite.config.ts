@@ -64,6 +64,8 @@ export default defineConfig(({ mode }) => ({
     port: 3000,
     host: '0.0.0.0',
   },
+  // Versão publicada (para o monitoramento dizer em qual publicação o erro apareceu).
+  define: { __APP_RELEASE__: JSON.stringify((process.env.VERCEL_GIT_COMMIT_SHA ?? 'local').slice(0, 7)) },
   plugins: [demoSupabase(mode), demoBilling(mode), react()],
   resolve: {
     alias: {

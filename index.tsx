@@ -9,6 +9,9 @@ if (!rootElement) {
 }
 
 import ErrorBoundary from './components/ErrorBoundary';
+import { initMonitoring } from './lib/monitoring';
+
+void initMonitoring();
 
 const root = ReactDOM.createRoot(rootElement);
 root.render(

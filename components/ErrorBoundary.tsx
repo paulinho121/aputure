@@ -1,5 +1,6 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { AlertTriangle } from 'lucide-react';
+import { captureError } from '../lib/monitoring';
 
 interface Props {
   children: ReactNode;
@@ -19,6 +20,7 @@ class ErrorBoundary extends Component<Props, State> {
 
   public componentDidCatch(error: Error, info: ErrorInfo) {
     console.error('Erro não tratado:', error, info.componentStack);
+    captureError(error, { componentStack: info.componentStack });
   }
 
   public render() {

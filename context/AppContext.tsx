@@ -9,6 +9,7 @@ import { useClientsState } from './state/useClientsState';
 import { useOrdersState } from './state/useOrdersState';
 import { useSettingsState } from './state/useSettingsState';
 import { useBillingReturns } from './state/useBillingReturns';
+import { setMonitoringUser } from '../lib/monitoring';
 import type { BillingReturn } from '../lib/billing';
 
 /**
@@ -91,6 +92,9 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   const isStaff = auth.profileReady && isStaffRole(auth.user?.role);
   // Orçamentos devolvidos pelo faturamento (selo para o técnico): só quem opera a oficina e envia ao faturamento.
   const billing = useBillingReturns(isStaff && can(auth.user, 'shop.access') && can(auth.user, 'billing.send'));
+
+  // Os erros passam a vir com "quem foi afetado" (só id e perfil).
+  useEffect(() => { setMonitoringUser(userId ? { id: userId, role: auth.user?.role } : null); }, [userId, auth.user?.role]);
 
   // Carrega tudo ao entrar; ao sair, apaga da memória (nada de dados de um
   // login ficarem visíveis para o seguinte).

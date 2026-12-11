@@ -1,0 +1,94 @@
+name: Backup do banco
+
+# Todo dia (e quando você mandar rodar): copia o banco do Supabase, CRIPTOGRAFA e guarda num repositório
+# PRIVADO como "release". Este repositório é público: NUNCA guarde o arquivo aqui.
+# Configuração (uma vez): docs/operacao-backup-monitoramento.md
+on:
+  schedule:
+    - cron: '30 6 * * *'   # 06:30 UTC = 03:30 em Brasília
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+env:
+  MANTER_DIAS: 30
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Conferir os segredos
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+          TOKEN: ${{ secrets.BACKUP_REPO_TOKEN }}
+          REPO: ${{ secrets.BACKUP_REPO }}
+        run: |
+          for v in DB PASS TOKEN REPO; do
+            if [ -z "${!v}" ]; then echo "::error::Falta o segredo do backup ($v). Veja docs/operacao-backup-monitoramento.md"; exit 1; fi
+          done
+          if [ "$(printf '%s' "$PASS" | wc -c)" -lt 20 ]; then echo "::error::BACKUP_PASSPHRASE precisa ter 20+ caracteres"; exit 1; fi
+
+      - name: Instalar o pg_dump 17
+        run: |
+          sudo sh -c 'echo "deb http://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" > /etc/apt/sources.list.d/pgdg.list'
+          wget -qO- https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo tee /etc/apt/trusted.gpg.d/pgdg.asc >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+
+      - name: Copiar o banco (dados da oficina + logins)
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          echo "::add-mask::$DB"
+          /usr/lib/postgresql/17/bin/pg_dump "$DB" --format=custom --no-owner --no-privileges \
+            --schema=public --schema=auth --file="mci-$(date -u +%Y-%m-%d).dump"
+          ls -l *.dump
+
+      - name: Conferir que a cópia é legível e não está vazia
+        run: |
+          f=$(ls mci-*.dump)
+          test "$(stat -c %s "$f")" -gt 20000 || { echo "::error::Cópia pequena demais, algo deu errado"; exit 1; }
+          /usr/lib/postgresql/17/bin/pg_restore --list "$f" > lista.txt
+          grep -q "TABLE DATA public service_orders" lista.txt || { echo "::error::Sem a tabela de OS na cópia"; exit 1; }
+          grep -q "TABLE DATA public clients" lista.txt || { echo "::error::Sem a tabela de clientes na cópia"; exit 1; }
+          echo "Itens na cópia: $(wc -l < lista.txt)"
+
+      - name: Criptografar (AES-256)
+        env:
+          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          f=$(ls mci-*.dump)
+          printf '%s' "$PASS" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
+            --symmetric --cipher-algo AES256 --compress-algo none -o "$f.gpg" "$f"
+          # prova de que dá para abrir de volta
+          printf '%s' "$PASS" | gpg --batch --pinentry-mode loopback --passphrase-fd 0 -d "$f.gpg" | cmp - "$f"
+          rm -f "$f" lista.txt
+          ls -l
+
+      - name: Guardar no repositório privado (release)
+        env:
+          GH_TOKEN: ${{ secrets.BACKUP_REPO_TOKEN }}
+          REPO: ${{ secrets.BACKUP_REPO }}
+        run: |
+          f=$(ls mci-*.dump.gpg)
+          tag="backup-$(date -u +%Y-%m-%d)"
+          gh release delete "$tag" --repo "$REPO" --cleanup-tag --yes 2>/dev/null || true   # rodar duas vezes no dia substitui
+          gh release create "$tag" "$f" --repo "$REPO" --title "Backup $(date -u +%Y-%m-%d)" \
+            --notes "Banco MCI (public + auth), criptografado com AES-256. Para abrir: docs/operacao-backup-monitoramento.md"
+
+      - name: Apagar backups antigos
+        env:
+          GH_TOKEN: ${{ secrets.BACKUP_REPO_TOKEN }}
+          REPO: ${{ secrets.BACKUP_REPO }}
+        run: |
+          limite=$(date -u -d "-${MANTER_DIAS} days" +%Y-%m-%d)
+          gh release list --repo "$REPO" --limit 400 --json tagName --jq '.[].tagName' | while read -r t; do
+            case "$t" in backup-????-??-??) d="${t#backup-}"; if [[ "$d" < "$limite" ]]; then echo "apagando $t"; gh release delete "$t" --repo "$REPO" --cleanup-tag --yes; fi;; esac
+          done

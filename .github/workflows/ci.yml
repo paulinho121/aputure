@@ -1,0 +1,50 @@
+name: CI
+
+# Roda a cada push e a cada pull request: tipos, testes e build. Se algo quebrar, o GitHub avisa por e-mail
+# (e a Vercel não precisa ser a primeira a descobrir).
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Só para testes e build funcionarem sem o .env.local (que não vai para o git);
+      # o sistema publicado usa as variáveis reais da Vercel.
+      VITE_SUPABASE_URL: https://exemplo.supabase.co
+      VITE_SUPABASE_ANON_KEY: chave-de-exemplo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Tipos (TypeScript)
+        run: npm run typecheck
+      - name: Testes
+        run: npm test
+      - name: Build
+        run: npm run build
+
+  # Falhas de segurança conhecidas nas bibliotecas que vão para o sistema publicado (as de teste ficam de fora).
+  # Hoje está zerado: se aparecer alguma, o GitHub avisa por e-mail e é só rodar `npm audit fix`.
+  dependencias:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm audit --omit=dev --audit-level=high
