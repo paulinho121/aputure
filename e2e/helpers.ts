@@ -30,7 +30,7 @@ export async function sign(page: Page) {
 
 /** Linha da tabela de OS que contém o texto (número, modelo ou série). Filtra pela busca da tela para não depender da ordem da lista. */
 export async function findOrder(page: Page, text: string) {
-  await page.getByPlaceholder('Buscar OS, modelo ou serial...').fill(text);
+  await page.getByPlaceholder('Buscar OS, cliente ou modelo...').fill(text);
   const row = page.getByRole('row').filter({ hasText: text });
   await expect(row).toHaveCount(1);
   return row;

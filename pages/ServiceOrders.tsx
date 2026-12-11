@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { can, isStaffRole } from '../lib/permissions';
 import { Search, Plus, ClipboardList, Camera, CheckSquare, Printer, Trash2, MessageCircle, CreditCard, Banknote, QrCode, Wallet, FileText, Send, ClipboardCheck, History, Tag } from 'lucide-react';
@@ -11,7 +11,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { toast, confirmAction, ModalShell } from '../components/ui';
 import { OrderTimeline } from '../components/workshop/OrderTimeline';
 import { LockedOrderBanner } from '../components/workshop/LockedOrderBanner';
-import { BillingReturnBadge, BillingReturnBanner } from '../components/billing/BillingReturnBanner';
+import { BillingReturnBanner } from '../components/billing/BillingReturnBanner';
 import { isOrderLocked } from '../lib/orderLock';
 import { WarrantyHint } from '../components/warranty/WarrantyHint';
 import { NotifyClient } from '../components/workshop/NotifyClient';
@@ -22,14 +22,19 @@ import { SignaturesPanel } from '../components/signature/SignaturesPanel';
 import { SignatureModal } from '../components/signature/SignatureModal';
 import { SignaturePad, type SignaturePadHandle } from '../components/signature/SignaturePad';
 import { useOrderSignatures } from '../components/signature/useOrderSignatures';
-import { SlaBadge } from '../components/sla/SlaBadge';
 import { LabelDialog } from '../components/workshop/LabelDialog';
+import { OrderFilterBar } from '../components/orders/OrderFilterBar';
+import { OrderList } from '../components/orders/OrderList';
+import { countByFilter, DEFAULT_FILTER, filterOrders, parseFilter, type OrderFilter } from '../lib/orderFilters';
 import { isValidSignatureImage, signOrder } from '../lib/signatures';
 
 const ServiceOrders = () => {
   const navigate = useNavigate();
   const { user, orders, clients, settings, addOrder, updateOrder, deleteOrder, orderSla } = useApp();
   const [searchTerm, setSearchTerm] = useState('');
+  const [params, setParams] = useSearchParams();
+  const filter = parseFilter(params.get('filtro'));
+  const changeFilter = (f: OrderFilter) => setParams(f === DEFAULT_FILTER ? {} : { filtro: f }, { replace: true });
 
   // Modal States
   const [showNewModal, setShowNewModal] = useState(false);
@@ -271,10 +276,19 @@ const ServiceOrders = () => {
     setDeliveryInk(false);
   };
 
-  const filteredOrders = orders.filter(o =>
-    o.id.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    o.model.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const filteredOrders = filterOrders(orders, filter, searchTerm, {
+    clientName: (id) => clients.find((c) => c.id === id)?.name ?? '',
+    sla: orderSla,
+  });
+  const filterCounts = countByFilter(orders, orderSla);
+  const searching = searchTerm.trim().length > 0;
+
+  const handleDelete = async (order: ServiceOrder) => {
+    if (await confirmAction({ message: `Excluir a ${order.id} (${order.model})? Esta ação não pode ser desfeita.`, danger: true, confirmLabel: 'Excluir' })) {
+      setSelectedOrder(null);
+      deleteOrder(order.id);
+    }
+  };
 
   // Printable Entry Receipt Component
   const PrintableEntryReceipt = ({ order }: { order: ServiceOrder }) => {
@@ -424,83 +438,40 @@ const ServiceOrders = () => {
         </button>
       </div>
 
-      <div className="bg-surface p-4 rounded-xl shadow-sm border border-line">
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" size={18} />
-          <input
-            type="text"
-            placeholder="Buscar OS, modelo ou serial..."
-            className="w-full pl-10 pr-4 py-2 border border-line rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
+      <div className="space-y-3">
+        <div className="bg-surface p-4 rounded-xl shadow-sm border border-line">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" size={18} />
+            <input
+              type="search"
+              placeholder="Buscar OS, cliente ou modelo..."
+              aria-label="Buscar OS, cliente, modelo ou série"
+              className="w-full pl-10 pr-4 py-2 border border-line rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
+          </div>
         </div>
+        <OrderFilterBar value={filter} counts={filterCounts} onChange={(f) => { setSearchTerm(''); changeFilter(f); }} />
+        <p className="text-sm text-muted" aria-live="polite">
+          {searching
+            ? `${filteredOrders.length} ${filteredOrders.length === 1 ? 'resultado' : 'resultados'} em todas as OS`
+            : `${filteredOrders.length} ${filteredOrders.length === 1 ? 'ordem' : 'ordens'}`}
+        </p>
       </div>
 
-      <div className="bg-surface rounded-xl shadow-sm border border-line overflow-x-auto">
-        <table className="w-full text-left min-w-[768px]">
-          <thead className="bg-surface-2 border-b border-line">
-            <tr>
-              <th className="p-3 md:p-4 font-semibold text-ink-2 text-sm">Nº OS</th>
-              <th className="p-3 md:p-4 font-semibold text-ink-2 text-sm">Cliente</th>
-              <th className="p-3 md:p-4 font-semibold text-ink-2 text-sm">Equipamento</th>
-              <th className="p-3 md:p-4 font-semibold text-ink-2 text-sm">Data Entrada</th>
-              <th className="p-3 md:p-4 font-semibold text-ink-2 text-sm">Status</th>
-              <th className="p-3 md:p-4 font-semibold text-ink-2 text-sm">Ações</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-line">
-            {filteredOrders.map(order => {
-              const client = clients.find(c => c.id === order.clientId);
-              return (
-                <tr key={order.id} className="hover:bg-surface-2 transition-colors">
-                  <td className="p-3 md:p-4 font-mono font-medium text-ink text-sm">{order.id}</td>
-                  <td className="p-3 md:p-4 text-ink-2 text-sm">{client?.name || 'Desconhecido'}</td>
-                  <td className="p-3 md:p-4 text-ink-2">
-                    <div className="font-medium text-ink text-sm">{order.model}</div>
-                    <div className="text-xs text-muted font-mono">{order.serialNumber}</div>
-                  </td>
-                  <td className="p-3 md:p-4 text-ink-2 text-sm">{new Date(order.entryDate).toLocaleDateString()}</td>
-                  <td className="p-3 md:p-4">
-                    <span className={`px-2 py-1 text-xs rounded-full font-medium whitespace-nowrap ${order.status === OrderStatus.COMPLETED ? 'bg-green-100 text-green-700' :
-                      order.status === OrderStatus.WAITING_APPROVAL ? 'bg-amber-100 text-amber-700' :
-                        order.status === OrderStatus.DIAGNOSING ? 'bg-brand-100 text-brand-700' :
-                          order.status === OrderStatus.WAITING_PARTS ? 'bg-purple-100 text-purple-700' :
-                            order.status === OrderStatus.WAITING_MAINTENANCE ? 'bg-sky-100 text-sky-700' :
-                            order.status === OrderStatus.RETURN ? 'bg-rose-100 text-rose-700' :
-                              'bg-surface-2 text-ink-2'
-                      }`}>
-                      {order.status}
-                    </span>
-                    <BillingReturnBadge orderId={order.id} className="ml-1.5" />
-                    <SlaBadge sla={orderSla[order.id]} className="ml-1.5" />
-                  </td>
-                  <td className="p-3 md:p-4">
-                    <button
-                      onClick={() => setSelectedOrder(order)}
-                      className="text-brand-700 hover:text-brand-800 text-sm font-medium"
-                    >
-                      Detalhes
-                    </button>
-                    {can(user, 'delete') && !isOrderLocked(order) && (
-                      <button
-                        onClick={async () => { if (await confirmAction({ message: 'Tem certeza que deseja excluir esta ordem de serviço? Esta ação não pode ser desfeita.', danger: true, confirmLabel: 'Excluir' })) {
-                            deleteOrder(order.id);
-                          }
-                        }}
-                        className="ml-2 text-red-500 hover:text-red-700 text-sm font-medium"
-                        title="Excluir Ordem"
-                      >
-                        <Trash2 size={18} />
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      {filteredOrders.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-line-strong bg-surface p-10 text-center">
+          <p className="font-medium text-ink">{searching ? 'Nenhuma OS encontrada para essa busca.' : 'Nenhuma OS nesta situação.'}</p>
+          {(searching || filter !== 'todas') && (
+            <button type="button" onClick={() => { setSearchTerm(''); changeFilter('todas'); }} className="mt-2 text-sm font-medium text-brand-700 hover:text-brand-800">
+              Ver todas as OS
+            </button>
+          )}
+        </div>
+      ) : (
+        <OrderList orders={filteredOrders} clients={clients} sla={orderSla} onOpen={setSelectedOrder} />
+      )}
 
       {/* NEW ORDER MODAL */}
       {showNewModal && (
@@ -882,6 +853,13 @@ const ServiceOrders = () => {
                   </>
                 ) : (
                   <>
+                    {can(user, 'delete') && !locked && <button
+                      onClick={() => handleDelete(selectedOrder)}
+                      className="mr-auto px-3 py-2 text-red-600 hover:bg-red-50 rounded-lg font-medium text-sm flex items-center gap-2"
+                    >
+                      <Trash2 size={16} aria-hidden />
+                      Excluir OS
+                    </button>}
                     {!locked && <button
                       onClick={handleStartEdit}
                       className="px-4 py-2 bg-amber-100 text-amber-700 rounded-lg hover:bg-amber-200 font-bold text-sm"

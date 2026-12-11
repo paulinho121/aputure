@@ -20,9 +20,23 @@ test.describe('no celular', () => {
     }
   });
 
+  test('lista de OS em cartões: situação e prazo visíveis sem rolar para o lado', async ({ page }) => {
+    await openAs(page, 'atendente', '/orders');
+    const card = page.getByRole('button', { name: /OS-2026-0009/ });
+    await expect(card).toContainText('Pronto');
+    await expect(card).toContainText('Locadora Foco Alto');
+    const box = (await card.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    await expect(page.getByRole('table')).toBeHidden();
+    // Filtros em uma faixa que rola, sem estourar a página.
+    await page.getByRole('button', { name: /^Prontas?\s|^Pronto\s/ }).click();
+    await expect(page.getByRole('button', { name: /OS-2026-0001/ })).toHaveCount(0);
+    await expect(card).toBeVisible();
+  });
+
   test('assinatura funciona com toque', async ({ page }) => {
     await openAs(page, 'atendente', '/orders');
-    await page.getByRole('row').filter({ hasText: 'OS-2026-0001' }).getByRole('button', { name: 'Detalhes' }).click();
+    await page.getByRole('button', { name: /OS-2026-0001/ }).click();
     await page.getByRole('button', { name: 'Coletar assinatura' }).first().click();
     const canvas = page.getByRole('img', { name: /Quadro de assinatura/ });
     await expect(canvas).toBeVisible();

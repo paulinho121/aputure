@@ -7,7 +7,7 @@ test.describe('entrada de equipamento', () => {
     await page.getByRole('button', { name: 'Nova Entrada' }).click();
 
     await page.getByPlaceholder('Buscar por Nome, CPF ou CNPJ...').fill('Estúdio');
-    await page.locator('li', { hasText: 'Estúdio Luz & Cena Ltda' }).click();
+    await page.locator('div.absolute li', { hasText: 'Estúdio Luz & Cena Ltda' }).click();
     await page.getByPlaceholder('Ex: LS 600d Pro').fill('Amaran 300c');
     await fieldAfter(page, 'Nº Série').fill('E2E-0001');
     await page.getByPlaceholder('Riscos, amassados, sujeira...').fill('Pequeno risco na lateral');
@@ -46,7 +46,7 @@ test.describe('entrada de equipamento', () => {
     await openAs(page, 'atendente', '/orders');
     await page.getByRole('button', { name: 'Nova Entrada' }).click();
     await page.getByPlaceholder('Buscar por Nome, CPF ou CNPJ...').fill('Cine');
-    await page.locator('li', { hasText: 'Cine Produtora Horizonte' }).click();
+    await page.locator('div.absolute li', { hasText: 'Cine Produtora Horizonte' }).click();
     await page.getByPlaceholder('Ex: LS 600d Pro').fill('Titan Tube E2E');
     await fieldAfter(page, 'Nº Série').fill('E2E-0002');
     await page.getByPlaceholder('Riscos, amassados, sujeira...').fill('Sem avarias');
