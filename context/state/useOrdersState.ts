@@ -8,6 +8,7 @@ import {
 import { fetchAll } from '../../lib/fetchAll';
 import { purchaseDeductsStock } from '../../lib/status';
 import { reservationDocsFromJson } from '../../lib/stock';
+import { isOrderLocked, LOCKED_MESSAGE } from '../../lib/orderLock';
 import { toast } from '../../components/ui/Toast';
 import { OrderStatus, type Part, type PurchaseOrder, type ServiceOrder, type ServiceOrderItem } from '../../types';
 import { loadFailed } from './loadError';
@@ -170,6 +171,8 @@ export function useOrdersState({ parts, fetchParts }: { parts: Part[]; fetchPart
 
   const updateOrder = useCallback(
     async (order: ServiceOrder): Promise<boolean> => {
+      // OS entregue é somente leitura (o banco também recusa; aqui evita a ida e volta).
+      if (isOrderLocked(ordersRef.current.find((o) => o.id === order.id))) { toast.error(LOCKED_MESSAGE); return false; }
       try {
         const { error: orderError } = await supabase.from('service_orders').update(orderToRow(order)).eq('id', order.id);
         if (orderError) throw orderError;
@@ -227,6 +230,7 @@ export function useOrdersState({ parts, fetchParts }: { parts: Part[]; fetchPart
   // A exclusão roda no banco numa transação: o que a OS já tinha baixado (peças confirmadas)
   // volta ao estoque (a função devolve true nesse caso).
   const deleteOrder = useCallback(async (orderId: string) => {
+    if (isOrderLocked(ordersRef.current.find((o) => o.id === orderId))) { toast.error(LOCKED_MESSAGE); return; }
     try {
       // Os arquivos das fotos não somem sozinhos com a OS: guarda os caminhos para limpar o bucket depois.
       const photoPaths = await photoPathsOf(orderId).catch(() => [] as string[]);
@@ -243,6 +247,21 @@ export function useOrdersState({ parts, fetchParts }: { parts: Part[]; fetchPart
       toast.error('Erro ao excluir ordem de serviço: ' + errText(err));
     }
   }, [fetchParts]);
+
+  /** Única saída da OS entregue: só o administrador (o banco confere), com motivo; volta para "Pronto". */
+  const reopenOrder = useCallback(async (orderId: string, reason: string): Promise<boolean> => {
+    try {
+      const { error } = await supabase.rpc('reopen_service_order', { p_order_id: orderId, p_reason: reason });
+      if (error) throw error;
+      await refreshOrder(orderId);
+      toast.success('OS reaberta: voltou para "Pronto".');
+      return true;
+    } catch (err) {
+      console.error('Erro ao reabrir OS:', err);
+      toast.error('Não consegui reabrir a OS: ' + errText(err));
+      return false;
+    }
+  }, [refreshOrder]);
 
   // ---------- Ordens de Compra ----------
   const addPurchaseOrder = useCallback(
@@ -331,6 +350,6 @@ export function useOrdersState({ parts, fetchParts }: { parts: Part[]; fetchPart
 
   return {
     orders, purchaseOrders, fetchOrders, fetchPurchaseOrders, fetchReservations, syncOrders,
-    addOrder, updateOrder, deleteOrder, confirmPartUsage, confirmAllPartUsage, unconfirmPartUsage, addPurchaseOrder, updatePurchaseOrder, deletePurchaseOrder, reset,
+    addOrder, updateOrder, deleteOrder, reopenOrder, confirmPartUsage, confirmAllPartUsage, unconfirmPartUsage, addPurchaseOrder, updatePurchaseOrder, deletePurchaseOrder, reset,
   };
 }

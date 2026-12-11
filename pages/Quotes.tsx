@@ -11,6 +11,8 @@ import { QuoteBillingButton } from '../components/billing/QuoteBillingButton';
 import { canSendQuote } from '../lib/billing';
 import { can } from '../lib/permissions';
 import { technicianFor } from '../lib/quotePdf';
+import { isOrderLocked } from '../lib/orderLock';
+import { LockedOrderBanner } from '../components/workshop/LockedOrderBanner';
 import { availabilityOf, pendingParts, pendingQty, reservedByPart } from '../lib/stock';
 
 const Quotes = () => {
@@ -42,6 +44,8 @@ const Quotes = () => {
   );
 
   const selectedOrder = orders.find(o => o.id === selectedOrderId);
+  // OS entregue é somente leitura (só o faturamento segue disponível).
+  const locked = isOrderLocked(selectedOrder);
   const selectedClient = selectedOrder ? clients.find(c => c.id === selectedOrder.clientId) : null;
 
   // Técnico responsável (rodapé do orçamento) conforme o usuário logado
@@ -738,9 +742,9 @@ const Quotes = () => {
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <IconButton label="Imprimir orçamento" variant="secondary" onClick={() => window.print()}><Printer size={18} /></IconButton>
-                      <Button variant="secondary" icon={<Save size={16} />} onClick={handleSaveQuote}>Salvar</Button>
-                      <Button icon={<Send size={16} />} onClick={handleSendForApproval}>Enviar p/ aprovação</Button>
-                      <QuoteBillingButton order={selectedOrder} client={selectedClient ?? undefined} beforeOpen={saveForBilling} />
+                      {!locked && <Button variant="secondary" icon={<Save size={16} />} onClick={handleSaveQuote}>Salvar</Button>}
+                      {!locked && <Button icon={<Send size={16} />} onClick={handleSendForApproval}>Enviar p/ aprovação</Button>}
+                      <QuoteBillingButton order={selectedOrder} client={selectedClient ?? undefined} beforeOpen={locked ? undefined : saveForBilling} />
                     </div>
                   </div>
                   <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-t border-line bg-surface-2/60 px-5 py-4 md:grid-cols-4">
@@ -752,6 +756,10 @@ const Quotes = () => {
                   </dl>
                 </Card>
 
+                {locked && <LockedOrderBanner order={selectedOrder} />}
+
+                {/* Os campos abaixo ficam travados (fieldset disabled) quando a OS já foi entregue. */}
+                <fieldset disabled={locked} className="m-0 min-w-0 space-y-4 border-0 p-0">
                 {/* Laudo */}
                 <Card>
                   <CardHeader title="Relatório técnico" description="Laudo do equipamento. Aparece no orçamento impresso." />
@@ -951,6 +959,7 @@ const Quotes = () => {
                     </div>
                   </CardBody>
                 </Card>
+                </fieldset>
               </div>
 
               {/* Resumo */}
@@ -973,10 +982,10 @@ const Quotes = () => {
                     {selectedOrder.paymentMethod && <p className="mt-2 text-xs text-muted">Pagamento: {selectedOrder.paymentMethod}</p>}
                   </div>
                   <div className="flex flex-col gap-2 border-t border-line p-4">
-                    <Button icon={<Send size={16} />} onClick={handleSendForApproval}>Enviar p/ aprovação</Button>
-                    <div className="grid grid-cols-2 gap-2">
-                      <Button variant="secondary" icon={<Save size={16} />} onClick={handleSaveQuote}>Salvar</Button>
-                      <Button variant="secondary" icon={<Printer size={16} />} onClick={() => window.print()}>Imprimir</Button>
+                    {!locked && <Button icon={<Send size={16} />} onClick={handleSendForApproval}>Enviar p/ aprovação</Button>}
+                    <div className={locked ? '' : 'grid grid-cols-2 gap-2'}>
+                      {!locked && <Button variant="secondary" icon={<Save size={16} />} onClick={handleSaveQuote}>Salvar</Button>}
+                      <Button variant="secondary" icon={<Printer size={16} />} onClick={() => window.print()} className={locked ? 'w-full' : ''}>Imprimir</Button>
                     </div>
                   </div>
                 </Card>

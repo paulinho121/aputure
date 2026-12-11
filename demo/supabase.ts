@@ -405,6 +405,17 @@ Object.assign(fake.rpcHandlers, {
     }
     return ok(null);
   },
+  reopen_service_order: (a: any) => {
+    if (T.profiles.find((p) => p.id === me)?.role !== 'admin') return fail('Só o administrador pode reabrir uma OS entregue');
+    const reason = String(a.p_reason ?? '').trim();
+    if (reason.length < 5 || reason.length > 500) return fail('Informe o motivo da reabertura (de 5 a 500 caracteres)');
+    const o = T.service_orders.find((x) => x.id === a.p_order_id);
+    if (!o) return fail(`OS ${a.p_order_id} não encontrada`);
+    if (o.status !== 'Entregue') return fail(`A OS ${a.p_order_id} não está entregue`);
+    o.status = 'Pronto';
+    log('service', a.p_order_id, 'status', `OS reaberta pelo administrador (voltou para Pronto): ${reason}`);
+    return ok(null);
+  },
   record_billing_nf: (a: any) => {
     if (!['admin', 'tecnico', 'atendente'].includes(T.profiles.find((p) => p.id === me)?.role)) return fail('Não autorizado');
     const sub = T.billing_submissions.find((s) => s.external_id === a.p_external_id && s.tipo === 'orcamento');

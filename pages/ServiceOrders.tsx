@@ -10,6 +10,8 @@ import { nextDocumentId } from '../lib/documents';
 import { QRCodeSVG } from 'qrcode.react';
 import { toast, confirmAction, ModalShell } from '../components/ui';
 import { OrderTimeline } from '../components/workshop/OrderTimeline';
+import { LockedOrderBanner } from '../components/workshop/LockedOrderBanner';
+import { isOrderLocked } from '../lib/orderLock';
 import { WarrantyHint } from '../components/warranty/WarrantyHint';
 import { NotifyClient } from '../components/workshop/NotifyClient';
 import { BillingPanel } from '../components/billing/BillingPanel';
@@ -39,6 +41,13 @@ const ServiceOrders = () => {
   const [showHistory, setShowHistory] = useState(false);
   const [historyKey, setHistoryKey] = useState(0);
   useEffect(() => { setShowHistory(false); setNotifyOpen(false); }, [selectedOrder?.id]);
+  // OS entregue é somente leitura; se o administrador reabrir, a janela aberta passa a mostrar a OS já destravada.
+  useEffect(() => {
+    if (!selectedOrder || !isOrderLocked(selectedOrder)) return;
+    const live = orders.find((o) => o.id === selectedOrder.id);
+    if (live && !isOrderLocked(live)) setSelectedOrder(live);
+  }, [orders, selectedOrder]);
+  const locked = isOrderLocked(selectedOrder);
 
   // New Order State
   const [newOrder, setNewOrder] = useState<Partial<ServiceOrder>>({
@@ -417,7 +426,7 @@ const ServiceOrders = () => {
                     >
                       Detalhes
                     </button>
-                    {can(user, 'delete') && (
+                    {can(user, 'delete') && !isOrderLocked(order) && (
                       <button
                         onClick={async () => { if (await confirmAction({ message: 'Tem certeza que deseja excluir esta ordem de serviço? Esta ação não pode ser desfeita.', danger: true, confirmLabel: 'Excluir' })) {
                             deleteOrder(order.id);
@@ -591,6 +600,7 @@ const ServiceOrders = () => {
               </div>
 
               <div className="p-6 space-y-6 max-h-[70vh] overflow-y-auto">
+                {locked && <LockedOrderBanner order={selectedOrder} />}
                 {/* Status Control */}
                 <div className="bg-brand-50 p-4 rounded-xl border border-brand-100">
                   <label className="block text-sm font-bold text-brand-900 mb-2">Status Atual</label>
@@ -599,7 +609,8 @@ const ServiceOrders = () => {
                       <button
                         key={status}
                         onClick={() => handleStatusChange(status)}
-                        className={`px-2 sm:px-3 py-1 rounded-full text-xs font-medium border transition-all ${selectedOrder.status === status
+                        disabled={locked}
+                        className={`px-2 sm:px-3 py-1 rounded-full text-xs font-medium border transition-all disabled:cursor-not-allowed ${locked && selectedOrder.status !== status ? 'opacity-50' : ''} ${selectedOrder.status === status
                           ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
                           : 'bg-surface text-ink-2 border-line hover:border-brand-300'
                           }`}
@@ -768,8 +779,8 @@ const ServiceOrders = () => {
 
                 {/* Fotos da entrada e da saída */}
                 <div className="grid gap-4 border-t border-line pt-4 lg:grid-cols-2">
-                  <OrderPhotoPanel orderId={selectedOrder.id} kind="entry" photos={orderPhotos.photos} canEdit={canPhoto} onChanged={orderPhotos.reload} />
-                  <OrderPhotoPanel orderId={selectedOrder.id} kind="exit" photos={orderPhotos.photos} canEdit={canPhoto} onChanged={orderPhotos.reload} />
+                  <OrderPhotoPanel orderId={selectedOrder.id} kind="entry" photos={orderPhotos.photos} canEdit={canPhoto && !locked} onChanged={orderPhotos.reload} />
+                  <OrderPhotoPanel orderId={selectedOrder.id} kind="exit" photos={orderPhotos.photos} canEdit={canPhoto && !locked} onChanged={orderPhotos.reload} />
                 </div>
 
                 {/* Faturamento: nota da OS pronta/entregue */}
@@ -783,7 +794,7 @@ const ServiceOrders = () => {
                   >
                     <History size={16} aria-hidden /> Histórico e anotações {showHistory ? '▾' : '▸'}
                   </button>
-                  {showHistory && <div className="mt-3"><OrderTimeline orderId={selectedOrder.id} refreshKey={historyKey} /></div>}
+                  {showHistory && <div className="mt-3"><OrderTimeline orderId={selectedOrder.id} refreshKey={historyKey} allowNote={!locked} /></div>}
                 </div>
               </div>
 
@@ -805,19 +816,19 @@ const ServiceOrders = () => {
                   </>
                 ) : (
                   <>
-                    <button
+                    {!locked && <button
                       onClick={handleStartEdit}
                       className="px-4 py-2 bg-amber-100 text-amber-700 rounded-lg hover:bg-amber-200 font-bold text-sm"
                     >
                       Editar Dados
-                    </button>
-                    <button
+                    </button>}
+                    {!locked && <button
                       onClick={() => setNotifyOpen(true)}
                       className="px-4 py-2 bg-brand-100 text-brand-700 rounded-lg hover:bg-brand-200 font-bold text-sm flex items-center gap-2"
                     >
                       <MessageCircle size={18} />
                       Avisar Cliente
-                    </button>
+                    </button>}
                     <button
                       onClick={() => navigate(`/bench?os=${selectedOrder.id}`)}
                       className="px-4 py-2 bg-surface text-ink-2 border border-line-strong rounded-lg hover:bg-surface-2 font-bold text-sm flex items-center gap-2"
@@ -832,14 +843,14 @@ const ServiceOrders = () => {
                       <Printer size={18} />
                       Imprimir Termo
                     </button>
-                    <button
+                    {!locked && <button
                       onClick={() => {
                         navigate(`/quotes?orderId=${selectedOrder.id}`);
                       }}
                       className="px-6 py-2 bg-brand-600 text-white rounded-lg hover:bg-brand-700 font-medium"
                     >
                       Gerar Orçamento
-                    </button>
+                    </button>}
                     <button
                       onClick={() => setSelectedOrder(null)}
                       className="px-6 py-2 bg-line text-ink-2 rounded-lg hover:bg-line-strong font-medium"

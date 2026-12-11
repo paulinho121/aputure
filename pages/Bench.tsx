@@ -9,6 +9,8 @@ import {
   Badge, Button, Card, CardBody, CardHeader, EmptyState, Field, Input, PageHeader, Select, StatusBadge, Textarea, confirmAction, toast,
 } from '../components/ui';
 import { OrderTimeline } from '../components/workshop/OrderTimeline';
+import { LockedOrderBanner } from '../components/workshop/LockedOrderBanner';
+import { isOrderLocked } from '../lib/orderLock';
 import { NotifyClient } from '../components/workshop/NotifyClient';
 import { BillingPanel } from '../components/billing/BillingPanel';
 import { TemplatesModal } from '../components/workshop/TemplatesModal';
@@ -147,7 +149,6 @@ const StepRow = ({
 // ---------------------------------------------------------------------------
 const Bench = () => {
   const { user, orders, clients, parts, settings, updateOrder, confirmPartUsage, confirmAllPartUsage, unconfirmPartUsage } = useApp();
-  const canWork = can(user, 'bench.work');
   const [params, setParams] = useSearchParams();
 
   const [tab, setTab] = useState<'open' | 'queue' | 'ready'>('open');
@@ -177,6 +178,9 @@ const Bench = () => {
 
   const selectedId = params.get('os');
   const order = selectedId ? orders.find((o) => o.id === selectedId) : undefined;
+  // OS entregue é somente leitura: sem cronômetro, etapas, fotos, peças, laudo nem avanço de status.
+  const locked = isOrderLocked(order);
+  const canWork = can(user, 'bench.work') && !locked;
   const client = order ? clients.find((c) => c.id === order.clientId) : undefined;
   const steps = (order && stepsByOrder[order.id]) || [];
   const progress = stepsProgress(steps);
@@ -413,7 +417,7 @@ const Bench = () => {
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <StatusBadge status={order.status} />
-                      <Button variant="secondary" size="sm" icon={<Send size={14} />} onClick={() => setNotifyOpen(true)}>Avisar cliente</Button>
+                      {!locked && <Button variant="secondary" size="sm" icon={<Send size={14} />} onClick={() => setNotifyOpen(true)}>Avisar cliente</Button>}
                     </div>
                   </div>
                   <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
@@ -422,6 +426,8 @@ const Bench = () => {
                   </dl>
                 </CardBody>
               </Card>
+
+              {locked && <LockedOrderBanner order={order as ServiceOrder} />}
 
               {user && order.status !== OrderStatus.DELIVERED && (
                 <WorkTimer orderId={order.id} userId={user.id} canWork={canWork} onChanged={() => setTimelineKey((k) => k + 1)} />
@@ -540,7 +546,7 @@ const Bench = () => {
                   title="Histórico e anotações" description="Tudo o que aconteceu nesta OS, com data e responsável."
                   action={<Button variant="ghost" size="sm" icon={<History size={14} />} onClick={() => setShowTimeline(!showTimeline)} aria-expanded={showTimeline}>{showTimeline ? 'Ocultar' : 'Mostrar'}</Button>}
                 />
-                {showTimeline && <CardBody><OrderTimeline orderId={order.id} refreshKey={timelineKey} /></CardBody>}
+                {showTimeline && <CardBody><OrderTimeline orderId={order.id} refreshKey={timelineKey} allowNote={!locked} /></CardBody>}
               </Card>
             </div>
           )}

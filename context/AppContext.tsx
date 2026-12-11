@@ -56,6 +56,8 @@ interface AppContextType {
   addOrder: (order: ServiceOrder) => Promise<boolean>;
   updateOrder: (order: ServiceOrder) => Promise<boolean>;
   deleteOrder: (orderId: string) => Promise<void>;
+  /** OS entregue é somente leitura; só o administrador reabre (com motivo). */
+  reopenOrder: (orderId: string, reason: string) => Promise<boolean>;
   /** Bancada: confirma que a peça foi usada (baixa do estoque). */
   confirmPartUsage: (orderId: string, partId: string, qty: number) => Promise<boolean>;
   confirmAllPartUsage: (orderId: string) => Promise<boolean>;
@@ -167,6 +169,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     addOrder: orders.addOrder,
     updateOrder: orders.updateOrder,
     deleteOrder: orders.deleteOrder,
+    reopenOrder: orders.reopenOrder,
     confirmPartUsage: orders.confirmPartUsage,
     confirmAllPartUsage: orders.confirmAllPartUsage,
     unconfirmPartUsage: orders.unconfirmPartUsage,
