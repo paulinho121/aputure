@@ -27,16 +27,8 @@
     <meta name="twitter:title" content="MCI Assistência Técnica" />
     <meta name="twitter:description" content="Centro oficial Aputure, Amaran, Creamsource e Astera. Acompanhe o seu reparo online." />
     <meta name="twitter:image" content="https://mcitech.vercel.app/og-image.jpg" />
-    <script>
-      // Aplica o tema antes da primeira pintura, para não piscar branco no modo escuro.
-      (function () {
-        try {
-          var t = localStorage.getItem('mci-theme');
-          var dark = t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
-          document.documentElement.classList.toggle('dark', dark);
-        } catch (e) {}
-      })();
-    </script>
+    <!-- Tema antes da primeira pintura (arquivo próprio: a CSP não permite script inline). -->
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="root"></div>

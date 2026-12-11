@@ -170,10 +170,9 @@ const InventoryMaintenance: React.FC<InventoryMaintenanceProps> = ({ onUpdate })
         try {
             // Dynamically import pdfjs-dist
             const pdfjs = await import('pdfjs-dist');
-            const version = pdfjs.version || '5.4.624';
 
-            // Try to use a more stable CDN for the worker
-            pdfjs.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${version}/build/pdf.worker.min.mjs`;
+            // O worker vem do próprio site (empacotado), não de CDN: mais seguro e funciona offline.
+            pdfjs.GlobalWorkerOptions.workerSrc = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default;
 
             const arrayBuffer = await file.arrayBuffer();
             const pdf = await pdfjs.getDocument({ data: arrayBuffer }).promise;
