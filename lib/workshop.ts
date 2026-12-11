@@ -176,11 +176,12 @@ export const deleteTemplate = async (id: string) => must(await supabase.from('re
 export const addNote = async (orderType: 'service' | 'purchase', orderId: string, text: string) =>
   must(await supabase.rpc('add_order_note', { p_order_type: orderType, p_order_id: orderId, p_kind: 'note', p_summary: text }));
 
-export const logNotification = async (orderId: string, channel: string, preview: string) =>
+/** `status` = situação da OS que o aviso cobre: é o que tira a OS da fila de "Avisos pendentes". */
+export const logNotification = async (orderId: string, channel: string, preview: string, status?: string) =>
   must(
     await supabase.rpc('add_order_note', {
       p_order_type: 'service', p_order_id: orderId, p_kind: 'notified',
-      p_summary: `Mensagem enviada ao cliente (${channel})`, p_data: { channel, preview: preview.slice(0, 300) },
+      p_summary: `Mensagem enviada ao cliente (${channel})`, p_data: { channel, preview: preview.slice(0, 300), ...(status ? { status } : {}) },
     }),
   );
 

@@ -10,6 +10,8 @@ import { useOrdersState } from './state/useOrdersState';
 import { useSettingsState } from './state/useSettingsState';
 import { useBillingReturns } from './state/useBillingReturns';
 import { useRealtimeSync, type LiveStatus } from './state/useRealtimeSync';
+import { useNotices } from './state/useNotices';
+import type { Notice, TemplateMap } from '../lib/notices';
 import { setMonitoringUser } from '../lib/monitoring';
 import type { BillingReturn } from '../lib/billing';
 
@@ -62,6 +64,11 @@ interface AppContextType {
   deleteOrder: (orderId: string) => Promise<void>;
   /** OS entregue é somente leitura; só o administrador reabre (com motivo). */
   reopenOrder: (orderId: string, reason: string) => Promise<boolean>;
+  /** Avisos ao cliente: OS em situação que pede aviso (com a marca de já avisado) e os textos editados das mensagens. */
+  notices: Notice[];
+  messageTemplates: TemplateMap;
+  reloadNotices: () => Promise<void>;
+  reloadMessageTemplates: () => Promise<void>;
   /** Atualização ao vivo: conectada, reconectando ou desligada. */
   liveStatus: LiveStatus;
   /** Orçamentos devolvidos pelo faturamento para correção: id da OS -> motivo. */
@@ -107,6 +114,8 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     onParts: () => { void inventory.fetchParts(); },
     onReconnect: () => { void orders.syncOrders(); void inventory.fetchParts(); },
   });
+
+  const noticeState = useNotices(shopAccess, orders.orders);
 
   // Carrega tudo ao entrar; ao sair, apaga da memória (nada de dados de um
   // login ficarem visíveis para o seguinte).
@@ -195,6 +204,10 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     deleteOrder: orders.deleteOrder,
     reopenOrder: orders.reopenOrder,
     liveStatus,
+    notices: noticeState.notices,
+    messageTemplates: noticeState.templates,
+    reloadNotices: noticeState.reloadNotices,
+    reloadMessageTemplates: noticeState.reloadTemplates,
     billingReturns: billing.returns,
     reloadBillingReturns: billing.reload,
     confirmPartUsage: orders.confirmPartUsage,

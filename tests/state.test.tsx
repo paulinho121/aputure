@@ -30,6 +30,9 @@ const mount = async () => {
   const hook = renderHook(() => useApp(), { wrapper: ({ children }) => <AppProvider>{children}</AppProvider> });
   await waitFor(() => expect(hook.result.current.user).not.toBeNull());
   await waitFor(() => expect(hook.result.current.orders.length).toBeGreaterThan(0));
+  // A fila de avisos carrega em segundo plano ao entrar; os testes abaixo conferem só o que a ação do usuário chama.
+  await waitFor(() => expect(fake.rpcCalls.some((c) => c.name === 'pending_customer_notices')).toBe(true));
+  fake.rpcCalls.length = 0;
   return hook;
 };
 

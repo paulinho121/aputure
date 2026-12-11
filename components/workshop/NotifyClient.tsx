@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Copy, Mail, MessageCircle } from 'lucide-react';
 import { Button, Modal, Textarea, toast } from '../ui';
+import { useApp } from '../../context/AppContext';
 import { buildMessage, mailtoUrl, trackingUrlFor, whatsappUrl } from '../../lib/notifications';
 import { logNotification } from '../../lib/workshop';
 import type { Client, ServiceOrder, Settings } from '../../types';
@@ -28,13 +29,14 @@ export const NotifyClient = ({
   message?: string;
   onSent?: () => void;
 }) => {
+  const { messageTemplates, reloadNotices } = useApp();
   const [text, setText] = useState('');
 
   // Recalcula quando abre ou quando o status muda; não pisa no que o técnico digitou.
   useEffect(() => {
     if (!open) return;
     setText(message ?? buildMessage({
-      order, client, settings: settings ?? undefined, trackingUrl: trackingUrlFor(window.location.origin, order),
+      order, client, settings: settings ?? undefined, trackingUrl: trackingUrlFor(window.location.origin, order), templates: messageTemplates,
     }));
   }, [open, order.id, order.status, message]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -43,7 +45,9 @@ export const NotifyClient = ({
 
   const sent = async (channel: string) => {
     try {
-      await logNotification(order.id, channel, text);
+      // O aviso da situação atual tira a OS da fila de pendentes (mensagem avulsa, como o aviso de envio, não).
+      await logNotification(order.id, channel, text, message ? undefined : order.status);
+      void reloadNotices();
       onSent?.();
     } catch (err: any) {
       toast.error('A mensagem foi aberta, mas não consegui registrar no histórico: ' + (err?.message || err));

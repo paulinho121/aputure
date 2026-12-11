@@ -21,6 +21,7 @@ const fake = createFakeSupabase({
   product_registrations: seed.product_registrations,
   pickup_requests: seed.pickup_requests, pickup_events: seed.pickup_events, billing_submissions: seed.billing_submissions, billing_nf_files: [] as any[],
   goods_receipts: seed.goods_receipts, goods_receipt_items: seed.goods_receipt_items,
+  message_templates: [] as any[],
 });
 
 // "Entrar como" (menu lateral): troca de pessoa/perfil para testar o que cada um vê.
@@ -558,6 +559,32 @@ Object.assign(fake.rpcHandlers, {
     return ok(T.repair_photos.filter((p) => p.order_id === o.id && p.visible_to_client && p.thumb).map((p) => ({
       caption: p.caption, at: p.created_at, step: T.repair_steps.find((s) => s.id === p.step_id)?.title ?? null, image: p.thumb,
     })));
+  },
+
+  // ----- Fase 22: avisos ao cliente -----
+  pending_customer_notices: ({ p_statuses }: any) => {
+    if (!['admin', 'tecnico', 'atendente'].includes(T.profiles.find((p) => p.id === me)?.role)) return ok([]);
+    const events = (id: string) => T.order_events.filter((e) => e.order_type === 'service' && e.order_id === id);
+    return ok(T.service_orders.filter((o) => (p_statuses as string[]).includes(o.status)).map((o) => {
+      const since = events(o.id).filter((e) => e.kind === 'created' || e.kind === 'status').map((e) => e.created_at).sort().at(-1) ?? o.created_at;
+      const n = events(o.id).filter((e) => e.kind === 'notified' && e.data?.status === o.status).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+      return { order_id: o.id, status: o.status, since, notified: !!n && n.created_at >= since, last_notice_at: n?.created_at ?? null, last_notice_channel: n?.data?.channel ?? null, last_notice_by: n?.actor_name ?? null };
+    }).sort((a, b) => a.since.localeCompare(b.since)));
+  },
+  save_message_template: ({ p_status, p_body }: any) => {
+    if (T.profiles.find((p) => p.id === me)?.role !== 'admin') return fail('Só o administrador pode editar os textos das mensagens');
+    const body = String(p_body ?? '').trim();
+    if (body.length < 10 || body.length > 1000) return fail('O texto precisa ter de 10 a 1000 caracteres');
+    const bad = [...body.matchAll(/\{([^}]*)\}/g)].map((m) => m[1]).find((v) => !['nome', 'modelo', 'os', 'link', 'tecnico'].includes(v));
+    if (bad) return fail(`Variável desconhecida: {${bad}}. Use {nome}, {modelo}, {os}, {link} e {tecnico}`);
+    const row = T.message_templates.find((r) => r.status === p_status);
+    if (row) Object.assign(row, { body, updated_at: stamp() }); else T.message_templates.push({ status: p_status, body, updated_at: stamp(), updated_by_name: ACTOR });
+    return ok(null);
+  },
+  reset_message_template: ({ p_status }: any) => {
+    if (T.profiles.find((p) => p.id === me)?.role !== 'admin') return fail('Só o administrador pode editar os textos das mensagens');
+    T.message_templates = T.message_templates.filter((r) => r.status !== p_status);
+    return ok(null);
   },
 
   add_order_note: ({ p_order_type, p_order_id, p_kind, p_summary, p_data }: any) => {

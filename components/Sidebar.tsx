@@ -2,7 +2,7 @@ import React from 'react';
 import { NavLink } from 'react-router-dom';
 import {
   LayoutDashboard, Package, Users, Wrench, FileText, BarChart3, Database,
-  ShoppingCart, Cloud, LogOut, Sun, Moon, Monitor, ClipboardCheck, UserCog, ShieldCheck, PackageSearch, PackagePlus, Truck,
+  ShoppingCart, Cloud, LogOut, Sun, Moon, Monitor, ClipboardCheck, UserCog, ShieldCheck, PackageSearch, PackagePlus, Truck, BellRing,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { cn } from '../lib/cn';
@@ -18,6 +18,7 @@ const groups: { label: string; items: NavItem[] }[] = [
       { to: '/', icon: LayoutDashboard, label: 'Painel', permission: 'shop.access' },
       { to: '/orders', icon: Wrench, label: 'Ordens de Serviço', permission: 'shop.access' },
       { to: '/bench', icon: ClipboardCheck, label: 'Bancada', permission: 'shop.access' },
+      { to: '/avisos', icon: BellRing, label: 'Avisos', permission: 'shop.access' },
       { to: '/quotes', icon: FileText, label: 'Orçamentos', permission: 'shop.access' },
       { to: '/clients', icon: Users, label: 'Clientes', permission: 'shop.access' },
       { to: '/warranty', icon: ShieldCheck, label: 'Garantias', permission: 'shop.access' },
@@ -54,7 +55,8 @@ const initials = (name?: string, email?: string) =>
 
 /** Conteúdo da barra lateral; usado fixo no desktop e dentro da gaveta no celular. */
 const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => {
-  const { user, logout, liveStatus } = useApp();
+  const { user, logout, liveStatus, notices } = useApp();
+  const pendingNotices = notices.filter((n) => !n.notified).length;
   const { choice, set } = useTheme();
 
   return (
@@ -97,7 +99,15 @@ const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => {
                           <span className="absolute inset-y-1.5 left-0 w-[3px] rounded-r bg-brand-400" aria-hidden />
                         )}
                         <Icon size={18} aria-hidden />
-                        <span>{label}</span>
+                        <span className="flex-1">{label}</span>
+                        {to === '/avisos' && pendingNotices > 0 && (
+                          <span
+                            aria-label={`${pendingNotices} avisos pendentes`}
+                            className="min-w-[20px] rounded-full bg-amber-400 px-1.5 py-0.5 text-center text-[11px] font-bold leading-none text-slate-900"
+                          >
+                            {pendingNotices > 99 ? '99+' : pendingNotices}
+                          </span>
+                        )}
                       </>
                     )}
                   </NavLink>
