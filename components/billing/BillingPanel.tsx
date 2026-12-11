@@ -15,7 +15,7 @@ import type { BillingSubmission, Client, ServiceOrder } from '../../types';
  *  - notas fiscais (NF-e de peças / NFS-e): quando a OS está pronta.
  */
 export const BillingPanel = ({ order, client }: { order: ServiceOrder; client?: Client }) => {
-  const { user, parts } = useApp();
+  const { user, parts, reloadBillingReturns } = useApp();
   const [items, setItems] = useState<BillingSubmission[] | null>(null);
   const [notesOpen, setNotesOpen] = useState(false);
   const [quoteOpen, setQuoteOpen] = useState(false);
@@ -41,12 +41,13 @@ export const BillingPanel = ({ order, client }: { order: ServiceOrder; client?: 
     setNfBusy(true); setNfNote('');
     try {
       const r = await checkQuoteNf(order.id);
-      if (r.ok && r.found) { await load(); if (!silent) toast.success('NF emitida: XML arquivado nesta OS.'); }
+      if (r.ok && r.returned) { await Promise.all([load(), reloadBillingReturns()]); setNfNote(`Devolvido pelo faturamento para correção: ${r.returnReason ?? 'sem motivo informado'}. Corrija o orçamento e reenvie.`); }
+      else if (r.ok && r.found) { await load(); if (!silent) toast.success('NF emitida: XML arquivado nesta OS.'); }
       else if (r.ok) setNfNote('Ainda sem NF: o faturista não anexou o XML. Tente de novo mais tarde.');
       else if (!silent) setNfNote(r.error ?? 'Não consegui consultar o faturamento.');
     } catch (err: any) { if (!silent) setNfNote(err?.message || 'Não consegui consultar o faturamento.'); }
     finally { setNfBusy(false); }
-  }, [order.id, load]);
+  }, [order.id, load, reloadBillingReturns]);
   const pendingNf = !!quote && !quote.nfAt;
   useEffect(() => {
     if (!allowed || !pendingNf || asked.current === order.id) return;
