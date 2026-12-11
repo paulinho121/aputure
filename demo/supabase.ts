@@ -19,7 +19,7 @@ const fake = createFakeSupabase({
   warranty_part_requests: seed.warranty_part_requests,
   work_sessions: seed.work_sessions, repair_photos: seed.repair_photos,
   product_registrations: seed.product_registrations,
-  pickup_requests: seed.pickup_requests, pickup_events: seed.pickup_events, billing_submissions: seed.billing_submissions,
+  pickup_requests: seed.pickup_requests, pickup_events: seed.pickup_events, billing_submissions: seed.billing_submissions, billing_nf_files: [] as any[],
   goods_receipts: seed.goods_receipts, goods_receipt_items: seed.goods_receipt_items,
 });
 
@@ -403,6 +403,17 @@ Object.assign(fake.rpcHandlers, {
       });
       log('service', a.p_order_id, 'billing', `${a.p_tipo === 'nfe_pecas' ? 'NF-e de peças' : 'NFS-e de serviço'}${a.p_numero ? ' nº ' + a.p_numero : ''}${a.p_duplicate ? ' (já constava no faturamento)' : ' enviada ao faturamento'}`);
     }
+    return ok(null);
+  },
+  record_billing_nf: (a: any) => {
+    if (!['admin', 'tecnico', 'atendente'].includes(T.profiles.find((p) => p.id === me)?.role)) return fail('Não autorizado');
+    const sub = T.billing_submissions.find((s) => s.external_id === a.p_external_id && s.tipo === 'orcamento');
+    if (!sub) return fail('Este orçamento não foi enviado ao faturamento por este sistema');
+    const first = !T.billing_nf_files.some((f) => f.external_id === a.p_external_id);
+    T.billing_nf_files = T.billing_nf_files.filter((f) => f.external_id !== a.p_external_id);
+    T.billing_nf_files.push({ external_id: a.p_external_id, order_id: sub.order_id, numero: a.p_numero, xml_name: a.p_xml_name, xml_base64: a.p_xml_base64, fetched_at: stamp() });
+    Object.assign(sub, { nf_numero: a.p_numero, nf_at: sub.nf_at ?? stamp() });
+    if (first) log('service', sub.order_id, 'billing', `NF emitida pelo faturamento${a.p_numero ? ` (nº ${a.p_numero})` : ''} — XML arquivado`);
     return ok(null);
   },
   request_pickup: (a: any) => {

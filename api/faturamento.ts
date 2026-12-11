@@ -94,6 +94,40 @@ export function pdfAttachment(q: Record<string, unknown>, orderId: string): { ar
   return { arquivo_nome: `${base}.pdf`, arquivo_base64: raw };
 }
 
+/**
+ * Consulta do XML da NF de um orçamento já faturado. O id vem do navegador: só aceita o formato
+ * `<OS>-ORC` e devolve a OS correspondente (para conferir que ela existe e a equipe enxerga).
+ */
+export function consultTarget(raw: unknown): { idExterno: string; orderId: string } {
+  const id = typeof raw === 'string' ? raw.trim() : '';
+  const m = /^(.+)-ORC$/.exec(id);
+  if (!m || !OS_RE.test(m[1])) throw new BillingInputError('Identificador do orçamento inválido.');
+  return { idExterno: id, orderId: m[1] };
+}
+
+/** Traduz a resposta da consulta do XML. 404 "anexado: false" = ainda sem XML (tentar depois), não é erro. */
+export function interpretConsult(status: number, json: any, idExterno: string): { http: number; body: Record<string, unknown> } {
+  const msg = typeof json?.error === 'string' ? json.error : '';
+  if (status === 200 && json?.ok) {
+    const b64 = typeof json.xml_base64 === 'string' ? json.xml_base64.replace(/^data:[^,]*;base64,/i, '').replace(/\s+/g, '') : '';
+    const faturamentoStatus = typeof json.status === 'string' ? json.status.slice(0, 40) : undefined;
+    if (!b64) return { http: 200, body: { ok: true, found: false, pending: true, faturamentoStatus } };
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(b64) || b64.length % 4 !== 0) return { http: 502, body: { ok: false, error: 'O faturamento devolveu um XML corrompido (base64 inválido). Avise o programador de lá.' } };
+    const head = Buffer.from(b64.slice(0, 64), 'base64').toString('utf8').replace(/^\uFEFF/, '').trimStart();
+    if (!head.startsWith('<')) return { http: 502, body: { ok: false, error: 'O arquivo devolvido pelo faturamento não parece um XML.' } };
+    const bytes = Math.floor((b64.length * 3) / 4);
+    if (bytes > MAX_XML_BYTES) return { http: 502, body: { ok: false, error: 'O XML devolvido pelo faturamento é grande demais (máximo de ~3 MB).' } };
+    const nome = String(json.xml_nome ?? '').replace(/\.xml$/i, '').replace(/[^\w.\- ()]+/g, '_').slice(0, 100) || idExterno;
+    const numero = json.nf_numero == null ? undefined : String(json.nf_numero).replace(/\D/g, '').slice(0, 12) || undefined;
+    return { http: 200, body: { ok: true, found: true, idExterno, faturamentoStatus, nfNumero: numero, xmlNome: `${nome}.xml`, xmlBase64: b64 } };
+  }
+  if (status === 404 && json?.anexado === false) return { http: 200, body: { ok: true, found: false, pending: true, faturamentoStatus: typeof json.status === 'string' ? json.status.slice(0, 40) : undefined } };
+  if (status === 404) return { http: 422, body: { ok: false, error: msg || 'O faturamento não encontrou este orçamento. Envie o orçamento antes de buscar a NF.' } };
+  if (status === 401) return { http: 502, body: { ok: false, error: 'O faturamento não aceitou o segredo da integração. Avise o administrador.' } };
+  const detail = msg || (json && typeof json === 'object' && Object.keys(json).length ? JSON.stringify(json) : '');
+  return { http: 502, body: { ok: false, error: `O faturamento respondeu ${status}${detail ? ` (“${detail.slice(0, 300)}”)` : ''} ao buscar a NF. Tente novamente em instantes.` } };
+}
+
 /** Estados em que o cliente já aprovou o orçamento (a "Aguardando Peça" só conta se houve aprovação). */
 export const QUOTE_STATUSES = ['Aguardando Manutenção', 'Em Reparo', 'Pronto', 'Entregue'];
 export const orderApprovedForQuote = (o: { status: string; approved: boolean }) =>
@@ -271,6 +305,26 @@ export async function handleBilling(req: IncomingMessage & { body?: unknown }, r
     if (!url || !secret) return send(res, 503, { ok: false, error: 'Integração com o faturamento não configurada. Avise o administrador.' });
     if (!/^https:\/\/\S+$/.test(url)) return send(res, 503, { ok: false, error: 'FATURAMENTO_AT_URL precisa começar com https:// e não pode ter espaços. Corrija na Vercel e faça um novo deploy.' });
     if (!/^[\x21-\x7e]+$/.test(secret)) return send(res, 503, { ok: false, error: 'FATURAMENTO_AT_SECRET tem espaço, quebra de linha ou caractere inválido. Cole só o valor, de novo, na Vercel e faça um novo deploy.' });
+
+    // Busca do XML da NF de um orçamento faturado (qualquer perfil da equipe; não cria nada).
+    const idParam = new URL(req.url ?? '/', 'http://localhost').searchParams.get('id_externo');
+    if (method === 'GET' && idParam !== null) {
+      let target: { idExterno: string; orderId: string };
+      try { target = consultTarget(idParam); }
+      catch (err) { return send(res, 400, { ok: false, error: err instanceof BillingInputError ? err.message : 'Pedido inválido.' }); }
+      if (!(await deps.orderStatus(token, target.orderId))) return send(res, 404, { ok: false, error: 'OS não encontrada.' });
+      const consultUrl = `${url}${url.includes('?') ? '&' : '?'}id_externo=${encodeURIComponent(target.idExterno)}`;
+      let up: { status: number; json: any; vercelId?: string };
+      try { up = await deps.forward('GET', consultUrl, secret); }
+      catch (err: any) {
+        const why = String(err?.cause?.code || err?.name || 'erro');
+        console.error('[faturamento] não consegui consultar a NF:', why, 'host:', new URL(url).host);
+        return send(res, 502, { ok: false, error: `Não consegui falar com o faturamento (${why}). Tente novamente em instantes.` });
+      }
+      const out = interpretConsult(up.status, up.json, target.idExterno);
+      if (out.http >= 500) console.error('[faturamento] consulta de NF com resposta inesperada:', up.status);
+      return send(res, out.http, out.body);
+    }
 
     // Teste de conexão (não cria nada): só o administrador.
     if (method === 'GET') {

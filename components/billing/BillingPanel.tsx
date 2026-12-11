@@ -1,10 +1,10 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, FileText, Receipt, Send } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { CheckCircle2, Download, FileText, Receipt, RefreshCw, Send } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { Badge, Button, Card, CardBody, CardHeader } from '../ui';
+import { Badge, Button, Card, CardBody, CardHeader, toast } from '../ui';
 import { BillingModal } from './BillingModal';
 import { QuoteBillingModal } from './QuoteBillingModal';
-import { canBill, canSendQuote, fetchBillingSubmissions, TIPO_LABEL } from '../../lib/billing';
+import { canBill, canSendQuote, checkQuoteNf, downloadNfXml, fetchBillingSubmissions, fetchNfFile, TIPO_LABEL } from '../../lib/billing';
 import { can } from '../../lib/permissions';
 import { brl } from '../../lib/money';
 import type { BillingSubmission, Client, ServiceOrder } from '../../types';
@@ -27,11 +27,41 @@ export const BillingPanel = ({ order, client }: { order: ServiceOrder; client?: 
 
   const showQuote = canSendQuote(order);
   const showNotes = canBill(order.status);
-  if (!can(user, 'billing.send') || (!showQuote && !showNotes)) return null;
+  const allowed = can(user, 'billing.send') && (showQuote || showNotes);
 
   const all = items ?? [];
   const quote = all.find((s) => s.tipo === 'orcamento');
   const notes = all.filter((s) => s.tipo !== 'orcamento');
+
+  // NF devolvida pelo faturamento: confere uma vez ao abrir (em silêncio) e quando a equipe pede.
+  const [nfBusy, setNfBusy] = useState(false);
+  const [nfNote, setNfNote] = useState('');
+  const asked = useRef('');
+  const checkNf = useCallback(async (silent: boolean) => {
+    setNfBusy(true); setNfNote('');
+    try {
+      const r = await checkQuoteNf(order.id);
+      if (r.ok && r.found) { await load(); if (!silent) toast.success('NF emitida: XML arquivado nesta OS.'); }
+      else if (r.ok) setNfNote('Ainda sem NF: o faturista não anexou o XML. Tente de novo mais tarde.');
+      else if (!silent) setNfNote(r.error ?? 'Não consegui consultar o faturamento.');
+    } catch (err: any) { if (!silent) setNfNote(err?.message || 'Não consegui consultar o faturamento.'); }
+    finally { setNfBusy(false); }
+  }, [order.id, load]);
+  const pendingNf = !!quote && !quote.nfAt;
+  useEffect(() => {
+    if (!allowed || !pendingNf || asked.current === order.id) return;
+    asked.current = order.id; void checkNf(true);
+  }, [allowed, pendingNf, order.id, checkNf]);
+
+  const downloadNf = async () => {
+    try {
+      const f = quote ? await fetchNfFile(quote.externalId) : null;
+      if (!f) { toast.error('O XML desta NF não está arquivado.'); return; }
+      downloadNfXml(f);
+    } catch (err: any) { toast.error(err?.message || 'Não consegui baixar o XML.'); }
+  };
+
+  if (!allowed) return null;
 
   return (
     <>
@@ -49,6 +79,20 @@ export const BillingPanel = ({ order, client }: { order: ServiceOrder; client?: 
                   {(quote.revisions ?? 1) > 1 && <Badge tone="neutral">revisão {quote.revisions}</Badge>}
                   <span className="ml-auto text-xs text-muted">{new Date(quote.sentAt).toLocaleString('pt-BR')}{quote.sentByName ? ` · ${quote.sentByName}` : ''}</span>
                 </p>
+              )}
+              {quote?.nfAt && (
+                <p className="flex flex-wrap items-center gap-2 rounded-lg border border-green-500/40 bg-green-500/10 px-3 py-2 text-sm">
+                  <Receipt size={16} className="shrink-0 text-green-600" aria-hidden />
+                  <span className="font-medium text-ink">NF emitida{quote.nfNumero ? ` nº ${quote.nfNumero}` : ''}</span>
+                  <span className="text-xs text-muted">XML arquivado em {new Date(quote.nfAt).toLocaleDateString('pt-BR')}</span>
+                  <Button size="sm" variant="secondary" icon={<Download size={14} />} onClick={downloadNf} className="ml-auto">Baixar XML</Button>
+                </p>
+              )}
+              {quote && !quote.nfAt && (
+                <div className="flex flex-wrap items-center gap-3">
+                  <Button size="sm" variant="secondary" icon={<RefreshCw size={14} />} loading={nfBusy} onClick={() => checkNf(false)}>Verificar NF</Button>
+                  <p className="text-sm text-muted" role="status">{nfNote || 'A NF aparece aqui depois que o faturista emitir e anexar o XML.'}</p>
+                </div>
               )}
               <Button icon={<Send size={16} />} variant={quote ? 'secondary' : 'primary'} onClick={() => setQuoteOpen(true)}>
                 {quote ? 'Reenviar orçamento atualizado' : 'Enviar orçamento ao faturamento'}

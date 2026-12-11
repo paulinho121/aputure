@@ -126,6 +126,9 @@ export interface BillingSubmission {
   duplicate: boolean;
   /** Orçamento: quantas vezes foi enviado (reenviar substitui o anterior no faturamento). */
   revisions?: number;
+  /** Orçamento: NF emitida pelo faturamento (XML arquivado aqui). */
+  nfNumero?: string;
+  nfAt?: string;
   sentByName?: string;
   sentAt: string;
 }

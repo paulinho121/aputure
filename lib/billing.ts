@@ -81,6 +81,13 @@ export interface BillingResult {
   externalId?: string;
   amount?: number;
   error?: string;
+  /** Consulta da NF: o faturamento já anexou o XML (found) ou ainda não (pending). */
+  found?: boolean;
+  pending?: boolean;
+  nfNumero?: string;
+  xmlNome?: string;
+  xmlBase64?: string;
+  faturamentoStatus?: string;
 }
 
 export type BillingPayload =
@@ -95,11 +102,11 @@ const accessToken = async (): Promise<string> => {
   return t;
 };
 
-const callApi = async (method: 'GET' | 'POST', body?: unknown): Promise<BillingResult> => {
+const callApi = async (method: 'GET' | 'POST', body?: unknown, query = ''): Promise<BillingResult> => {
   const token = await accessToken();
   let res: Response;
   try {
-    res = await fetch('/api/faturamento', {
+    res = await fetch(`/api/faturamento${query}`, {
       method,
       headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined,
@@ -130,10 +137,43 @@ export async function sendToBilling(payload: BillingPayload): Promise<BillingRes
 /** Teste de conexão (só administrador): não cria nada no faturamento. */
 export const testBillingConnection = () => callApi('GET');
 
+// ---------- NF devolvida pelo faturamento (XML do orçamento faturado) ----------
+export interface NfFile { externalId: string; numero?: string; xmlName: string; xmlBase64: string; fetchedAt: string }
+
+/**
+ * Pergunta ao faturamento se o faturista já emitiu a NF deste orçamento. Se o XML já foi anexado, arquiva aqui
+ * (a OS passa a mostrar "NF emitida" e o XML pode ser baixado). `pending` = ainda não tem XML: tentar depois.
+ */
+export async function checkQuoteNf(orderId: string): Promise<BillingResult> {
+  const externalId = `${orderId}-ORC`;
+  const result = await callApi('GET', undefined, `?id_externo=${encodeURIComponent(externalId)}`);
+  if (!result.ok || !result.found || !result.xmlBase64) return result;
+  const { error } = await supabase.rpc('record_billing_nf', {
+    p_external_id: externalId, p_numero: result.nfNumero ?? null, p_xml_name: result.xmlNome ?? `${externalId}.xml`, p_xml_base64: result.xmlBase64,
+  });
+  if (error) return { ok: false, error: `A NF está no faturamento, mas não consegui arquivar aqui: ${error.message}` };
+  return { ...result, xmlBase64: undefined }; // o XML já está guardado; não precisa circular na tela
+}
+
+export const fetchNfFile = async (externalId: string): Promise<NfFile | null> => {
+  const { data, error } = await supabase.from('billing_nf_files').select('*').eq('external_id', externalId).maybeSingle();
+  if (error) throw new Error(error.message);
+  return data ? { externalId: data.external_id, numero: data.numero ?? undefined, xmlName: data.xml_name, xmlBase64: data.xml_base64, fetchedAt: data.fetched_at } : null;
+};
+
+/** Baixa o XML arquivado (decodifica o base64 e entrega como arquivo .xml). */
+export const downloadNfXml = (file: NfFile) => {
+  const bytes = Uint8Array.from(atob(file.xmlBase64), (c) => c.charCodeAt(0));
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/xml' }));
+  const a = document.createElement('a');
+  a.href = url; a.download = file.xmlName; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
 // ---------- Registro por OS ----------
 export const submissionFromRow = (r: any): BillingSubmission => ({
   id: r.id, orderId: r.order_id, tipo: r.tipo, externalId: r.external_id, numero: r.numero ?? undefined,
-  amount: r.amount == null ? undefined : Number(r.amount), duplicate: !!r.duplicate, revisions: r.revisions ?? undefined,
+  amount: r.amount == null ? undefined : Number(r.amount), duplicate: !!r.duplicate, revisions: r.revisions ?? undefined, nfNumero: r.nf_numero ?? undefined, nfAt: r.nf_at ?? undefined,
   sentByName: r.sent_by_name ?? undefined, sentAt: r.sent_at,
 });
 

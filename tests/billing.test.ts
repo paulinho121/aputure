@@ -4,7 +4,7 @@ import { BillingInputError, buildBillingPlan, handleBilling, interpretUpstream, 
 import { BILLING_EMITTER_CNPJ, buildQuoteForBilling, canBill, canSendQuote, inspectNfeXml } from '../lib/billing';
 import { OrderStatus, type Client, type Part, type ServiceOrder } from '../types';
 import { can } from '../lib/permissions';
-import { MAX_PDF_BYTES, pdfAttachment } from '../api/faturamento';
+import { MAX_PDF_BYTES, consultTarget, interpretConsult, pdfAttachment } from '../api/faturamento';
 import { buildQuotePdf, pdfSafe, quotePdfFileName, technicianFor } from '../lib/quotePdf';
 
 const KEY = '35261205502390000383550010000001231000001234';
@@ -81,7 +81,7 @@ describe('pedido ao faturamento (servidor)', () => {
 });
 
 // --- handler com dependências falsas
-const call = async (deps: Partial<BillingDeps>, opts: { method?: string; auth?: string; body?: unknown } = {}) => {
+const call = async (deps: Partial<BillingDeps>, opts: { method?: string; auth?: string; body?: unknown; url?: string } = {}) => {
   const forwarded: any[] = [];
   const full: BillingDeps = {
     config: { url: 'https://fat.example/api/assistencia-nota', secret: 'S3CRET' },
@@ -90,7 +90,7 @@ const call = async (deps: Partial<BillingDeps>, opts: { method?: string; auth?: 
     forward: async (m, u, s, b) => { forwarded.push({ m, u, s, b }); return { status: 201, json: { ok: true, numero: '9' } }; },
     ...deps,
   };
-  const req: any = { method: opts.method ?? 'POST', headers: { authorization: opts.auth ?? 'Bearer tok' }, body: opts.body };
+  const req: any = { method: opts.method ?? 'POST', url: opts.url ?? '/api/faturamento', headers: { authorization: opts.auth ?? 'Bearer tok' }, body: opts.body };
   let status = 0; let text = '';
   const res: any = { statusCode: 0, setHeader() {}, end(t: string) { status = res.statusCode; text = t; } };
   await handleBilling(req, res, full);
@@ -381,5 +381,62 @@ describe('PDF do orçamento (conteúdo da impressão, gerado como texto)', () =>
     expect(pdfSafe('Ação 🚀 ok – “x”')).toBe('Ação ? ok – “x”');
     expect(quotePdfFileName('OS/2026 0261')).toBe('orcamento-OS_2026_0261.pdf');
     expect(technicianFor('assistenciatecnica@mcistore.com.br').name).toBe('Pietro de Jesus Felix');
+  });
+});
+
+describe('NF devolvida pelo faturamento (consulta do XML pelo id_externo)', () => {
+  const XML = '<?xml version="1.0"?><nfeProc><NFe/></nfeProc>';
+  const b64 = (s: string) => Buffer.from(s).toString('base64');
+  const found = { ok: true, id_externo: 'OS-2026-0262-ORC', status: 'faturado', nf_numero: '1234', xml_nome: 'nfe-1234.xml', xml_base64: b64(XML) };
+
+  it('só aceita o id no formato <OS>-ORC e descobre a OS', () => {
+    expect(consultTarget('OS-2026-0262-ORC')).toEqual({ idExterno: 'OS-2026-0262-ORC', orderId: 'OS-2026-0262' });
+    for (const bad of ['', 'OS-2026-0262', 'OS-2026-0262-NFE-123', '-ORC', 'OS 1; drop-ORC', undefined, 42]) expect(() => consultTarget(bad)).toThrow(BillingInputError);
+  });
+
+  it('200 com XML: devolve número, nome e o XML; 404 "anexado: false" é só "ainda não tem"', () => {
+    const ok = interpretConsult(200, found, 'OS-2026-0262-ORC');
+    expect(ok).toMatchObject({ http: 200, body: { ok: true, found: true, nfNumero: '1234', xmlNome: 'nfe-1234.xml', xmlBase64: b64(XML), faturamentoStatus: 'faturado' } });
+    expect(interpretConsult(200, { ...found, xml_base64: `data:application/xml;base64,${b64(XML)}`, xml_nome: '../x.XML' }, 'OS-1-ORC').body).toMatchObject({ xmlBase64: b64(XML), xmlNome: '.._x.xml' });
+    expect(interpretConsult(404, { ok: false, anexado: false, status: 'pendente' }, 'OS-1-ORC')).toEqual({ http: 200, body: { ok: true, found: false, pending: true, faturamentoStatus: 'pendente' } });
+    expect(interpretConsult(200, { ok: true, status: 'pendente' }, 'OS-1-ORC').body).toMatchObject({ found: false, pending: true });
+  });
+
+  it('orçamento inexistente lá, segredo errado, falha dele e arquivo estranho viram erros claros', () => {
+    expect(interpretConsult(404, { error: 'Orçamento não encontrado.' }, 'OS-1-ORC')).toEqual({ http: 422, body: { ok: false, error: 'Orçamento não encontrado.' } });
+    expect(interpretConsult(401, {}, 'OS-1-ORC').body.error).toMatch(/segredo/);
+    expect(JSON.stringify(interpretConsult(401, {}, 'OS-1-ORC'))).not.toMatch(/x-webhook/i);
+    expect(interpretConsult(500, { error: 'banco caiu' }, 'OS-1-ORC')).toMatchObject({ http: 502 });
+    expect(interpretConsult(500, { error: 'banco caiu' }, 'OS-1-ORC').body.error).toMatch(/500.*banco caiu/);
+    expect(interpretConsult(200, { ...found, xml_base64: 'não é base64!' }, 'OS-1-ORC').body.error).toMatch(/corrompido/);
+    expect(interpretConsult(200, { ...found, xml_base64: b64('%PDF-1.4 isto é pdf') }, 'OS-1-ORC').body.error).toMatch(/não parece um XML/);
+    expect(interpretConsult(200, { ...found, xml_base64: b64('<a>' + 'x'.repeat(3_300_000) + '</a>') }, 'OS-1-ORC').body.error).toMatch(/grande demais/);
+  });
+
+  it('a equipe consulta com o segredo no header; o nº da nota só guarda dígitos', async () => {
+    const seen: any[] = [];
+    const out = await call({ forward: async (m, u, s) => { seen.push({ m, u, s }); return { status: 200, json: { ...found, nf_numero: 'NF 12-34' } }; } }, { method: 'GET', url: '/api/faturamento?id_externo=OS-2026-0262-ORC' });
+    expect(out.status).toBe(200);
+    expect(out.json).toMatchObject({ ok: true, found: true, nfNumero: '1234' });
+    expect(seen[0]).toEqual({ m: 'GET', u: 'https://fat.example/api/assistencia-nota?id_externo=OS-2026-0262-ORC', s: 'S3CRET' });
+  });
+
+  it('atendente consulta; cliente não; id ruim = 400; OS que a pessoa não enxerga = 404; teste de conexão segue só do admin', async () => {
+    const url = '/api/faturamento?id_externo=OS-2026-0262-ORC';
+    expect((await call({ authorize: async () => ({ role: 'atendente' }), forward: async () => ({ status: 200, json: found }) }, { method: 'GET', url })).status).toBe(200);
+    expect((await call({ authorize: async () => ({ role: 'cliente' }) }, { method: 'GET', url })).status).toBe(403);
+    const bad = await call({}, { method: 'GET', url: '/api/faturamento?id_externo=OS-1' });
+    expect(bad.status).toBe(400); expect(bad.forwarded).toHaveLength(0);
+    const none = await call({ orderStatus: async () => null }, { method: 'GET', url });
+    expect(none.status).toBe(404); expect(none.forwarded).toHaveLength(0);
+    expect((await call({ authorize: async () => ({ role: 'tecnico' }) }, { method: 'GET' })).status).toBe(403);
+  });
+
+  it('ainda sem XML: 200 "pending"; falha de rede: 502 com o motivo', async () => {
+    const url = '/api/faturamento?id_externo=OS-2026-0262-ORC';
+    const p = await call({ forward: async () => ({ status: 404, json: { ok: false, anexado: false } }) }, { method: 'GET', url });
+    expect(p.status).toBe(200); expect(p.json).toMatchObject({ ok: true, found: false, pending: true });
+    const down = await call({ forward: async () => { throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ETIMEDOUT' } }); } }, { method: 'GET', url });
+    expect(down.status).toBe(502); expect(down.json.error).toMatch(/ETIMEDOUT/);
   });
 });

@@ -23,12 +23,22 @@ const demoBilling = (mode: string): Plugin => ({
   configureServer(server) {
     if (mode !== 'demo') return;
     const seen = new Set<string>();
+    const asked = new Map<string, number>();
     server.middlewares.use('/api/faturamento', (req, res) => {
       void handleBilling(req, res, {
         config: { url: 'https://faturamento.demo/api/assistencia-nota', secret: 'demo' },
         authorize: async () => ({ role: 'admin' }),
         orderStatus: async () => ({ status: 'Pronto', approved: true }),
         forward: async (method, _url, _secret, body: any) => {
+          if (method === 'GET' && _url.includes('id_externo=')) {
+            const id = new URL(_url).searchParams.get('id_externo')!;
+            if (!seen.has(id)) return { status: 404, json: { error: 'Orçamento não encontrado.' } };
+            // Demo: a 1ª consulta ainda não tem XML; a 2ª já tem (faturista emitiu a NF).
+            const n = (asked.get(id) ?? 0) + 1; asked.set(id, n);
+            if (n < 2) return { status: 404, json: { ok: false, anexado: false, error: 'Ainda não há XML anexado.' } };
+            const xml = '<?xml version="1.0" encoding="UTF-8"?><nfeProc xmlns="http://www.portalfiscal.inf.br/nfe"><NFe><infNFe><ide><nNF>1234</nNF></ide></infNFe></NFe></nfeProc>';
+            return { status: 200, json: { ok: true, id_externo: id, status: 'faturado', nf_numero: '1234', xml_nome: 'nfe-1234.xml', xml_base64: Buffer.from(xml).toString('base64') } };
+          }
           if (method === 'GET') return { status: 200, json: { ok: true } };
           if (body.tipo === 'nfe_pecas' && !Buffer.from(body.xml_base64, 'base64').toString('utf8').includes('05502390000383')) {
             return { status: 404, json: { error: 'Emitente não cadastrado: o CNPJ do emissor não é o da filial SP.' } };
