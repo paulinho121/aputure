@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { can, isStaffRole } from '../lib/permissions';
-import { Search, Plus, ClipboardList, Camera, CheckSquare, Printer, Trash2, MessageCircle, CreditCard, Banknote, QrCode, Wallet, FileText, Send, ClipboardCheck, History } from 'lucide-react';
+import { Search, Plus, ClipboardList, Camera, CheckSquare, Printer, Trash2, MessageCircle, CreditCard, Banknote, QrCode, Wallet, FileText, Send, ClipboardCheck, History, Tag } from 'lucide-react';
 import { OrderStatus, ServiceOrder } from '../types';
 import ClientSearch from '../components/ClientSearch';
 import { orderBreakdown, brl } from '../lib/money';
@@ -18,6 +18,12 @@ import { NotifyClient } from '../components/workshop/NotifyClient';
 import { BillingPanel } from '../components/billing/BillingPanel';
 import { OrderPhotoPanel, PendingPhotosField, useOrderPhotos, type PendingPhoto } from '../components/photos/OrderPhotos';
 import { uploadPrepared } from '../lib/photos';
+import { SignaturesPanel } from '../components/signature/SignaturesPanel';
+import { SignatureModal } from '../components/signature/SignatureModal';
+import { SignaturePad, type SignaturePadHandle } from '../components/signature/SignaturePad';
+import { useOrderSignatures } from '../components/signature/useOrderSignatures';
+import { LabelDialog } from '../components/workshop/LabelDialog';
+import { isValidSignatureImage, signOrder } from '../lib/signatures';
 
 const ServiceOrders = () => {
   const navigate = useNavigate();
@@ -39,9 +45,17 @@ const ServiceOrders = () => {
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState('');
   const [installments, setInstallments] = useState(1);
   const [notifyOpen, setNotifyOpen] = useState(false);
+  const [labelOpen, setLabelOpen] = useState(false);
+  // Logo depois de criar a OS, oferece a assinatura de entrada (pode pular).
+  const [signAfterCreate, setSignAfterCreate] = useState<{ orderId: string; clientName?: string } | null>(null);
+  const sigs = useOrderSignatures(selectedOrder?.id);
+  const canSign = can(user, 'signature.collect');
+  const deliveryPad = useRef<SignaturePadHandle>(null);
+  const [deliverySigner, setDeliverySigner] = useState<string | null>(null);
+  const [deliveryInk, setDeliveryInk] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [historyKey, setHistoryKey] = useState(0);
-  useEffect(() => { setShowHistory(false); setNotifyOpen(false); }, [selectedOrder?.id]);
+  useEffect(() => { setShowHistory(false); setNotifyOpen(false); setLabelOpen(false); }, [selectedOrder?.id]);
   // A janela aberta acompanha a OS ao vivo (outra pessoa mudou o status, o administrador reabriu a OS entregue...).
   // Durante a edição não mexe: o que a pessoa está digitando não pode ser trocado por baixo dela.
   useEffect(() => {
@@ -128,6 +142,7 @@ const ServiceOrders = () => {
         if (failed) toast.error(`A OS ${id} foi criada, mas ${failed} foto(s) não foram enviadas. Anexe-as de novo no detalhe da OS.`);
       }
       setEntryPhotos([]);
+      if (canSign) setSignAfterCreate({ orderId: id, clientName: clients.find((c) => c.id === selectedClientId)?.name });
       setShowNewModal(false);
       setNewOrder({ model: '', serialNumber: '', condition: '', faultDescription: '', accessories: [], serviceType: 'Paid' });
       setSelectedClientId('');
@@ -211,6 +226,22 @@ const ServiceOrders = () => {
       if (!go) return;
     }
 
+    // Assinatura de recebimento: colhida antes de entregar (depois da entrega a OS vira somente leitura).
+    if (selectedOrder && pendingStatus && canSign && !sigs.delivery) {
+      const png = deliveryPad.current?.toPng();
+      const clientName = clients.find((c) => c.id === selectedOrder.clientId)?.name ?? '';
+      if (png && isValidSignatureImage(png)) {
+        try { await signOrder(selectedOrder.id, 'delivery', deliverySigner ?? clientName, png); await sigs.reload(); }
+        catch (err: any) { toast.error(err?.message || 'Não consegui registrar a assinatura de recebimento.'); return; }
+      } else {
+        const go = await confirmAction({
+          message: 'O cliente não assinou o recebimento. A assinatura na entrega protege a empresa de contestações. Entregar mesmo assim?',
+          confirmLabel: 'Entregar sem assinatura',
+        });
+        if (!go) return;
+      }
+    }
+
     if (selectedOrder && pendingStatus) {
       const finalPaymentMethod = selectedPaymentMethod === 'Cartão de Crédito' ? `${selectedPaymentMethod} (${installments}x)` : selectedPaymentMethod;
       const updated = {
@@ -226,6 +257,8 @@ const ServiceOrders = () => {
       setPendingStatus(null);
       setSelectedPaymentMethod('');
       setInstallments(1);
+      setDeliverySigner(null);
+      setDeliveryInk(false);
     }
   };
 
@@ -233,6 +266,8 @@ const ServiceOrders = () => {
     setShowInvoiceModal(false);
     setInvoiceNumber('');
     setPendingStatus(null);
+    setDeliverySigner(null);
+    setDeliveryInk(false);
   };
 
   const filteredOrders = orders.filter(o =>
@@ -342,9 +377,12 @@ const ServiceOrders = () => {
         {/* Signature */}
         <div className="grid grid-cols-2 gap-12 mt-16">
           <div className="flex flex-col items-center">
+            {sigs.entry
+              ? <img src={sigs.entry.image} alt="" className="h-16 w-auto object-contain -mb-2" />
+              : <div className="h-16" />}
             <div className="w-full border-b border-line-strong mb-2"></div>
             <p className="text-sm font-medium text-ink-2">Assinatura do Cliente</p>
-            <p className="text-xs text-muted">{client.name}</p>
+            <p className="text-xs text-muted">{sigs.entry ? `${sigs.entry.signerName} · ${new Date(sigs.entry.createdAt).toLocaleString('pt-BR')}` : client.name}</p>
           </div>
           <div className="flex flex-col items-center">
             <div className="w-full border-b border-line-strong mb-2"></div>
@@ -352,6 +390,17 @@ const ServiceOrders = () => {
             <p className="text-xs text-muted">MCI Assistência Técnica</p>
           </div>
         </div>
+
+        {sigs.delivery && (
+          <div className="mt-10 flex items-end gap-6 border-t border-line pt-4">
+            <img src={sigs.delivery.image} alt="" className="h-14 w-auto object-contain" />
+            <div className="text-xs text-ink-2">
+              <p className="font-bold uppercase text-muted">Recebimento na entrega</p>
+              <p>{sigs.delivery.signerName} · {new Date(sigs.delivery.createdAt).toLocaleString('pt-BR')}</p>
+              <p className="text-muted">{sigs.delivery.statement}</p>
+            </div>
+          </div>
+        )}
 
         {/* Footer */}
         <div className="fixed bottom-8 left-0 w-full text-center">
@@ -789,6 +838,15 @@ const ServiceOrders = () => {
                   <OrderPhotoPanel orderId={selectedOrder.id} kind="exit" photos={orderPhotos.photos} canEdit={canPhoto && !locked} onChanged={orderPhotos.reload} />
                 </div>
 
+                {/* Assinaturas do cliente (entrada e entrega) */}
+                {isStaffRole(user?.role) && (
+                  <SignaturesPanel
+                    orderId={selectedOrder.id} clientName={clients.find((c) => c.id === selectedOrder.clientId)?.name}
+                    signatures={sigs.signatures} onChanged={async () => { await sigs.reload(); setHistoryKey((k) => k + 1); }}
+                    locked={locked} canCollect={canSign} canRemove={can(user, 'signature.remove')}
+                  />
+                )}
+
                 {/* Faturamento: nota da OS pronta/entregue */}
                 <BillingPanel order={selectedOrder} client={clients.find((c) => c.id === selectedOrder.clientId)} />
 
@@ -841,6 +899,13 @@ const ServiceOrders = () => {
                     >
                       <ClipboardCheck size={18} />
                       Abrir na Bancada
+                    </button>
+                    <button
+                      onClick={() => setLabelOpen(true)}
+                      className="px-4 py-2 bg-surface text-ink-2 border border-line-strong rounded-lg hover:bg-surface-2 font-bold text-sm flex items-center gap-2"
+                    >
+                      <Tag size={18} />
+                      Etiqueta
                     </button>
                     <button
                       onClick={() => window.print()}
@@ -950,6 +1015,27 @@ const ServiceOrders = () => {
                 )}
               </div>
 
+              {selectedOrder && canSign && (
+                <div>
+                  <label className="block text-sm font-bold text-ink-2 mb-1">Assinatura de recebimento</label>
+                  {sigs.delivery ? (
+                    <p className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800">Já assinada por {sigs.delivery.signerName}.</p>
+                  ) : (
+                    <div className="space-y-2">
+                      <p className="text-xs text-muted">Declaro que recebi o equipamento, com os acessórios registrados, após o serviço realizado.</p>
+                      <input
+                        type="text" aria-label="Nome de quem recebe" maxLength={120}
+                        className="w-full p-2 border border-line-strong rounded-lg text-sm"
+                        value={deliverySigner ?? clients.find((c) => c.id === selectedOrder.clientId)?.name ?? ''}
+                        onChange={(e) => setDeliverySigner(e.target.value)}
+                      />
+                      <SignaturePad ref={deliveryPad} onChange={setDeliveryInk} />
+                      {!deliveryInk && <p className="text-xs text-amber-700">Sem assinatura: o sistema pergunta antes de entregar.</p>}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {selectedOrder && (
                 <div>
                   <label className="block text-sm font-bold text-ink-2 mb-1">Fotos da saída</label>
@@ -977,6 +1063,17 @@ const ServiceOrders = () => {
             </div>
           </div>
         </ModalShell>
+      )}
+
+      {selectedOrder && (
+        <LabelDialog open={labelOpen} onClose={() => setLabelOpen(false)} order={selectedOrder} client={clients.find((c) => c.id === selectedOrder.clientId)} />
+      )}
+
+      {signAfterCreate && (
+        <SignatureModal
+          open onClose={() => setSignAfterCreate(null)} orderId={signAfterCreate.orderId} kind="entry" defaultName={signAfterCreate.clientName}
+          onSigned={() => { void sigs.reload(); }}
+        />
       )}
 
       {selectedOrder && (

@@ -1,5 +1,6 @@
 import React, { Suspense, useEffect } from 'react';
-import { HashRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { HashRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { safeReturnPath } from './lib/returnPath';
 import { AppProvider, useApp } from './context/AppContext';
 import AppShell from './components/AppShell';
 import Login from './pages/Login';
@@ -93,13 +94,17 @@ const NoAccess = () => (
 );
 
 /** Sem `permission`, a tela é da operação (OS, clientes, bancada...): o almoxarife não entra. */
+const AfterLogin = () => <Navigate to={safeReturnPath(useLocation().state?.from)} replace />;
+
 const ProtectedRoute = ({ children, permission = 'shop.access' }: { children: React.ReactNode; permission?: Permission }) => {
   const { user, authLoading, profileReady } = useApp();
+  const location = useLocation();
   // Espera a sessão salva ser restaurada; sem isso, recarregar a página mandava
   // sempre para o login e depois para o início, perdendo a tela aberta.
   if (authLoading) return <SessionLoading />;
   if (!user) {
-    return <Navigate to="/login" replace />;
+    // Guarda o destino (ex.: o QR da etiqueta abre a OS na bancada): depois do login a pessoa volta para lá.
+    return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}` }} />;
   }
   // O perfil decide para onde a pessoa vai (evita piscar telas da equipe para quem é cliente).
   if (!profileReady) return <SessionLoading />;
@@ -125,7 +130,7 @@ const AppContent = () => {
   return (
     <Suspense fallback={<SessionLoading />}>
     <Routes>
-      <Route path="/login" element={authLoading ? <SessionLoading /> : user ? <Navigate to="/" /> : <Login />} />
+      <Route path="/login" element={authLoading ? <SessionLoading /> : user ? <AfterLogin /> : <Login />} />
       <Route path="/tracking/:osId" element={<Tracking />} />
       <Route path="/tv/:token" element={<TvBoard />} />
       <Route path="/convite/:token" element={<AcceptInvite />} />

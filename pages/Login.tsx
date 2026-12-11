@@ -1,10 +1,8 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 
 const Login = () => {
   const { login } = useApp();
-  const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -16,8 +14,8 @@ const Login = () => {
     setLoading(true);
 
     try {
+      // Depois de entrar, a rota /login leva a pessoa de volta ao endereço que ela tentou abrir (ou ao painel).
       await login(email, password);
-      navigate('/');
     } catch (err: any) {
       setError(err.message || 'Email ou senha incorretos');
     } finally {

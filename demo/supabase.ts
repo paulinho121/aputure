@@ -22,6 +22,7 @@ const fake = createFakeSupabase({
   pickup_requests: seed.pickup_requests, pickup_events: seed.pickup_events, billing_submissions: seed.billing_submissions, billing_nf_files: [] as any[],
   goods_receipts: seed.goods_receipts, goods_receipt_items: seed.goods_receipt_items,
   message_templates: [] as any[],
+  order_signatures: [] as any[],
 });
 
 // "Entrar como" (menu lateral): troca de pessoa/perfil para testar o que cada um vê.
@@ -559,6 +560,33 @@ Object.assign(fake.rpcHandlers, {
     return ok(T.repair_photos.filter((p) => p.order_id === o.id && p.visible_to_client && p.thumb).map((p) => ({
       caption: p.caption, at: p.created_at, step: T.repair_steps.find((s) => s.id === p.step_id)?.title ?? null, image: p.thumb,
     })));
+  },
+
+  // ----- Fase 23: assinatura do cliente -----
+  sign_order: ({ p_order_id, p_kind, p_signer_name, p_image, p_statement }: any) => {
+    if (!['admin', 'tecnico', 'atendente'].includes(T.profiles.find((p) => p.id === me)?.role)) return fail('Sem permissão para coletar assinatura');
+    if (!['entry', 'delivery'].includes(p_kind)) return fail('Tipo de assinatura inválido');
+    const name = String(p_signer_name ?? '').trim();
+    if (name.length < 2) return fail('Informe o nome de quem assina (2 a 120 letras)');
+    if (!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(String(p_image ?? '')) || String(p_image).length < 400) return fail('Assinatura inválida ou vazia');
+    const o = T.service_orders.find((x) => x.id === p_order_id);
+    if (!o) return fail(`OS ${p_order_id} não encontrada`);
+    if (o.status === 'Entregue') return fail(`OS ${p_order_id} já foi entregue: somente leitura.`);
+    if (T.order_signatures.some((s) => s.order_id === p_order_id && s.kind === p_kind)) return fail(`Esta OS já tem a assinatura de ${p_kind === 'entry' ? 'entrada' : 'entrega'}. Peça a um administrador para removê-la se foi coletada por engano.`);
+    const id = `sig-${seq++}`;
+    T.order_signatures.push({ id, order_id: p_order_id, kind: p_kind, signer_name: name, statement: String(p_statement ?? '').slice(0, 600), image: p_image, image_hash: Array.from({ length: 64 }, (_, i) => ((i * 7 + name.length * 3 + seq) % 16).toString(16)).join(''), signed_by_name: ACTOR, created_at: stamp() });
+    log('service', p_order_id, 'signature', `Assinatura de ${p_kind === 'entry' ? 'entrada' : 'entrega'} coletada: ${name}`, { kind: p_kind, signer: name });
+    return ok(id);
+  },
+  remove_order_signature: ({ p_order_id, p_kind, p_reason }: any) => {
+    if (T.profiles.find((p) => p.id === me)?.role !== 'admin') return fail('Só o administrador pode remover uma assinatura');
+    if (String(p_reason ?? '').trim().length < 5) return fail('Explique o motivo (mínimo 5 letras)');
+    if (T.service_orders.find((x) => x.id === p_order_id)?.status === 'Entregue') return fail(`OS ${p_order_id} já foi entregue: somente leitura.`);
+    const before = T.order_signatures.length;
+    T.order_signatures = T.order_signatures.filter((s) => !(s.order_id === p_order_id && s.kind === p_kind));
+    if (T.order_signatures.length === before) return fail('Não há assinatura desse tipo nesta OS');
+    log('service', p_order_id, 'signature', `Assinatura de ${p_kind === 'entry' ? 'entrada' : 'entrega'} removida: ${String(p_reason).trim()}`, { kind: p_kind, removed: true });
+    return ok(null);
   },
 
   // ----- Fase 22: avisos ao cliente -----

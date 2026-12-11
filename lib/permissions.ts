@@ -35,6 +35,8 @@ export const PERMISSIONS = {
   'stock.receive': { label: 'Registrar recebimento de mercadoria (entrada por nota)', roles: ['admin', 'tecnico', 'atendente', 'almoxarife'], enforced: true },
   'logistics.manage': { label: 'Logística: tratar coletas dos clientes e registrar envios com rastreio', roles: ['admin', 'tecnico', 'atendente'], enforced: true },
   'billing.send': { label: 'Enviar a OS pronta (NF-e de peças / NFS-e) para o faturamento', roles: ['admin', 'tecnico', 'atendente'], enforced: true },
+  'signature.collect': { label: 'Coletar a assinatura do cliente na tela (entrada e entrega)', roles: ['admin', 'tecnico', 'atendente'], enforced: true },
+  'signature.remove': { label: 'Remover uma assinatura coletada por engano (antes da entrega)', roles: ['admin'], enforced: true },
   'messages.edit': { label: 'Editar os textos das mensagens ao cliente (Avisos)', roles: ['admin'], enforced: true },
   'orders.reopen': { label: 'Reabrir uma OS entregue (somente leitura), com motivo', roles: ['admin'], enforced: true },
   'warranty.review': { label: 'Aprovar ou recusar cadastros de garantia', roles: ['admin', 'atendente'], enforced: true },

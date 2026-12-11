@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  CheckCircle2, CircleDot, FilePlus2, MessageSquareText, Package, Pencil, RotateCcw, Send, Trash2, ListChecks, Timer, Camera,
+  CheckCircle2, CircleDot, FilePlus2, MessageSquareText, Package, Pencil, RotateCcw, Send, Trash2, ListChecks, Timer, Camera, PenLine,
 } from 'lucide-react';
 import { Button, Textarea, toast } from '../ui';
 import { addNote, fetchEvents } from '../../lib/workshop';
@@ -19,6 +19,7 @@ const ICONS: Record<string, { icon: React.ElementType; tone: string }> = {
   note: { icon: MessageSquareText, tone: 'text-amber-700 bg-amber-50 dark:bg-amber-500/15' },
   notified: { icon: Send, tone: 'text-green-600 bg-green-50 dark:bg-green-500/15' },
   work: { icon: Timer, tone: 'text-brand-600 bg-brand-50 dark:bg-brand-500/15' },
+  signature: { icon: PenLine, tone: 'text-brand-600 bg-brand-50 dark:bg-brand-500/15' },
   photo: { icon: Camera, tone: 'text-ink-2 bg-surface-2' },
 };
 

@@ -266,6 +266,20 @@ export interface RepairPhoto {
   createdByName?: string;
   createdAt: string;
 }
+/** Assinatura do cliente colhida na tela: na entrada do equipamento ou no recebimento (entrega). */
+export type SignatureKind = 'entry' | 'delivery';
+export interface OrderSignature {
+  id: string;
+  orderId: string;
+  kind: SignatureKind;
+  signerName: string;
+  statement: string;
+  /** PNG em data URL. */
+  image: string;
+  imageHash: string;
+  signedByName?: string;
+  createdAt: string;
+}
 // ---------- Fase 4: bancada, histórico e estoque avançado ----------
 
 export const REPAIR_PHASES = ['Diagnóstico', 'Reparo', 'Testes', 'Entrega'] as const;
