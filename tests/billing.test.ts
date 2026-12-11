@@ -4,6 +4,8 @@ import { BillingInputError, buildBillingPlan, handleBilling, interpretUpstream, 
 import { BILLING_EMITTER_CNPJ, buildQuoteForBilling, canBill, canSendQuote, inspectNfeXml } from '../lib/billing';
 import { OrderStatus, type Client, type Part, type ServiceOrder } from '../types';
 import { can } from '../lib/permissions';
+import { MAX_PDF_BYTES, pdfAttachment } from '../api/faturamento';
+import { buildQuotePdf, pdfSafe, quotePdfFileName, technicianFor } from '../lib/quotePdf';
 
 const KEY = '35261205502390000383550010000001231000001234';
 const nfe = (over: { cnpj?: string; cStat?: string; prot?: boolean; key?: string } = {}) => `<?xml version="1.0"?>
@@ -157,6 +159,7 @@ describe('regras no app', () => {
 });
 
 // ---------- Orçamento aprovado (tipo "orcamento") ----------
+const FAKE_PDF = btoa('%PDF-1.4\n% teste'); // começa com %PDF
 const quote = (over: Record<string, unknown> = {}) => ({
   data_aprovacao: '2026-12-10',
   cliente: { nome: 'Paulinho Fernando', documento: '12345678901', telefone: '11999990000', email: 'a@b.co' },
@@ -166,6 +169,8 @@ const quote = (over: Record<string, unknown> = {}) => ({
   mao_de_obra: { descricao: 'Troca da fonte', valor: 20 },
   frete: { metodo: 'Retirada no local', valor: 0 },
   total: 865.1, // (890 + 2 x 24,50) x 0,9 + 20 = 845,10 + 20
+  arquivo_nome: 'orcamento-OS-2026-0260.pdf',
+  arquivo_base64: FAKE_PDF,
   ...over,
 });
 const orc = (over: Record<string, unknown> = {}) => ({ orderId: 'OS-2026-0260', tipo: 'orcamento', orcamento: quote(over) });
@@ -180,6 +185,7 @@ describe('orçamento: pedido ao faturamento', () => {
       desconto_pecas_percentual: 10, mao_de_obra: { valor: 20 }, total: 865.1,
     });
     expect((plan.upstream as any).pecas).toHaveLength(2);
+    expect(plan.upstream).toMatchObject({ arquivo_nome: 'orcamento-OS-2026-0260.pdf', arquivo_base64: FAKE_PDF });
   });
 
   it('aceita só mão de obra, ou só peças; recusa orçamento vazio', () => {
@@ -267,7 +273,7 @@ describe('orçamento: montagem a partir da OS (navegador)', () => {
     expect(q.pecas[0]).toEqual({ codigo: 'AP-F1', descricao: 'Fonte 600W', ncm: '85044090', quantidade: 1, valor_unitario: 890 });
     expect(q.pecas[1].descricao).toBe('Item diverso'); // peça que não está mais no estoque não quebra o envio
     // e o servidor aceita exatamente o que o navegador monta
-    expect(() => buildBillingPlan({ orderId: order.id, tipo: 'orcamento', orcamento: q })).not.toThrow();
+    expect(() => buildBillingPlan({ orderId: order.id, tipo: 'orcamento', orcamento: { ...q, arquivo_nome: 'o.pdf', arquivo_base64: FAKE_PDF } })).not.toThrow();
   });
 
   it('sem data de aprovação usa a data de hoje; só garantia não é faturada', () => {
@@ -309,5 +315,71 @@ describe('função /api/faturamento: configuração e falhas de rede (502)', () 
     expect(withMsg.json.error).toMatch(/respondeu 500.*Falha ao gravar orçamento/);
     const withId = await call({ forward: async () => ({ status: 500, json: { detalhe: 'x' }, vercelId: 'gru1::abc-123' }) }, { body: nfseBody });
     expect(withId.json.error).toMatch(/respondeu 500.*detalhe.*X-Vercel-Id: gru1::abc-123/);
+  });
+});
+
+describe('orçamento: PDF obrigatório no envio', () => {
+  it('sem PDF, ou com PDF inválido, o orçamento não é enviado', () => {
+    expect(() => buildBillingPlan(orc({ arquivo_base64: undefined }))).toThrow(/PDF do orçamento é obrigatório/);
+    expect(() => buildBillingPlan(orc({ arquivo_base64: '  ' }))).toThrow(/obrigatório/);
+    expect(() => buildBillingPlan(orc({ arquivo_base64: 'não é base64!!' }))).toThrow(/corrompido/);
+    expect(() => buildBillingPlan(orc({ arquivo_base64: btoa('<html>oi</html>') }))).toThrow(/não é um PDF/);
+  });
+
+  it('aceita o prefixo data:application/pdf, normaliza o nome e usa um nome padrão se vier vazio', () => {
+    const a = pdfAttachment({ arquivo_nome: '../../etc/orcamento OS-1.PDF', arquivo_base64: `data:application/pdf;base64,${FAKE_PDF}` }, 'OS-2026-0261');
+    expect(a.arquivo_base64).toBe(FAKE_PDF);
+    expect(a.arquivo_nome).toBe('.._.._etc_orcamento OS-1.pdf');
+    expect(a.arquivo_nome).not.toContain('/');
+    expect(pdfAttachment({ arquivo_base64: FAKE_PDF }, 'OS-2026-0261').arquivo_nome).toBe('orcamento-OS-2026-0261.pdf');
+  });
+
+  it('recusa PDF acima do limite', () => {
+    const big = 'JVBER' + 'A'.repeat(Math.ceil((MAX_PDF_BYTES * 4) / 3));
+    expect(() => pdfAttachment({ arquivo_base64: big.slice(0, big.length - (big.length % 4)) }, 'OS-1')).toThrow(/passa de 3 MB/);
+  });
+
+  it('o pedido chega ao faturamento com os dois campos do arquivo', async () => {
+    const r = await call({}, { body: orc() });
+    expect(r.status).toBe(200);
+    expect(r.forwarded[0].b).toMatchObject({ arquivo_nome: 'orcamento-OS-2026-0260.pdf', arquivo_base64: FAKE_PDF });
+  });
+});
+
+describe('PDF do orçamento (conteúdo da impressão, gerado como texto)', () => {
+  const order = {
+    id: 'OS-2026-0261', clientId: 'c1', model: 'MC Pro', serialNumber: '7ACDAC10208F', serviceType: 'Paid', status: 'Aguardando Manutenção',
+    faultDescription: 'Display sem imagem', accessories: ['Cabo AC', 'Case'], entryDate: '2026-12-01T10:00:00Z',
+    items: [{ partId: 'p1', quantity: 2, unitPrice: 99 }], laborCost: 150, laborDescription: 'Troca do display e testes', shippingCost: 20, shippingMethod: 'Retirada', discount: 10,
+  } as unknown as ServiceOrder;
+  const client = { id: 'c1', name: 'Paulinho Fernando', document: '665.410.503-68', email: 'p@x.com', phone: '11999990000', address: 'Rua A, 10' } as unknown as Client;
+  const parts = [{ id: 'p1', code: '1700', name: 'Display para o MC PRO' }] as unknown as Part[];
+  const decode = (b64: string) => atob(b64);
+
+  it('gera um PDF válido com cliente, peças, serviço, total e técnico (sem print de tela)', async () => {
+    const { fileName, base64 } = await buildQuotePdf({ order, client, parts, technician: technicianFor('x@y.com'), issuedAt: new Date('2026-12-10T12:00:00') });
+    const raw = decode(base64);
+    expect(fileName).toBe('orcamento-OS-2026-0261.pdf');
+    expect(raw.startsWith('%PDF-')).toBe(true);
+    expect(raw).toContain('OS-2026-0261');
+    expect(raw).toContain('Paulinho Fernando');
+    expect(raw).toContain('Display para o MC PRO');
+    expect(raw).toContain('Troca do display e testes');
+    expect(raw).toContain('Jonathan Ferreira do Nascimento');
+    expect(raw.length).toBeLessThan(200_000);
+    // O servidor aceita o que o gerador produz.
+    expect(pdfAttachment({ arquivo_nome: fileName, arquivo_base64: base64 }, order.id).arquivo_nome).toBe(fileName);
+  });
+
+  it('muitos itens viram várias páginas, sem estourar', async () => {
+    const items = Array.from({ length: 70 }, (_, i) => ({ partId: 'p1', quantity: 1, unitPrice: i + 1 }));
+    const { base64 } = await buildQuotePdf({ order: { ...order, items } as ServiceOrder, client, parts, technician: technicianFor(null) });
+    expect((decode(base64).match(/\/Type \/Page\b/g) ?? []).length).toBeGreaterThan(1);
+  });
+
+  it('textos fora do alfabeto do PDF não quebram o arquivo, e o nome do arquivo é seguro', () => {
+    expect(pdfSafe('Ação 🚀 ok – “x”')).toBe('Ação ? ok – “x”');
+    expect(quotePdfFileName('OS/2026 0261')).toBe('orcamento-OS_2026_0261.pdf');
+    expect(technicianFor('assistenciatecnica@mcistore.com.br').name).toBe('Pietro de Jesus Felix');
   });
 });

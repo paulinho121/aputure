@@ -162,6 +162,9 @@ export interface QuoteForBilling {
   frete?: { metodo?: string; valor: number };
   total: number;
   observacao?: string;
+  /** PDF do orçamento (obrigatório no envio): o faturista emite a NF a partir dele. */
+  arquivo_nome?: string;
+  arquivo_base64?: string;
 }
 
 const digits = (s?: string) => (s ?? '').replace(/\D/g, '');

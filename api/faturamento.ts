@@ -77,6 +77,23 @@ const money = (v: unknown, label: string): number => {
 };
 const optStr = (v: unknown, max: number, label: string): string | undefined => str(v, max, label, false) || undefined;
 
+/**
+ * PDF do orçamento: obrigatório em todo envio (o faturista emite a NF a partir dele). Aceita o prefixo
+ * "data:application/pdf;base64,". Devolve o nome (sempre .pdf, sem caminhos) e o base64 limpo.
+ */
+export const MAX_PDF_BYTES = 3_000_000; // folga abaixo dos 4 MB do faturamento e dos 4,5 MB da hospedagem
+export function pdfAttachment(q: Record<string, unknown>, orderId: string): { arquivo_nome: string; arquivo_base64: string } {
+  const raw = typeof q.arquivo_base64 === 'string' ? q.arquivo_base64.replace(/^data:application\/pdf;base64,/i, '').replace(/\s+/g, '') : '';
+  if (!raw) throw new BillingInputError('O PDF do orçamento é obrigatório. Gere o orçamento e tente de novo.');
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(raw) || raw.length % 4 !== 0) throw new BillingInputError('O PDF do orçamento está corrompido (base64 inválido).');
+  if (!raw.startsWith('JVBER')) throw new BillingInputError('O arquivo do orçamento não é um PDF.'); // "%PDF"
+  const bytes = Math.floor((raw.length * 3) / 4) - (raw.endsWith('==') ? 2 : raw.endsWith('=') ? 1 : 0);
+  if (bytes > MAX_PDF_BYTES) throw new BillingInputError('O PDF do orçamento passa de 3 MB.');
+  const rawName = typeof q.arquivo_nome === 'string' ? q.arquivo_nome.trim() : '';
+  const base = (rawName || `orcamento-${orderId}`).replace(/\.pdf$/i, '').replace(/[^\w.\- ()]+/g, '_').slice(0, 100) || `orcamento-${orderId}`;
+  return { arquivo_nome: `${base}.pdf`, arquivo_base64: raw };
+}
+
 /** Estados em que o cliente já aprovou o orçamento (a "Aguardando Peça" só conta se houve aprovação). */
 export const QUOTE_STATUSES = ['Aguardando Manutenção', 'Em Reparo', 'Pronto', 'Entregue'];
 export const orderApprovedForQuote = (o: { status: string; approved: boolean }) =>
@@ -122,6 +139,7 @@ function buildQuotePlan(orderId: string, body: BillingRequest, observacaoTop: st
   }
 
   const externalId = `${orderId}-ORC`;
+  const pdf = pdfAttachment(q, orderId);
   const observacao = optStr(q.observacao, 1000, 'Observação') ?? (observacaoTop || undefined);
   return {
     orderId, tipo: 'orcamento', externalId, amount: total,
@@ -143,6 +161,7 @@ function buildQuotePlan(orderId: string, body: BillingRequest, observacaoTop: st
       ...(q.frete !== undefined ? { frete: { ...(optStr(frete.metodo, 100, 'Método de envio') ? { metodo: optStr(frete.metodo, 100, 'Método de envio') } : {}), valor: ship } } : {}),
       total,
       ...(observacao ? { observacao } : {}),
+      ...pdf,
     },
   };
 }

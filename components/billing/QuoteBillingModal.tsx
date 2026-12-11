@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { useApp } from '../../context/AppContext';
 import { Button, Modal } from '../ui';
 import { buildQuoteForBilling, sendToBilling, type BillingResult } from '../../lib/billing';
+import { buildQuotePdf, loadLogo, technicianFor } from '../../lib/quotePdf';
 import { brl } from '../../lib/money';
 import type { BillingSubmission, Client, Part, ServiceOrder } from '../../types';
 
@@ -9,6 +11,7 @@ import type { BillingSubmission, Client, Part, ServiceOrder } from '../../types'
 export const QuoteBillingModal = ({
   open, onClose, order, client, parts, previous, onSent,
 }: { open: boolean; onClose: () => void; order: ServiceOrder; client?: Client; parts: Part[]; previous?: BillingSubmission; onSent: () => void }) => {
+  const { user } = useApp();
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<BillingResult | null>(null);
   const [resend, setResend] = useState(false); // fixado ao abrir: o envio em andamento não muda o título
@@ -19,8 +22,11 @@ export const QuoteBillingModal = ({
 
   const send = async () => {
     setBusy(true);
-    try { setResult(await sendToBilling({ orderId: order.id, tipo: 'orcamento', orcamento: quote })); }
-    catch (err: any) { setResult({ ok: false, error: err?.message || 'Erro inesperado.' }); }
+    try {
+      // O faturamento exige o PDF do orçamento: gerado aqui, com o mesmo conteúdo da impressão.
+      const pdf = await buildQuotePdf({ order, client, parts, technician: technicianFor(user?.email) }, await loadLogo());
+      setResult(await sendToBilling({ orderId: order.id, tipo: 'orcamento', orcamento: { ...quote, arquivo_nome: pdf.fileName, arquivo_base64: pdf.base64 } }));
+    } catch (err: any) { setResult({ ok: false, error: err?.message || 'Erro inesperado.' }); }
     finally { setBusy(false); onSent(); }
   };
 

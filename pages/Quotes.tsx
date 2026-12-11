@@ -10,6 +10,7 @@ import { NotifyClient } from '../components/workshop/NotifyClient';
 import { QuoteBillingButton } from '../components/billing/QuoteBillingButton';
 import { canSendQuote } from '../lib/billing';
 import { can } from '../lib/permissions';
+import { technicianFor } from '../lib/quotePdf';
 import { availabilityOf, pendingParts, pendingQty, reservedByPart } from '../lib/stock';
 
 const Quotes = () => {
@@ -43,24 +44,8 @@ const Quotes = () => {
   const selectedOrder = orders.find(o => o.id === selectedOrderId);
   const selectedClient = selectedOrder ? clients.find(c => c.id === selectedOrder.clientId) : null;
 
-  // Get technician data based on logged user
-  const getTechnicianData = () => {
-    if (user?.email === 'assistenciatecnica@mcistore.com.br') {
-      return {
-        name: 'Pietro de Jesus Felix',
-        email: 'assistenciatecnica@mcistore.com.br',
-        phone: '11 2365-1756'
-      };
-    }
-    // Default technician (Jonathan)
-    return {
-      name: 'Jonathan Ferreira do Nascimento',
-      email: 'jonathan@mcistore.com.br',
-      phone: '11 97762-8661'
-    };
-  };
-
-  const technicianData = getTechnicianData();
+  // Técnico responsável (rodapé do orçamento) conforme o usuário logado
+  const technicianData = technicianFor(user?.email);
 
   const handleAddItem = (partId: string) => {
     if (!selectedOrder) return;
