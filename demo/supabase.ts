@@ -23,6 +23,7 @@ const fake = createFakeSupabase({
   goods_receipts: seed.goods_receipts, goods_receipt_items: seed.goods_receipt_items,
   message_templates: [] as any[],
   order_signatures: [] as any[],
+  sla_rules: [] as any[],
 });
 
 // "Entrar como" (menu lateral): troca de pessoa/perfil para testar o que cada um vê.
@@ -560,6 +561,27 @@ Object.assign(fake.rpcHandlers, {
     return ok(T.repair_photos.filter((p) => p.order_id === o.id && p.visible_to_client && p.thumb).map((p) => ({
       caption: p.caption, at: p.created_at, step: T.repair_steps.find((s) => s.id === p.step_id)?.title ?? null, image: p.thumb,
     })));
+  },
+
+  // ----- Fase 24: prazos (SLA) -----
+  order_status_since: () => {
+    if (!['admin', 'tecnico', 'atendente'].includes(T.profiles.find((p) => p.id === me)?.role)) return ok([]);
+    return ok(T.service_orders.filter((o) => o.status !== 'Entregue').map((o) => {
+      const since = T.order_events.filter((e) => e.order_type === 'service' && e.order_id === o.id && (e.kind === 'created' || e.kind === 'status')).map((e) => e.created_at).sort().at(-1) ?? o.created_at;
+      return { order_id: o.id, status: o.status, since };
+    }));
+  },
+  save_sla_rule: ({ p_status, p_days }: any) => {
+    if (T.profiles.find((p) => p.id === me)?.role !== 'admin') return fail('Só o administrador pode editar os prazos');
+    if (p_days != null && (p_days < 1 || p_days > 90)) return fail('O prazo precisa ser de 1 a 90 dias');
+    const row = T.sla_rules.find((r) => r.status === p_status);
+    if (row) row.limit_days = p_days; else T.sla_rules.push({ status: p_status, limit_days: p_days });
+    return ok(null);
+  },
+  reset_sla_rule: ({ p_status }: any) => {
+    if (T.profiles.find((p) => p.id === me)?.role !== 'admin') return fail('Só o administrador pode editar os prazos');
+    T.sla_rules = T.sla_rules.filter((r) => r.status !== p_status);
+    return ok(null);
   },
 
   // ----- Fase 23: assinatura do cliente -----

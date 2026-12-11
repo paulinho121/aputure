@@ -34,7 +34,7 @@ describe('perfis de acesso', () => {
 
   it('só ações que o banco realmente barra são marcadas como garantidas', () => {
     const enforced = (Object.keys(PERMISSIONS) as Permission[]).filter((p) => PERMISSIONS[p].enforced).sort();
-    expect(enforced).toEqual(['bench.work', 'billing.send', 'delete', 'inventory.adjust', 'inventory.photo', 'logistics.manage', 'messages.edit', 'orders.reopen', 'shop.access', 'signature.collect', 'signature.remove', 'stock.receive', 'stock.view', 'team.manage', 'warranty.review']);
+    expect(enforced).toEqual(['bench.work', 'billing.send', 'delete', 'inventory.adjust', 'inventory.photo', 'logistics.manage', 'messages.edit', 'orders.reopen', 'shop.access', 'signature.collect', 'signature.remove', 'sla.edit', 'stock.receive', 'stock.view', 'team.manage', 'warranty.review']);
     expect(ROLES).toEqual(['admin', 'tecnico', 'atendente', 'almoxarife']); // só perfis da equipe; "cliente" não entra na gestão
   });
 

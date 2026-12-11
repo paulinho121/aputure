@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, Boxes, CheckCircle2, ClipboardCheck, DollarSign, LayoutDashboard, Package, ShoppingCart, Users, Wrench, AlertTriangle } from 'lucide-react';
+import { ArrowUpRight, Boxes, CheckCircle2, ClipboardCheck, DollarSign, LayoutDashboard, Package, ShoppingCart, Users, Wrench, AlertTriangle, Hourglass } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { OrderStatus, type ServiceOrder } from '../types';
 import Billing from '../components/dashboard/Billing';
@@ -64,7 +64,10 @@ const fmtDate = (iso: string) => {
 const OPEN_EXCLUDED: string[] = [OrderStatus.COMPLETED, OrderStatus.DELIVERED, OrderStatus.RETURN];
 
 const DashboardOverview = () => {
-  const { orders, parts, clients, purchaseOrders } = useApp();
+  const { orders, parts, clients, purchaseOrders, orderSla } = useApp();
+  const slaLevels = Object.values(orderSla);
+  const lateCount = slaLevels.filter((s) => s.level === 'late').length;
+  const warnCount = slaLevels.filter((s) => s.level === 'warn').length;
 
   const m = useMemo(() => {
     const reserved = reservedByPart(orders, purchaseOrders);
@@ -92,6 +95,22 @@ const DashboardOverview = () => {
 
   return (
     <div className="space-y-6">
+      {(lateCount > 0 || warnCount > 0) && (
+        <Link
+          to="/prazos"
+          className={cn('flex items-center gap-3 rounded-xl border px-5 py-3 text-sm transition-colors', lateCount > 0
+            ? 'border-red-200 bg-red-50 text-red-800 hover:bg-red-100 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300'
+            : 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300')}
+        >
+          <Hourglass size={18} aria-hidden />
+          <span className="flex-1">
+            <strong>{lateCount > 0 ? `${lateCount} ${lateCount === 1 ? 'OS atrasada' : 'OS atrasadas'}` : `${warnCount} ${warnCount === 1 ? 'OS vence' : 'OS vencem'} em breve`}</strong>
+            {lateCount > 0 && warnCount > 0 ? ` · ${warnCount} quase vencendo` : ''}
+            {' '}— {lateCount > 0 ? 'passaram do prazo da situação em que estão.' : 'estão perto de passar do prazo da situação em que estão.'}
+          </span>
+          <ArrowUpRight size={16} aria-hidden />
+        </Link>
+      )}
       <section aria-label="Indicadores" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi to="/bench" label="Em manutenção" value={m.active} hint="OS em andamento na bancada" icon={<Wrench size={20} />} tone="blue" />
         <Kpi to="/quotes" label="Aguardando aprovação" value={m.approval} hint="Orçamentos enviados ao cliente" icon={<ClipboardCheck size={20} />} tone="amber" />

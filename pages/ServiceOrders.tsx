@@ -22,12 +22,13 @@ import { SignaturesPanel } from '../components/signature/SignaturesPanel';
 import { SignatureModal } from '../components/signature/SignatureModal';
 import { SignaturePad, type SignaturePadHandle } from '../components/signature/SignaturePad';
 import { useOrderSignatures } from '../components/signature/useOrderSignatures';
+import { SlaBadge } from '../components/sla/SlaBadge';
 import { LabelDialog } from '../components/workshop/LabelDialog';
 import { isValidSignatureImage, signOrder } from '../lib/signatures';
 
 const ServiceOrders = () => {
   const navigate = useNavigate();
-  const { user, orders, clients, settings, addOrder, updateOrder, deleteOrder } = useApp();
+  const { user, orders, clients, settings, addOrder, updateOrder, deleteOrder, orderSla } = useApp();
   const [searchTerm, setSearchTerm] = useState('');
 
   // Modal States
@@ -472,6 +473,7 @@ const ServiceOrders = () => {
                       {order.status}
                     </span>
                     <BillingReturnBadge orderId={order.id} className="ml-1.5" />
+                    <SlaBadge sla={orderSla[order.id]} className="ml-1.5" />
                   </td>
                   <td className="p-3 md:p-4">
                     <button

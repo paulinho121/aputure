@@ -11,6 +11,8 @@ import { useSettingsState } from './state/useSettingsState';
 import { useBillingReturns } from './state/useBillingReturns';
 import { useRealtimeSync, type LiveStatus } from './state/useRealtimeSync';
 import { useNotices } from './state/useNotices';
+import { useSla } from './state/useSla';
+import type { SlaInfo, SlaRules } from '../lib/sla';
 import type { Notice, TemplateMap } from '../lib/notices';
 import { setMonitoringUser } from '../lib/monitoring';
 import type { BillingReturn } from '../lib/billing';
@@ -69,6 +71,10 @@ interface AppContextType {
   messageTemplates: TemplateMap;
   reloadNotices: () => Promise<void>;
   reloadMessageTemplates: () => Promise<void>;
+  /** Prazos (SLA): situação de cada OS em aberto que tem prazo (em dia, quase vencendo ou atrasada) e os prazos configurados. */
+  orderSla: Record<string, SlaInfo>;
+  slaRules: SlaRules;
+  reloadSlaRules: () => Promise<void>;
   /** Atualização ao vivo: conectada, reconectando ou desligada. */
   liveStatus: LiveStatus;
   /** Orçamentos devolvidos pelo faturamento para correção: id da OS -> motivo. */
@@ -116,6 +122,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   });
 
   const noticeState = useNotices(shopAccess, orders.orders);
+  const slaState = useSla(shopAccess, orders.orders);
 
   // Carrega tudo ao entrar; ao sair, apaga da memória (nada de dados de um
   // login ficarem visíveis para o seguinte).
@@ -204,6 +211,9 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     deleteOrder: orders.deleteOrder,
     reopenOrder: orders.reopenOrder,
     liveStatus,
+    orderSla: slaState.orderSla,
+    slaRules: slaState.slaRules,
+    reloadSlaRules: slaState.reloadSlaRules,
     notices: noticeState.notices,
     messageTemplates: noticeState.templates,
     reloadNotices: noticeState.reloadNotices,

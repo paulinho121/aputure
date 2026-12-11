@@ -35,6 +35,7 @@ const page = {
   AcceptInvite: () => import('./pages/AcceptInvite'),
   StockTake: () => import('./pages/StockTake'),
   Notices: () => import('./pages/Notices'),
+  Deadlines: () => import('./pages/Deadlines'),
 };
 const Dashboard = React.lazy(page.Dashboard);
 const Inventory = React.lazy(page.Inventory);
@@ -60,6 +61,7 @@ const TvBoard = React.lazy(page.TvBoard);
 const AcceptInvite = React.lazy(page.AcceptInvite);
 const StockTake = React.lazy(page.StockTake);
 const Notices = React.lazy(page.Notices);
+const Deadlines = React.lazy(page.Deadlines);
 
 /** Depois que o sistema abre, baixa em segundo plano as telas mais usadas (a troca de tela fica instantânea). */
 const PRELOAD: (keyof typeof page)[] = ['ServiceOrders', 'Bench', 'Quotes', 'Clients', 'Inventory', 'PurchaseOrders'];
@@ -159,6 +161,12 @@ const AppContent = () => {
       <Route path="/avisos" element={
         <ProtectedRoute>
           <Notices />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/prazos" element={
+        <ProtectedRoute>
+          <Deadlines />
         </ProtectedRoute>
       } />
 

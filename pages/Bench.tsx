@@ -11,6 +11,7 @@ import {
 import { OrderTimeline } from '../components/workshop/OrderTimeline';
 import { LockedOrderBanner } from '../components/workshop/LockedOrderBanner';
 import { BillingReturnBadge, BillingReturnBanner } from '../components/billing/BillingReturnBanner';
+import { SlaBadge } from '../components/sla/SlaBadge';
 import { isOrderLocked } from '../lib/orderLock';
 import { NotifyClient } from '../components/workshop/NotifyClient';
 import { BillingPanel } from '../components/billing/BillingPanel';
@@ -149,7 +150,7 @@ const StepRow = ({
 // Página
 // ---------------------------------------------------------------------------
 const Bench = () => {
-  const { user, orders, clients, parts, settings, updateOrder, confirmPartUsage, confirmAllPartUsage, unconfirmPartUsage } = useApp();
+  const { user, orders, clients, parts, settings, updateOrder, confirmPartUsage, confirmAllPartUsage, unconfirmPartUsage, orderSla } = useApp();
   const [params, setParams] = useSearchParams();
 
   const [tab, setTab] = useState<'open' | 'queue' | 'ready'>('open');
@@ -383,6 +384,7 @@ const Bench = () => {
                           : <StatusBadge status={o.status} />}
                       </div>
                       <BillingReturnBadge orderId={o.id} className="mt-2" />
+                      <SlaBadge sla={orderSla[o.id]} className="mt-2 block" />
                       {positions.has(o.id) && o.approvedAt && <p className="mt-1 text-xs text-muted">Aprovado em {fmtTime(o.approvedAt)}</p>}
                       <div className="mt-3 flex items-center gap-2">
                         {p.total > 0 ? <ProgressBar percent={p.percent} className="flex-1" /> : <span className="flex-1 text-xs text-amber-700">{stepsLoaded ? 'Sem roteiro aplicado' : '…'}</span>}

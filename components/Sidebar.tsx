@@ -2,7 +2,7 @@ import React from 'react';
 import { NavLink } from 'react-router-dom';
 import {
   LayoutDashboard, Package, Users, Wrench, FileText, BarChart3, Database,
-  ShoppingCart, Cloud, LogOut, Sun, Moon, Monitor, ClipboardCheck, UserCog, ShieldCheck, PackageSearch, PackagePlus, Truck, BellRing,
+  ShoppingCart, Cloud, LogOut, Sun, Moon, Monitor, ClipboardCheck, UserCog, ShieldCheck, PackageSearch, PackagePlus, Truck, BellRing, Hourglass,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { cn } from '../lib/cn';
@@ -19,6 +19,7 @@ const groups: { label: string; items: NavItem[] }[] = [
       { to: '/orders', icon: Wrench, label: 'Ordens de Serviço', permission: 'shop.access' },
       { to: '/bench', icon: ClipboardCheck, label: 'Bancada', permission: 'shop.access' },
       { to: '/avisos', icon: BellRing, label: 'Avisos', permission: 'shop.access' },
+      { to: '/prazos', icon: Hourglass, label: 'Prazos', permission: 'shop.access' },
       { to: '/quotes', icon: FileText, label: 'Orçamentos', permission: 'shop.access' },
       { to: '/clients', icon: Users, label: 'Clientes', permission: 'shop.access' },
       { to: '/warranty', icon: ShieldCheck, label: 'Garantias', permission: 'shop.access' },
@@ -55,7 +56,8 @@ const initials = (name?: string, email?: string) =>
 
 /** Conteúdo da barra lateral; usado fixo no desktop e dentro da gaveta no celular. */
 const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => {
-  const { user, logout, liveStatus, notices } = useApp();
+  const { user, logout, liveStatus, notices, orderSla } = useApp();
+  const lateCount = Object.values(orderSla).filter((s) => s.level === 'late').length;
   const pendingNotices = notices.filter((n) => !n.notified).length;
   const { choice, set } = useTheme();
 
@@ -100,6 +102,14 @@ const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => {
                         )}
                         <Icon size={18} aria-hidden />
                         <span className="flex-1">{label}</span>
+                        {to === '/prazos' && lateCount > 0 && (
+                          <span
+                            aria-label={`${lateCount} OS atrasadas`}
+                            className="min-w-[20px] rounded-full bg-red-500 px-1.5 py-0.5 text-center text-[11px] font-bold leading-none text-white"
+                          >
+                            {lateCount > 99 ? '99+' : lateCount}
+                          </span>
+                        )}
                         {to === '/avisos' && pendingNotices > 0 && (
                           <span
                             aria-label={`${pendingNotices} avisos pendentes`}
