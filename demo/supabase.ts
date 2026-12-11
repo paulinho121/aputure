@@ -387,8 +387,9 @@ Object.assign(fake.rpcHandlers, {
       if (!approved) return fail('Só é possível enviar o orçamento ao faturamento depois que o cliente aprovar');
       const prev = T.billing_submissions.find((s) => s.external_id === a.p_external_id);
       if (prev) {
-        Object.assign(prev, { amount: a.p_amount, sent_at: stamp(), sent_by_name: ACTOR, revisions: (prev.revisions ?? 1) + 1 });
-        log('service', a.p_order_id, 'billing', `Orçamento atualizado no faturamento (revisão ${prev.revisions})`);
+        const wasReturned = !!prev.returned_at;
+        Object.assign(prev, { amount: a.p_amount, sent_at: stamp(), sent_by_name: ACTOR, revisions: (prev.revisions ?? 1) + 1, returned_at: null, return_reason: null });
+        log('service', a.p_order_id, 'billing', wasReturned ? `Orçamento corrigido e reenviado ao faturamento (revisão ${prev.revisions})` : `Orçamento atualizado no faturamento (revisão ${prev.revisions})`);
         return ok(null);
       }
       T.billing_submissions.push({ id: `bs-${seq++}`, order_id: a.p_order_id, tipo: 'orcamento', external_id: a.p_external_id, numero: null, amount: a.p_amount, duplicate: false, revisions: 1, note: null, sent_by_name: ACTOR, sent_at: stamp() });
@@ -403,6 +404,17 @@ Object.assign(fake.rpcHandlers, {
       });
       log('service', a.p_order_id, 'billing', `${a.p_tipo === 'nfe_pecas' ? 'NF-e de peças' : 'NFS-e de serviço'}${a.p_numero ? ' nº ' + a.p_numero : ''}${a.p_duplicate ? ' (já constava no faturamento)' : ' enviada ao faturamento'}`);
     }
+    return ok(null);
+  },
+  record_billing_return: (a: any) => {
+    if (!['admin', 'tecnico', 'atendente'].includes(T.profiles.find((p) => p.id === me)?.role)) return fail('Não autorizado');
+    const sub = T.billing_submissions.find((s) => s.external_id === a.p_external_id && s.tipo === 'orcamento');
+    if (!sub) return fail('Este orçamento não foi enviado ao faturamento por este sistema');
+    if (sub.nf_at) return ok(null);
+    const reason = String(a.p_reason ?? '').trim().slice(0, 500) || 'Sem motivo informado';
+    if (sub.returned_at && sub.return_reason === reason) return ok(null);
+    Object.assign(sub, { returned_at: sub.returned_at ?? stamp(), return_reason: reason });
+    log('service', sub.order_id, 'billing', `Orçamento devolvido pelo faturamento para correção: ${reason}`);
     return ok(null);
   },
   reopen_service_order: (a: any) => {

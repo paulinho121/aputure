@@ -13,6 +13,7 @@ import { can } from '../lib/permissions';
 import { technicianFor } from '../lib/quotePdf';
 import { isOrderLocked } from '../lib/orderLock';
 import { LockedOrderBanner } from '../components/workshop/LockedOrderBanner';
+import { BillingReturnBadge, BillingReturnBanner } from '../components/billing/BillingReturnBanner';
 import { availabilityOf, pendingParts, pendingQty, reservedByPart } from '../lib/stock';
 
 const Quotes = () => {
@@ -757,6 +758,7 @@ const Quotes = () => {
                 </Card>
 
                 {locked && <LockedOrderBanner order={selectedOrder} />}
+                <BillingReturnBanner orderId={selectedOrder.id} />
 
                 {/* Os campos abaixo ficam travados (fieldset disabled) quando a OS já foi entregue. */}
                 <fieldset disabled={locked} className="m-0 min-w-0 space-y-4 border-0 p-0">

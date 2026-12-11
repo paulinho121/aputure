@@ -129,6 +129,9 @@ export interface BillingSubmission {
   /** Orçamento: NF emitida pelo faturamento (XML arquivado aqui). */
   nfNumero?: string;
   nfAt?: string;
+  /** Orçamento: o faturista devolveu para correção (limpa ao reenviar). */
+  returnedAt?: string;
+  returnReason?: string;
   sentByName?: string;
   sentAt: string;
 }

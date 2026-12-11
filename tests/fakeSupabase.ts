@@ -98,6 +98,7 @@ export function createFakeSupabase(seed: Record<string, Row[]> = {}) {
       lte: (c: string, v: any) => { filters.push([c, 'lte', v]); return b; },
       order: (c: string, o?: { ascending?: boolean }) => { orders.push([c, o?.ascending !== false]); return b; },
       range: (f: number, t: number) => { range = [f, t]; return b; },
+      limit: (n: number) => { range = [0, n - 1]; return b; },
       maybeSingle: () => { single = 'maybe'; return b; },
       single: () => { single = 'single'; return b; },
       then: (resolve: any, reject: any) => Promise.resolve(run()).then(resolve, reject),

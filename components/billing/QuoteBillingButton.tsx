@@ -15,7 +15,7 @@ import type { BillingSubmission, Client, ServiceOrder } from '../../types';
 export const QuoteBillingButton = ({
   order, client, beforeOpen, className,
 }: { order: ServiceOrder; client?: Client; beforeOpen?: () => Promise<boolean>; className?: string }) => {
-  const { user, parts } = useApp();
+  const { user, parts, reloadBillingReturns } = useApp();
   const [previous, setPrevious] = useState<BillingSubmission | undefined>();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -41,7 +41,7 @@ export const QuoteBillingButton = ({
       <Button variant={previous ? 'secondary' : 'primary'} icon={<Landmark size={16} />} onClick={start} loading={busy} className={className}>
         {previous ? 'Reenviar p/ faturamento' : 'Enviar p/ faturamento'}
       </Button>
-      <QuoteBillingModal open={open} onClose={() => setOpen(false)} order={order} client={client} parts={parts} previous={previous} onSent={load} />
+      <QuoteBillingModal open={open} onClose={() => setOpen(false)} order={order} client={client} parts={parts} previous={previous} onSent={() => { void load(); void reloadBillingReturns(); }} />
     </>
   );
 };

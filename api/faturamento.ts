@@ -106,8 +106,17 @@ export function consultTarget(raw: unknown): { idExterno: string; orderId: strin
 }
 
 /** Traduz a resposta da consulta do XML. 404 "anexado: false" = ainda sem XML (tentar depois), não é erro. */
+const RETURNED = /^devolvid[oa]$/i;
+/** Motivo da devolução: aceita os nomes mais prováveis do lado do faturamento. */
+const returnReasonOf = (j: any): string =>
+  String(j?.motivo ?? j?.motivo_devolucao ?? j?.motivoDevolucao ?? j?.observacao_devolucao ?? j?.mensagem ?? '').trim().slice(0, 500);
+
 export function interpretConsult(status: number, json: any, idExterno: string): { http: number; body: Record<string, unknown> } {
   const msg = typeof json?.error === 'string' ? json.error : '';
+  // Devolvido pelo faturista para correção (200 ou 404 "sem XML", o que importa é o status).
+  if ((status === 200 || status === 404) && typeof json?.status === 'string' && RETURNED.test(json.status.trim())) {
+    return { http: 200, body: { ok: true, found: false, returned: true, returnReason: returnReasonOf(json) || undefined, faturamentoStatus: 'devolvido' } };
+  }
   if (status === 200 && json?.ok) {
     const b64 = typeof json.xml_base64 === 'string' ? json.xml_base64.replace(/^data:[^,]*;base64,/i, '').replace(/\s+/g, '') : '';
     const faturamentoStatus = typeof json.status === 'string' ? json.status.slice(0, 40) : undefined;

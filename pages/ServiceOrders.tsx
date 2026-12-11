@@ -11,6 +11,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { toast, confirmAction, ModalShell } from '../components/ui';
 import { OrderTimeline } from '../components/workshop/OrderTimeline';
 import { LockedOrderBanner } from '../components/workshop/LockedOrderBanner';
+import { BillingReturnBadge, BillingReturnBanner } from '../components/billing/BillingReturnBanner';
 import { isOrderLocked } from '../lib/orderLock';
 import { WarrantyHint } from '../components/warranty/WarrantyHint';
 import { NotifyClient } from '../components/workshop/NotifyClient';
@@ -418,6 +419,7 @@ const ServiceOrders = () => {
                       }`}>
                       {order.status}
                     </span>
+                    <BillingReturnBadge orderId={order.id} className="ml-1.5" />
                   </td>
                   <td className="p-3 md:p-4">
                     <button
@@ -601,6 +603,7 @@ const ServiceOrders = () => {
 
               <div className="p-6 space-y-6 max-h-[70vh] overflow-y-auto">
                 {locked && <LockedOrderBanner order={selectedOrder} />}
+                <BillingReturnBanner orderId={selectedOrder.id} link />
                 {/* Status Control */}
                 <div className="bg-brand-50 p-4 rounded-xl border border-brand-100">
                   <label className="block text-sm font-bold text-brand-900 mb-2">Status Atual</label>

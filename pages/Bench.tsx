@@ -10,6 +10,7 @@ import {
 } from '../components/ui';
 import { OrderTimeline } from '../components/workshop/OrderTimeline';
 import { LockedOrderBanner } from '../components/workshop/LockedOrderBanner';
+import { BillingReturnBadge, BillingReturnBanner } from '../components/billing/BillingReturnBanner';
 import { isOrderLocked } from '../lib/orderLock';
 import { NotifyClient } from '../components/workshop/NotifyClient';
 import { BillingPanel } from '../components/billing/BillingPanel';
@@ -381,6 +382,7 @@ const Bench = () => {
                           ? <span className="shrink-0 rounded-full bg-sky-100 px-2.5 py-0.5 text-xs font-bold tabular-nums text-sky-800" title="Posição na fila de manutenção (ordem de aprovação)">{positions.get(o.id)}º na fila</span>
                           : <StatusBadge status={o.status} />}
                       </div>
+                      <BillingReturnBadge orderId={o.id} className="mt-2" />
                       {positions.has(o.id) && o.approvedAt && <p className="mt-1 text-xs text-muted">Aprovado em {fmtTime(o.approvedAt)}</p>}
                       <div className="mt-3 flex items-center gap-2">
                         {p.total > 0 ? <ProgressBar percent={p.percent} className="flex-1" /> : <span className="flex-1 text-xs text-amber-700">{stepsLoaded ? 'Sem roteiro aplicado' : '…'}</span>}
@@ -428,6 +430,7 @@ const Bench = () => {
               </Card>
 
               {locked && <LockedOrderBanner order={order as ServiceOrder} />}
+              <BillingReturnBanner orderId={order.id} link />
 
               {user && order.status !== OrderStatus.DELIVERED && (
                 <WorkTimer orderId={order.id} userId={user.id} canWork={canWork} onChanged={() => setTimelineKey((k) => k + 1)} />

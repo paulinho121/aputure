@@ -8,6 +8,8 @@ import { useInventoryState, QuantityUpdate } from './state/useInventoryState';
 import { useClientsState } from './state/useClientsState';
 import { useOrdersState } from './state/useOrdersState';
 import { useSettingsState } from './state/useSettingsState';
+import { useBillingReturns } from './state/useBillingReturns';
+import type { BillingReturn } from '../lib/billing';
 
 /**
  * O estado do sistema vive em hooks por domínio (context/state/*); este arquivo
@@ -58,6 +60,9 @@ interface AppContextType {
   deleteOrder: (orderId: string) => Promise<void>;
   /** OS entregue é somente leitura; só o administrador reabre (com motivo). */
   reopenOrder: (orderId: string, reason: string) => Promise<boolean>;
+  /** Orçamentos devolvidos pelo faturamento para correção: id da OS -> motivo. */
+  billingReturns: Record<string, BillingReturn>;
+  reloadBillingReturns: () => Promise<void>;
   /** Bancada: confirma que a peça foi usada (baixa do estoque). */
   confirmPartUsage: (orderId: string, partId: string, qty: number) => Promise<boolean>;
   confirmAllPartUsage: (orderId: string) => Promise<boolean>;
@@ -84,6 +89,8 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
 
   const userId = auth.user?.id;
   const isStaff = auth.profileReady && isStaffRole(auth.user?.role);
+  // Orçamentos devolvidos pelo faturamento (selo para o técnico): só quem opera a oficina e envia ao faturamento.
+  const billing = useBillingReturns(isStaff && can(auth.user, 'shop.access') && can(auth.user, 'billing.send'));
 
   // Carrega tudo ao entrar; ao sair, apaga da memória (nada de dados de um
   // login ficarem visíveis para o seguinte).
@@ -170,6 +177,8 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     updateOrder: orders.updateOrder,
     deleteOrder: orders.deleteOrder,
     reopenOrder: orders.reopenOrder,
+    billingReturns: billing.returns,
+    reloadBillingReturns: billing.reload,
     confirmPartUsage: orders.confirmPartUsage,
     confirmAllPartUsage: orders.confirmAllPartUsage,
     unconfirmPartUsage: orders.unconfirmPartUsage,

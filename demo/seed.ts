@@ -323,5 +323,7 @@ export const pickup_events = [
 
 // ---------- Faturamento: notas já enviadas ----------
 export const billing_submissions = [
+  // orçamento já enviado: o faturamento de mentira (vite.config) o devolve para correção na consulta
+  { id: 'bs2', order_id: 'OS-2026-0004', tipo: 'orcamento', external_id: 'OS-2026-0004-ORC', numero: null, amount: 1110, duplicate: false, revisions: 1, note: null, sent_by_name: 'ana@mci.example', sent_at: ago(0.5), nf_at: null, returned_at: null, return_reason: null },
   { id: 'bs1', order_id: 'OS-2026-0009', tipo: 'nfse_servico', external_id: 'OS-2026-0009-NFSE-345', numero: '345', amount: 0, duplicate: false, note: null, sent_by_name: 'ana@mci.example', sent_at: ago(1) },
 ];

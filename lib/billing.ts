@@ -84,6 +84,9 @@ export interface BillingResult {
   /** Consulta da NF: o faturamento já anexou o XML (found) ou ainda não (pending). */
   found?: boolean;
   pending?: boolean;
+  /** O faturista devolveu o orçamento para correção (com o motivo). */
+  returned?: boolean;
+  returnReason?: string;
   nfNumero?: string;
   xmlNome?: string;
   xmlBase64?: string;
@@ -147,12 +150,44 @@ export interface NfFile { externalId: string; numero?: string; xmlName: string; 
 export async function checkQuoteNf(orderId: string): Promise<BillingResult> {
   const externalId = `${orderId}-ORC`;
   const result = await callApi('GET', undefined, `?id_externo=${encodeURIComponent(externalId)}`);
+  // Devolvido pelo faturista: marca a OS (com o motivo) para o técnico corrigir e reenviar.
+  if (result.ok && result.returned) {
+    const { error } = await supabase.rpc('record_billing_return', { p_external_id: externalId, p_reason: result.returnReason ?? null });
+    if (error) return { ok: false, error: `O orçamento foi devolvido pelo faturamento, mas não consegui marcar aqui: ${error.message}` };
+    return result;
+  }
   if (!result.ok || !result.found || !result.xmlBase64) return result;
   const { error } = await supabase.rpc('record_billing_nf', {
     p_external_id: externalId, p_numero: result.nfNumero ?? null, p_xml_name: result.xmlNome ?? `${externalId}.xml`, p_xml_base64: result.xmlBase64,
   });
   if (error) return { ok: false, error: `A NF está no faturamento, mas não consegui arquivar aqui: ${error.message}` };
   return { ...result, xmlBase64: undefined }; // o XML já está guardado; não precisa circular na tela
+}
+
+/** OS com orçamento devolvido para correção (para o selo nas listas): id da OS -> motivo. */
+export interface BillingReturn { reason: string; at: string }
+export const fetchBillingReturns = async (): Promise<Record<string, BillingReturn>> => {
+  const { data, error } = await supabase.from('billing_submissions').select('order_id, return_reason, returned_at').eq('tipo', 'orcamento');
+  if (error) throw new Error(error.message);
+  return Object.fromEntries((data ?? []).filter((r: any) => r.returned_at).map((r: any) => [r.order_id, { reason: r.return_reason ?? 'Sem motivo informado', at: r.returned_at }]));
+};
+
+/** Máximo de orçamentos consultados por rodada (cada um é uma chamada ao faturamento). */
+export const SYNC_BATCH = 20;
+
+/**
+ * Consulta o faturamento sobre os orçamentos enviados e ainda sem NF: marca os devolvidos para correção e arquiva
+ * o XML dos já faturados. Silencioso (falha de rede não incomoda). Devolve quantos mudaram.
+ */
+export async function syncPendingQuotes(): Promise<number> {
+  const { data, error } = await supabase.from('billing_submissions').select('order_id')
+    .eq('tipo', 'orcamento').is('nf_at', null).is('returned_at', null).order('sent_at', { ascending: false }).limit(SYNC_BATCH);
+  if (error || !data?.length) return 0;
+  let changed = 0;
+  for (const row of data as { order_id: string }[]) {
+    try { const r = await checkQuoteNf(row.order_id); if (r.ok && (r.returned || r.found)) changed++; } catch { /* segue para o próximo */ }
+  }
+  return changed;
 }
 
 export const fetchNfFile = async (externalId: string): Promise<NfFile | null> => {
@@ -173,7 +208,7 @@ export const downloadNfXml = (file: NfFile) => {
 // ---------- Registro por OS ----------
 export const submissionFromRow = (r: any): BillingSubmission => ({
   id: r.id, orderId: r.order_id, tipo: r.tipo, externalId: r.external_id, numero: r.numero ?? undefined,
-  amount: r.amount == null ? undefined : Number(r.amount), duplicate: !!r.duplicate, revisions: r.revisions ?? undefined, nfNumero: r.nf_numero ?? undefined, nfAt: r.nf_at ?? undefined,
+  amount: r.amount == null ? undefined : Number(r.amount), duplicate: !!r.duplicate, revisions: r.revisions ?? undefined, nfNumero: r.nf_numero ?? undefined, nfAt: r.nf_at ?? undefined, returnedAt: r.returned_at ?? undefined, returnReason: r.return_reason ?? undefined,
   sentByName: r.sent_by_name ?? undefined, sentAt: r.sent_at,
 });
 

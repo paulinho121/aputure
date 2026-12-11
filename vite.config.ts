@@ -32,6 +32,8 @@ const demoBilling = (mode: string): Plugin => ({
         forward: async (method, _url, _secret, body: any) => {
           if (method === 'GET' && _url.includes('id_externo=')) {
             const id = new URL(_url).searchParams.get('id_externo')!;
+            // Demo: o faturista devolveu este orçamento (até ser reenviado) para correção.
+            if (id === 'OS-2026-0004-ORC' && !seen.has(id)) return { status: 200, json: { ok: true, id_externo: id, status: 'devolvido', motivo: 'Faltou o CNPJ do cliente e o valor do frete está divergente.' } };
             if (!seen.has(id)) return { status: 404, json: { error: 'Orçamento não encontrado.' } };
             // Demo: a 1ª consulta ainda não tem XML; a 2ª já tem (faturista emitiu a NF).
             const n = (asked.get(id) ?? 0) + 1; asked.set(id, n);
