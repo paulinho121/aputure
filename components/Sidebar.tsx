@@ -54,7 +54,7 @@ const initials = (name?: string, email?: string) =>
 
 /** Conteúdo da barra lateral; usado fixo no desktop e dentro da gaveta no celular. */
 const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => {
-  const { user, logout } = useApp();
+  const { user, logout, liveStatus } = useApp();
   const { choice, set } = useTheme();
 
   return (
@@ -162,6 +162,16 @@ const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => {
             <p className="truncate text-sm font-medium text-white">{user?.name || 'Técnico'}</p>
             <p className="truncate text-xs text-slate-400">{user?.email}</p>
             {user && <p className="truncate text-[11px] font-medium text-brand-300">{ROLE_LABEL[user.role]}</p>}
+            {liveStatus !== 'off' && (
+              <p
+                role="status"
+                title={liveStatus === 'live' ? 'Conectado: as alterações de outras pessoas aparecem na hora.' : 'Sem conexão ao vivo. O sistema confere as alterações a cada 30 segundos até voltar.'}
+                className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-400"
+              >
+                <span className={cn('h-1.5 w-1.5 rounded-full', liveStatus === 'live' ? 'bg-emerald-400' : 'animate-pulse bg-amber-400')} aria-hidden />
+                {liveStatus === 'live' ? 'Ao vivo' : liveStatus === 'connecting' ? 'Conectando…' : 'Reconectando…'}
+              </p>
+            )}
           </div>
           <button
             onClick={() => {

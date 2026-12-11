@@ -842,3 +842,8 @@ const bucket = () => ({
 });
 
 export const supabase = Object.assign(fake.client, { storage: { from: bucket } });
+
+// Só no demo: permite simular uma alteração feita por outra pessoa (no console: __demoLive('service_orders', { id: 'OS-2026-0004' })).
+(globalThis as any).__demoLive = (table: string, row: Record<string, unknown>, eventType = 'UPDATE') =>
+  fake.emitRealtime(table, { eventType: eventType as 'UPDATE', new: eventType === 'DELETE' ? undefined : row, old: eventType === 'DELETE' ? row : undefined });
+(globalThis as any).__demoTables = fake.tables;

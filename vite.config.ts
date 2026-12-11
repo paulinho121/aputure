@@ -67,6 +67,19 @@ export default defineConfig(({ mode }) => ({
   // Versão publicada (para o monitoramento dizer em qual publicação o erro apareceu).
   define: { __APP_RELEASE__: JSON.stringify((process.env.VERCEL_GIT_COMMIT_SHA ?? 'local').slice(0, 7)) },
   plugins: [demoSupabase(mode), demoBilling(mode), react()],
+  build: {
+    rollupOptions: {
+      output: {
+        // Bibliotecas que quase nunca mudam ficam em arquivos próprios: o navegador as guarda entre publicações.
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined;
+          if (/node_modules\/(react|react-dom|react-router|react-router-dom|scheduler)\//.test(id)) return 'vendor-react';
+          if (id.includes('@supabase')) return 'vendor-supabase';
+          return undefined;
+        },
+      },
+    },
+  },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, '.'),

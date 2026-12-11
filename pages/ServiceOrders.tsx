@@ -42,12 +42,15 @@ const ServiceOrders = () => {
   const [showHistory, setShowHistory] = useState(false);
   const [historyKey, setHistoryKey] = useState(0);
   useEffect(() => { setShowHistory(false); setNotifyOpen(false); }, [selectedOrder?.id]);
-  // OS entregue é somente leitura; se o administrador reabrir, a janela aberta passa a mostrar a OS já destravada.
+  // A janela aberta acompanha a OS ao vivo (outra pessoa mudou o status, o administrador reabriu a OS entregue...).
+  // Durante a edição não mexe: o que a pessoa está digitando não pode ser trocado por baixo dela.
   useEffect(() => {
-    if (!selectedOrder || !isOrderLocked(selectedOrder)) return;
-    const live = orders.find((o) => o.id === selectedOrder.id);
-    if (live && !isOrderLocked(live)) setSelectedOrder(live);
-  }, [orders, selectedOrder]);
+    setSelectedOrder((cur) => {
+      if (!cur || isEditing) return cur;
+      return orders.find((o) => o.id === cur.id) ?? cur;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orders]);
   const locked = isOrderLocked(selectedOrder);
 
   // New Order State

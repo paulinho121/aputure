@@ -106,7 +106,26 @@ export function createFakeSupabase(seed: Record<string, Row[]> = {}) {
     return b;
   }
 
+  // Tempo real (Supabase Realtime) de mentira: os testes disparam eventos com emitRealtime().
+  type Chan = { name: string; handlers: { table: string; cb: (p: any) => void }[]; status?: (s: string) => void; on: (...a: any[]) => Chan; subscribe: (cb?: (s: string) => void) => Chan; unsubscribe: () => void };
+  const channels: Chan[] = [];
+  const channel = (name: string): Chan => {
+    const ch: Chan = {
+      name, handlers: [],
+      on: (_type: string, filter: { table: string }, cb: (p: any) => void) => { ch.handlers.push({ table: filter.table, cb }); return ch; },
+      subscribe: (cb?: (s: string) => void) => { ch.status = cb; channels.push(ch); queueMicrotask(() => cb?.('SUBSCRIBED')); return ch; },
+      unsubscribe: () => { const i = channels.indexOf(ch); if (i >= 0) channels.splice(i, 1); },
+    };
+    return ch;
+  };
+  const emitRealtime = (table: string, payload: { eventType: 'INSERT' | 'UPDATE' | 'DELETE'; new?: any; old?: any }) => {
+    for (const ch of [...channels]) for (const h of ch.handlers) if (h.table === table) h.cb(payload);
+  };
+  const setRealtimeStatus = (s: string) => { for (const ch of [...channels]) ch.status?.(s); };
+
   const client = {
+    channel,
+    removeChannel: async (ch: Chan) => { ch.unsubscribe(); return 'ok'; },
     from: builder,
     rpc: (name: string, args: any) => {
       rpcCalls.push({ name, args });
@@ -139,7 +158,7 @@ export function createFakeSupabase(seed: Record<string, Row[]> = {}) {
   };
 
   return {
-    client, tables, calls, rpcCalls, rpcHandlers,
+    client, tables, calls, rpcCalls, rpcHandlers, channels, emitRealtime, setRealtimeStatus,
     onWrite: (h: WriteHook) => { writeHooks.push(h); },
     failOn: (f: (typeof failures)[number]) => failures.push(f),
     signedInAs: (email = 'a@b.c', name = 'Técnico', id = 'u1') => { session = { access_token: 'demo-token', user: { id, email, user_metadata: { name } } }; },

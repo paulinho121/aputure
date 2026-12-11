@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Upload, FileSpreadsheet, CheckCircle, Loader2, AlertCircle } from 'lucide-react';
-import { read, utils } from 'xlsx';
+import { readSpreadsheet } from '../../lib/spreadsheet';
 import { useApp } from '../../context/AppContext';
 import { Brand } from '../../types';
 import { toast } from '../../components/ui';
@@ -282,14 +282,9 @@ const InventoryMaintenance: React.FC<InventoryMaintenanceProps> = ({ onUpdate })
         setProcessing(true);
         setLogs(prev => [`Lendo arquivo: ${file.name}...`, ...prev]);
 
-        const reader = new FileReader();
-        reader.onload = async (e) => {
+        {
             try {
-                const data = e.target?.result;
-                const workbook = read(data, { type: 'binary' });
-                const sheetName = workbook.SheetNames[0];
-                const sheet = workbook.Sheets[sheetName];
-                const jsonData = utils.sheet_to_json(sheet);
+                const jsonData = await readSpreadsheet(file);
 
                 const brand = brands.find(b => b.id === selectedBrandId);
                 setLogs(prev => [`Arquivo lido. Processando ${jsonData.length} itens para a marca ${brand?.name}...`, ...prev]);
@@ -330,8 +325,7 @@ const InventoryMaintenance: React.FC<InventoryMaintenanceProps> = ({ onUpdate })
             } finally {
                 setProcessing(false);
             }
-        };
-        reader.readAsBinaryString(file);
+        }
     };
 
     const handleBulkTextInsert = async () => {
@@ -465,7 +459,7 @@ const InventoryMaintenance: React.FC<InventoryMaintenanceProps> = ({ onUpdate })
                             type="file"
                             ref={fileInputRef}
                             className="hidden"
-                            accept={importType === 'xml' ? '.xml' : importType === 'pdf' ? '.pdf' : '.csv, .xlsx, .xls'}
+                            accept={importType === 'xml' ? '.xml' : importType === 'pdf' ? '.pdf' : '.csv, .xlsx'}
                             onChange={(e) => {
                                 if (e.target.files && e.target.files.length > 0) {
                                     handleDrop({

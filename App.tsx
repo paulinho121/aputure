@@ -1,38 +1,80 @@
-import React, { Suspense } from 'react';
+import React, { Suspense, useEffect } from 'react';
 import { HashRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AppProvider, useApp } from './context/AppContext';
 import AppShell from './components/AppShell';
 import Login from './pages/Login';
-import Dashboard from './pages/Dashboard';
-import Inventory from './pages/Inventory';
-import Clients from './pages/Clients';
-import ServiceOrders from './pages/ServiceOrders';
-import Bench from './pages/Bench';
-import Quotes from './pages/Quotes';
-import Reports from './pages/Reports';
-import Maintenance from './pages/Maintenance';
-import PurchaseOrders from './pages/PurchaseOrders';
-import Cloud from './pages/Cloud';
-import Tracking from './pages/Tracking';
-import Team from './pages/Team';
-import Registrations from './pages/Registrations';
-import PartRequests from './pages/PartRequests';
-import Receiving from './pages/Receiving';
-import Warranty from './pages/Warranty';
-import CustomerAuth from './pages/CustomerAuth';
-import MyProducts from './pages/MyProducts';
-import MyPickups from './pages/MyPickups';
-import Logistics from './pages/Logistics';
-import TvBoard from './pages/TvBoard';
-import AcceptInvite from './pages/AcceptInvite';
-import StockTake from './pages/StockTake';
 import { SetNewPassword } from './components/warranty/SetNewPassword';
 import { Loader2, ShieldAlert } from 'lucide-react';
 import { can, isStaffRole, type Permission } from './lib/permissions';
 import { Toaster, ConfirmHost } from './components/ui';
 
+// Cada tela é um arquivo à parte, baixado só quando alguém abre: a primeira tela carrega bem menos.
+const page = {
+  Dashboard: () => import('./pages/Dashboard'),
+  Inventory: () => import('./pages/Inventory'),
+  Clients: () => import('./pages/Clients'),
+  ServiceOrders: () => import('./pages/ServiceOrders'),
+  Bench: () => import('./pages/Bench'),
+  Quotes: () => import('./pages/Quotes'),
+  Reports: () => import('./pages/Reports'),
+  Maintenance: () => import('./pages/Maintenance'),
+  PurchaseOrders: () => import('./pages/PurchaseOrders'),
+  Cloud: () => import('./pages/Cloud'),
+  Tracking: () => import('./pages/Tracking'),
+  Team: () => import('./pages/Team'),
+  Registrations: () => import('./pages/Registrations'),
+  PartRequests: () => import('./pages/PartRequests'),
+  Receiving: () => import('./pages/Receiving'),
+  Warranty: () => import('./pages/Warranty'),
+  CustomerAuth: () => import('./pages/CustomerAuth'),
+  MyProducts: () => import('./pages/MyProducts'),
+  MyPickups: () => import('./pages/MyPickups'),
+  Logistics: () => import('./pages/Logistics'),
+  TvBoard: () => import('./pages/TvBoard'),
+  AcceptInvite: () => import('./pages/AcceptInvite'),
+  StockTake: () => import('./pages/StockTake'),
+};
+const Dashboard = React.lazy(page.Dashboard);
+const Inventory = React.lazy(page.Inventory);
+const Clients = React.lazy(page.Clients);
+const ServiceOrders = React.lazy(page.ServiceOrders);
+const Bench = React.lazy(page.Bench);
+const Quotes = React.lazy(page.Quotes);
+const Reports = React.lazy(page.Reports);
+const Maintenance = React.lazy(page.Maintenance);
+const PurchaseOrders = React.lazy(page.PurchaseOrders);
+const Cloud = React.lazy(page.Cloud);
+const Tracking = React.lazy(page.Tracking);
+const Team = React.lazy(page.Team);
+const Registrations = React.lazy(page.Registrations);
+const PartRequests = React.lazy(page.PartRequests);
+const Receiving = React.lazy(page.Receiving);
+const Warranty = React.lazy(page.Warranty);
+const CustomerAuth = React.lazy(page.CustomerAuth);
+const MyProducts = React.lazy(page.MyProducts);
+const MyPickups = React.lazy(page.MyPickups);
+const Logistics = React.lazy(page.Logistics);
+const TvBoard = React.lazy(page.TvBoard);
+const AcceptInvite = React.lazy(page.AcceptInvite);
+const StockTake = React.lazy(page.StockTake);
+
+/** Depois que o sistema abre, baixa em segundo plano as telas mais usadas (a troca de tela fica instantânea). */
+const PRELOAD: (keyof typeof page)[] = ['ServiceOrders', 'Bench', 'Quotes', 'Clients', 'Inventory', 'PurchaseOrders'];
+const preloadPages = () => {
+  const conn = (navigator as any).connection;
+  if (conn?.saveData) return;
+  const idle: (cb: () => void) => void = (window as any).requestIdleCallback ?? ((cb) => window.setTimeout(cb, 1500));
+  PRELOAD.forEach((k, i) => idle(() => { window.setTimeout(() => { void page[k](); }, i * 400); }));
+};
+
 // Galeria do sistema de design: existe só em desenvolvimento e não entra no build.
 const DesignKit = import.meta.env.DEV ? React.lazy(() => import('./pages/DesignKit')) : null;
+
+const PageLoading = () => (
+  <div className="flex min-h-[40vh] items-center justify-center" role="status" aria-label="Carregando">
+    <Loader2 className="animate-spin text-brand-600" size={26} />
+  </div>
+);
 
 const SessionLoading = () => (
   <div className="flex min-h-screen items-center justify-center bg-canvas" role="status" aria-label="Carregando">
@@ -60,7 +102,7 @@ const ProtectedRoute = ({ children, permission = 'shop.access' }: { children: Re
   // O perfil decide para onde a pessoa vai (evita piscar telas da equipe para quem é cliente).
   if (!profileReady) return <SessionLoading />;
   if (!isStaffRole(user.role)) return <Navigate to="/minha-conta" replace />;
-  return <AppShell>{!can(user, permission) ? <NoAccess /> : children}</AppShell>;
+  return <AppShell>{!can(user, permission) ? <NoAccess /> : <Suspense fallback={<PageLoading />}>{children}</Suspense>}</AppShell>;
 };
 
 /** Início: o almoxarife cai direto no estoque; os demais, no painel. */
@@ -71,11 +113,15 @@ const Home = () => {
 };
 
 const AppContent = () => {
-  const { user, authLoading, passwordRecovery } = useApp();
+  const { user, authLoading, passwordRecovery, profileReady } = useApp();
+
+  const staffReady = !!user && profileReady && isStaffRole(user.role);
+  useEffect(() => { if (staffReady) preloadPages(); }, [staffReady]);
 
   if (passwordRecovery && user) return <SetNewPassword />;
 
   return (
+    <Suspense fallback={<SessionLoading />}>
     <Routes>
       <Route path="/login" element={authLoading ? <SessionLoading /> : user ? <Navigate to="/" /> : <Login />} />
       <Route path="/tracking/:osId" element={<Tracking />} />
@@ -182,6 +228,7 @@ const AppContent = () => {
       } />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </Suspense>
   );
 };
 

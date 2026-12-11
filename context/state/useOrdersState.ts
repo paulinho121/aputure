@@ -80,7 +80,10 @@ export function useOrdersState({ parts, fetchParts }: { parts: Part[]; fetchPart
       supabase.from('service_order_items').select('*').eq('service_order_id', id),
     ]);
     if (error || itemsError) throw error || itemsError;
-    if (row) setOrders((prev) => upsert(prev, orderFromRow(row, groupItemsBy(itemRows, 'service_order_id').get(id) ?? [])));
+    if (!row) return null;
+    const next = orderFromRow(row, groupItemsBy(itemRows, 'service_order_id').get(id) ?? []);
+    setOrders((prev) => upsert(prev, next));
+    return next;
   }, []);
 
   const refreshPurchaseOrder = useCallback(async (id: string) => {
@@ -91,6 +94,29 @@ export function useOrdersState({ parts, fetchParts }: { parts: Part[]; fetchPart
     if (error || itemsError) throw error || itemsError;
     if (row) setPurchaseOrders((prev) => upsert(prev, purchaseOrderFromRow(row, groupItemsBy(itemRows, 'purchase_order_id').get(id) ?? [])));
   }, []);
+
+  // O que a própria pessoa acabou de gravar não deve gerar o aviso "o cliente autorizou".
+  const localWrites = useRef(new Map<string, number>());
+  const markLocalWrite = (id: string) => { localWrites.current.set(id, Date.now()); };
+  const announceStatus = useCallback((id: string, before: string | undefined, after: string) => {
+    if (Date.now() - (localWrites.current.get(id) ?? 0) < 15_000) return;
+    if (before === OrderStatus.WAITING_APPROVAL && after === OrderStatus.WAITING_MAINTENANCE) toast.success(`${id}: o cliente autorizou a manutenção. A OS entrou na fila.`);
+    else if (before === OrderStatus.WAITING_APPROVAL && after === OrderStatus.RETURN) toast.info(`${id}: o cliente recusou o orçamento.`);
+  }, []);
+
+  /** Alteração feita por outra pessoa (ao vivo): recarrega só essa OS e avisa se o cliente respondeu. */
+  const syncOrder = useCallback(async (id: string) => {
+    const before = ordersRef.current.find((o) => o.id === id)?.status;
+    const next = await refreshOrder(id);
+    if (next) announceStatus(id, before, next.status);
+  }, [refreshOrder, announceStatus]);
+
+  /** Alteração ao vivo numa ordem de compra. */
+  const syncPurchaseOrder = useCallback((id: string) => refreshPurchaseOrder(id), [refreshPurchaseOrder]);
+
+  /** Outra pessoa excluiu: tira da tela (a exclusão no banco já aconteceu). */
+  const forgetOrder = useCallback((id: string) => setOrders((prev) => prev.filter((o) => o.id !== id)), []);
+  const forgetPurchaseOrder = useCallback((id: string) => setPurchaseOrders((prev) => prev.filter((o) => o.id !== id)), []);
 
   /**
    * Confere (barato: só id e status) se alguma OS mudou por fora, por exemplo o cliente autorizou o
@@ -103,17 +129,13 @@ export function useOrdersState({ parts, fetchParts }: { parts: Part[]; fetchPart
       const local = new Map(ordersRef.current.map((o) => [o.id, o.status as string]));
       const changed = rows.filter((r) => local.get(r.id) !== r.status);
       if (changed.length === 0) return;
-      for (const r of changed) {
-        const before = local.get(r.id);
-        if (before === OrderStatus.WAITING_APPROVAL && r.status === OrderStatus.WAITING_MAINTENANCE) toast.success(`${r.id}: o cliente autorizou a manutenção. A OS entrou na fila.`);
-        else if (before === OrderStatus.WAITING_APPROVAL && r.status === OrderStatus.RETURN) toast.info(`${r.id}: o cliente recusou o orçamento.`);
-      }
+      for (const r of changed) announceStatus(r.id, local.get(r.id), r.status);
       if (changed.length > 15) { await fetchOrders(); return; }
       await Promise.all(changed.map((r) => refreshOrder(r.id).catch(() => {})));
     } catch {
       // Conferência em segundo plano: se falhar (rede), tenta de novo no próximo ciclo.
     }
-  }, [fetchOrders, refreshOrder]);
+  }, [fetchOrders, refreshOrder, announceStatus]);
 
   // ---------- Peças legadas ----------
   // Rede de segurança: se uma peça usada numa OS/OC ainda não existe na tabela
@@ -140,6 +162,7 @@ export function useOrdersState({ parts, fetchParts }: { parts: Part[]; fetchPart
   // ---------- Ordens de Serviço ----------
   const addOrder = useCallback(
     async (order: ServiceOrder): Promise<boolean> => {
+      markLocalWrite(order.id);
       try {
         const { error: orderError } = await supabase
           .from('service_orders')
@@ -173,6 +196,7 @@ export function useOrdersState({ parts, fetchParts }: { parts: Part[]; fetchPart
     async (order: ServiceOrder): Promise<boolean> => {
       // OS entregue é somente leitura (o banco também recusa; aqui evita a ida e volta).
       if (isOrderLocked(ordersRef.current.find((o) => o.id === order.id))) { toast.error(LOCKED_MESSAGE); return false; }
+      markLocalWrite(order.id);
       try {
         const { error: orderError } = await supabase.from('service_orders').update(orderToRow(order)).eq('id', order.id);
         if (orderError) throw orderError;
@@ -350,6 +374,7 @@ export function useOrdersState({ parts, fetchParts }: { parts: Part[]; fetchPart
 
   return {
     orders, purchaseOrders, fetchOrders, fetchPurchaseOrders, fetchReservations, syncOrders,
+    syncOrder, syncPurchaseOrder, forgetOrder, forgetPurchaseOrder,
     addOrder, updateOrder, deleteOrder, reopenOrder, confirmPartUsage, confirmAllPartUsage, unconfirmPartUsage, addPurchaseOrder, updatePurchaseOrder, deletePurchaseOrder, reset,
   };
 }

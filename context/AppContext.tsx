@@ -9,6 +9,7 @@ import { useClientsState } from './state/useClientsState';
 import { useOrdersState } from './state/useOrdersState';
 import { useSettingsState } from './state/useSettingsState';
 import { useBillingReturns } from './state/useBillingReturns';
+import { useRealtimeSync, type LiveStatus } from './state/useRealtimeSync';
 import { setMonitoringUser } from '../lib/monitoring';
 import type { BillingReturn } from '../lib/billing';
 
@@ -61,6 +62,8 @@ interface AppContextType {
   deleteOrder: (orderId: string) => Promise<void>;
   /** OS entregue é somente leitura; só o administrador reabre (com motivo). */
   reopenOrder: (orderId: string, reason: string) => Promise<boolean>;
+  /** Atualização ao vivo: conectada, reconectando ou desligada. */
+  liveStatus: LiveStatus;
   /** Orçamentos devolvidos pelo faturamento para correção: id da OS -> motivo. */
   billingReturns: Record<string, BillingReturn>;
   reloadBillingReturns: () => Promise<void>;
@@ -96,6 +99,15 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   // Os erros passam a vir com "quem foi afetado" (só id e perfil).
   useEffect(() => { setMonitoringUser(userId ? { id: userId, role: auth.user?.role } : null); }, [userId, auth.user?.role]);
 
+  // Atualização ao vivo: quando outra pessoa altera uma OS, ordem de compra ou peça, a tela recarrega só aquilo.
+  const shopAccess = isStaff && can(auth.user, 'shop.access');
+  const liveStatus = useRealtimeSync({ orders: !!userId && shopAccess, parts: !!userId && isStaff }, {
+    onOrder: (id, deleted) => { if (deleted) orders.forgetOrder(id); else void orders.syncOrder(id).catch(() => {}); },
+    onPurchaseOrder: (id, deleted) => { if (deleted) orders.forgetPurchaseOrder(id); else void orders.syncPurchaseOrder(id).catch(() => {}); },
+    onParts: () => { void inventory.fetchParts(); },
+    onReconnect: () => { void orders.syncOrders(); void inventory.fetchParts(); },
+  });
+
   // Carrega tudo ao entrar; ao sair, apaga da memória (nada de dados de um
   // login ficarem visíveis para o seguinte).
   useEffect(() => {
@@ -121,8 +133,9 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId, isStaff]);
 
-  // O cliente responde pelo link (autoriza/recusa) e a equipe não pode depender de recarregar a página:
-  // confere o status das OS a cada 30 s (aba visível) e ao voltar para a aba.
+  // Rede de segurança além do "ao vivo": o cliente responde pelo link (autoriza/recusa) e a equipe não pode
+  // depender de recarregar a página. Confere o status das OS com a aba visível e ao voltar para a aba:
+  // a cada 30 s se o "ao vivo" não estiver conectado, a cada 2 min se estiver.
   useEffect(() => {
     if (!userId || !isStaff || !can(auth.user, 'shop.access')) return;
     let last = Date.now();
@@ -131,7 +144,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       last = Date.now();
       void orders.syncOrders();
     };
-    const timer = window.setInterval(run, 30_000);
+    const timer = window.setInterval(run, liveStatus === 'live' ? 120_000 : 30_000);
     const onBack = () => { if (document.visibilityState === 'visible' && Date.now() - last > 10_000) run(); };
     document.addEventListener('visibilitychange', onBack);
     window.addEventListener('focus', onBack);
@@ -141,7 +154,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       window.removeEventListener('focus', onBack);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId, isStaff]);
+  }, [userId, isStaff, liveStatus === 'live']);
 
   const value: AppContextType = {
     user: auth.user,
@@ -181,6 +194,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     updateOrder: orders.updateOrder,
     deleteOrder: orders.deleteOrder,
     reopenOrder: orders.reopenOrder,
+    liveStatus,
     billingReturns: billing.returns,
     reloadBillingReturns: billing.reload,
     confirmPartUsage: orders.confirmPartUsage,
