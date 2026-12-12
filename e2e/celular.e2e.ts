@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openAs } from './helpers';
+import { openAs, osTab } from './helpers';
 
 // Roda no projeto "celular" (Pixel 7): o menu vira gaveta e as telas não podem ficar mais largas que a tela.
 test.describe('no celular', () => {
@@ -34,9 +34,23 @@ test.describe('no celular', () => {
     await expect(card).toBeVisible();
   });
 
+  test('detalhe da OS: ação principal e abas cabem na tela, sem rolar para o lado', async ({ page }) => {
+    await openAs(page, 'atendente', '/orders?os=OS-2026-0001');
+    const primary = page.getByRole('button', { name: 'Iniciar análise' });
+    await expect(primary).toBeVisible();
+    const vw = page.viewportSize()!.width;
+    const box = (await primary.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(vw);
+    expect(box.width).toBeGreaterThan(vw * 0.6); // largura total: fácil de tocar
+    await expect(page.getByRole('button', { name: 'Mais ações' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Resumo' })).toBeVisible();
+  });
+
   test('assinatura funciona com toque', async ({ page }) => {
     await openAs(page, 'atendente', '/orders');
     await page.getByRole('button', { name: /OS-2026-0001/ }).click();
+    await osTab(page, 'Fotos e assinaturas');
     await page.getByRole('button', { name: 'Coletar assinatura' }).first().click();
     const canvas = page.getByRole('img', { name: /Quadro de assinatura/ });
     await expect(canvas).toBeVisible();

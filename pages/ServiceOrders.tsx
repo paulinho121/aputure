@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { can, isStaffRole } from '../lib/permissions';
-import { Search, Plus, ClipboardList, Camera, CheckSquare, Printer, Trash2, MessageCircle, CreditCard, Banknote, QrCode, Wallet, FileText, Send, ClipboardCheck, History, Tag } from 'lucide-react';
+import { Search, Plus, ClipboardList, Camera, CheckSquare, Printer, Trash2, Pencil, MessageCircle, CreditCard, Banknote, QrCode, Wallet, FileText, Send, ClipboardCheck, History, Tag } from 'lucide-react';
 import { OrderStatus, ServiceOrder } from '../types';
 import ClientSearch from '../components/ClientSearch';
 import { orderBreakdown, brl } from '../lib/money';
@@ -24,9 +24,15 @@ import { SignaturePad, type SignaturePadHandle } from '../components/signature/S
 import { useOrderSignatures } from '../components/signature/useOrderSignatures';
 import { LabelDialog } from '../components/workshop/LabelDialog';
 import { OrderFilterBar } from '../components/orders/OrderFilterBar';
+import { OrderStatusCard } from '../components/orders/OrderStatusCard';
+import { ActionMenu, type ActionItem } from '../components/ui/ActionMenu';
+import { nextStep } from '../lib/orderFlow';
+import { canBill, canSendQuote } from '../lib/billing';
 import { OrderList } from '../components/orders/OrderList';
 import { countByFilter, DEFAULT_FILTER, filterOrders, parseFilter, type OrderFilter } from '../lib/orderFilters';
 import { isValidSignatureImage, signOrder } from '../lib/signatures';
+
+type DetailTab = 'resumo' | 'midia' | 'faturamento' | 'historico';
 
 const ServiceOrders = () => {
   const navigate = useNavigate();
@@ -59,9 +65,9 @@ const ServiceOrders = () => {
   const deliveryPad = useRef<SignaturePadHandle>(null);
   const [deliverySigner, setDeliverySigner] = useState<string | null>(null);
   const [deliveryInk, setDeliveryInk] = useState(false);
-  const [showHistory, setShowHistory] = useState(false);
+  const [detailTab, setDetailTab] = useState<DetailTab>('resumo');
   const [historyKey, setHistoryKey] = useState(0);
-  useEffect(() => { setShowHistory(false); setNotifyOpen(false); setLabelOpen(false); }, [selectedOrder?.id]);
+  useEffect(() => { setDetailTab('resumo'); setNotifyOpen(false); setLabelOpen(false); }, [selectedOrder?.id]);
   // A janela aberta acompanha a OS ao vivo (outra pessoa mudou o status, o administrador reabriu a OS entregue...).
   // Durante a edição não mexe: o que a pessoa está digitando não pode ser trocado por baixo dela.
   useEffect(() => {
@@ -72,6 +78,25 @@ const ServiceOrders = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orders]);
   const locked = isOrderLocked(selectedOrder);
+
+  // A OS aberta vai na URL (?os=OS-...): dá para mandar o link, recarregar sem perder a tela e o botão Voltar fecha o detalhe.
+  const osParam = params.get('os');
+  const lastSyncedId = useRef<string | null>(null);
+  useEffect(() => {
+    if (!osParam) { setSelectedOrder(null); return; }
+    const found = orders.find((o) => o.id === osParam);
+    if (found) setSelectedOrder((cur) => (cur?.id === found.id ? cur : found));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [osParam, orders.length > 0]);
+  useEffect(() => {
+    // Só age quando a OS aberta MUDOU. Assim o link recém-aberto (OS ainda carregando) não é apagado.
+    const id = selectedOrder?.id ?? null;
+    if (id === lastSyncedId.current) return;
+    lastSyncedId.current = id;
+    if (id === osParam) return;
+    setParams((prev) => { const n = new URLSearchParams(prev); if (id) n.set('os', id); else n.delete('os'); return n; }, { replace: !id });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedOrder?.id]);
 
   // New Order State
   const [newOrder, setNewOrder] = useState<Partial<ServiceOrder>>({
@@ -282,6 +307,25 @@ const ServiceOrders = () => {
   });
   const filterCounts = countByFilter(orders, orderSla);
   const searching = searchTerm.trim().length > 0;
+
+  // ---- detalhe da OS: abas, ação principal e menu de ações ----
+  const primary = selectedOrder && !locked ? nextStep(selectedOrder.status) : null;
+  const showBillingTab = !!selectedOrder && can(user, 'billing.send') && (canSendQuote(selectedOrder) || canBill(selectedOrder.status));
+  const sigCount = sigs.signatures.length;
+  const detailTabs: { id: DetailTab; label: string; hint?: string }[] = [
+    { id: 'resumo', label: 'Resumo' },
+    { id: 'midia', label: 'Fotos e assinaturas', hint: `${orderPhotos.photos.length} 📷 · ${sigCount}/2 ✍` },
+    ...(showBillingTab ? [{ id: 'faturamento' as const, label: 'Faturamento' }] : []),
+    { id: 'historico', label: 'Histórico' },
+  ];
+  const menuItems: ActionItem[] = selectedOrder ? [
+    ...(!locked ? [{ key: 'edit', label: 'Editar dados', icon: <Pencil size={16} />, onSelect: handleStartEdit }] : []),
+    ...(!locked ? [{ key: 'quote', label: 'Gerar orçamento', icon: <FileText size={16} />, onSelect: () => navigate(`/quotes?orderId=${selectedOrder.id}`) }] : []),
+    { key: 'bench', label: 'Abrir na bancada', icon: <ClipboardCheck size={16} />, onSelect: () => navigate(`/bench?os=${selectedOrder.id}`) },
+    { key: 'label', label: 'Etiqueta com QR', icon: <Tag size={16} />, onSelect: () => setLabelOpen(true) },
+    { key: 'print', label: 'Imprimir termo', icon: <Printer size={16} />, onSelect: () => window.print() },
+    ...(can(user, 'delete') && !locked ? [{ key: 'delete', label: 'Excluir OS', icon: <Trash2 size={16} />, danger: true, separated: true, onSelect: () => handleDelete(selectedOrder) }] : []),
+  ] : [];
 
   const handleDelete = async (order: ServiceOrder) => {
     if (await confirmAction({ message: `Excluir a ${order.id} (${order.model})? Esta ação não pode ser desfeita.`, danger: true, confirmLabel: 'Excluir' })) {
@@ -612,9 +656,9 @@ const ServiceOrders = () => {
       {/* VIEW/EDIT MODAL */}
       {
         selectedOrder && (
-          <ModalShell onClose={() => { setSelectedOrder(null); setIsEditing(false); }}>
-            <div className="bg-surface rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden">
-              <div className="p-6 border-b bg-surface-2 flex justify-between items-center">
+          <ModalShell label={`Ordem de serviço ${selectedOrder.id}`} onClose={() => { setSelectedOrder(null); setIsEditing(false); }}>
+            <div className="bg-surface rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh]">
+              <div className="shrink-0 p-6 border-b bg-surface-2 flex justify-between items-center">
                 <div>
                   <h2 className="text-xl font-bold text-ink">Ordem de Serviço #{selectedOrder.id}</h2>
                   <p className="text-sm text-muted">{new Date(selectedOrder.entryDate).toLocaleString()}</p>
@@ -626,29 +670,26 @@ const ServiceOrders = () => {
                 }} className="text-muted hover:text-ink-2">✕</button>
               </div>
 
-              <div className="p-6 space-y-6 max-h-[70vh] overflow-y-auto">
+              <div className="p-4 sm:p-6 space-y-6 min-h-0 flex-1 overflow-y-auto">
                 {locked && <LockedOrderBanner order={selectedOrder} />}
                 <BillingReturnBanner orderId={selectedOrder.id} link />
-                {/* Status Control */}
-                <div className="bg-brand-50 p-4 rounded-xl border border-brand-100">
-                  <label className="block text-sm font-bold text-brand-900 mb-2">Status Atual</label>
-                  <div className="flex gap-2 flex-wrap">
-                    {Object.values(OrderStatus).map(status => (
-                      <button
-                        key={status}
-                        onClick={() => handleStatusChange(status)}
-                        disabled={locked}
-                        className={`px-2 sm:px-3 py-1 rounded-full text-xs font-medium border transition-all disabled:cursor-not-allowed ${locked && selectedOrder.status !== status ? 'opacity-50' : ''} ${selectedOrder.status === status
-                          ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
-                          : 'bg-surface text-ink-2 border-line hover:border-brand-300'
-                          }`}
-                      >
-                        {status}
-                      </button>
-                    ))}
-                  </div>
+                <OrderStatusCard status={selectedOrder.status} sla={orderSla[selectedOrder.id]} locked={locked} onChange={handleStatusChange} />
+
+                <div role="tablist" aria-label="Seções da OS" className="-mb-2 flex gap-1 overflow-x-auto border-b border-line">
+                  {detailTabs.map((tab) => (
+                    <button
+                      key={tab.id} role="tab" id={`os-tab-${tab.id}`} aria-selected={detailTab === tab.id} aria-controls={`os-panel-${tab.id}`}
+                      onClick={() => setDetailTab(tab.id)}
+                      className={`-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-semibold transition-colors ${detailTab === tab.id ? 'border-brand-600 text-brand-700' : 'border-transparent text-muted hover:text-ink'}`}
+                    >
+                      {tab.label}
+                      {tab.hint && <span className="ml-1.5 rounded-full bg-surface-2 px-1.5 text-xs font-medium text-muted">{tab.hint}</span>}
+                    </button>
+                  ))}
                 </div>
 
+                {detailTab === 'resumo' && (
+                <div role="tabpanel" id="os-panel-resumo" aria-labelledby="os-tab-resumo" className="space-y-6">
                 <div className="grid grid-cols-2 gap-6">
                   <div>
                     <h3 className="text-sm font-bold text-muted uppercase tracking-wider mb-2">Equipamento</h3>
@@ -805,8 +846,13 @@ const ServiceOrders = () => {
                   )}
                 </div>
 
+                </div>
+                )}
+
+                {detailTab === 'midia' && (
+                <div role="tabpanel" id="os-panel-midia" aria-labelledby="os-tab-midia" className="space-y-6">
                 {/* Fotos da entrada e da saída */}
-                <div className="grid gap-4 border-t border-line pt-4 lg:grid-cols-2">
+                <div className="grid gap-4 lg:grid-cols-2">
                   <OrderPhotoPanel orderId={selectedOrder.id} kind="entry" photos={orderPhotos.photos} canEdit={canPhoto && !locked} onChanged={orderPhotos.reload} />
                   <OrderPhotoPanel orderId={selectedOrder.id} kind="exit" photos={orderPhotos.photos} canEdit={canPhoto && !locked} onChanged={orderPhotos.reload} />
                 </div>
@@ -820,22 +866,23 @@ const ServiceOrders = () => {
                   />
                 )}
 
-                {/* Faturamento: nota da OS pronta/entregue */}
-                <BillingPanel order={selectedOrder} client={clients.find((c) => c.id === selectedOrder.clientId)} />
-
-                {/* Histórico (auditoria) */}
-                <div className="border-t border-line pt-4">
-                  <button
-                    type="button" onClick={() => setShowHistory(!showHistory)} aria-expanded={showHistory}
-                    className="flex items-center gap-2 text-sm font-bold text-ink-2 hover:text-ink"
-                  >
-                    <History size={16} aria-hidden /> Histórico e anotações {showHistory ? '▾' : '▸'}
-                  </button>
-                  {showHistory && <div className="mt-3"><OrderTimeline orderId={selectedOrder.id} refreshKey={historyKey} allowNote={!locked} /></div>}
                 </div>
+                )}
+
+                {detailTab === 'faturamento' && showBillingTab && (
+                  <div role="tabpanel" id="os-panel-faturamento" aria-labelledby="os-tab-faturamento">
+                    <BillingPanel order={selectedOrder} client={clients.find((c) => c.id === selectedOrder.clientId)} />
+                  </div>
+                )}
+
+                {detailTab === 'historico' && (
+                  <div role="tabpanel" id="os-panel-historico" aria-labelledby="os-tab-historico">
+                    <OrderTimeline orderId={selectedOrder.id} refreshKey={historyKey} allowNote={!locked} />
+                  </div>
+                )}
               </div>
 
-              <div className="p-4 border-t bg-surface-2 flex flex-wrap justify-end gap-2">
+              <div className="shrink-0 p-4 border-t bg-surface-2 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:justify-end">
                 {isEditing ? (
                   <>
                     <button
@@ -853,61 +900,28 @@ const ServiceOrders = () => {
                   </>
                 ) : (
                   <>
-                    {can(user, 'delete') && !locked && <button
-                      onClick={() => handleDelete(selectedOrder)}
-                      className="mr-auto px-3 py-2 text-red-600 hover:bg-red-50 rounded-lg font-medium text-sm flex items-center gap-2"
-                    >
-                      <Trash2 size={16} aria-hidden />
-                      Excluir OS
-                    </button>}
-                    {!locked && <button
-                      onClick={handleStartEdit}
-                      className="px-4 py-2 bg-amber-100 text-amber-700 rounded-lg hover:bg-amber-200 font-bold text-sm"
-                    >
-                      Editar Dados
-                    </button>}
-                    {!locked && <button
-                      onClick={() => setNotifyOpen(true)}
-                      className="px-4 py-2 bg-brand-100 text-brand-700 rounded-lg hover:bg-brand-200 font-bold text-sm flex items-center gap-2"
-                    >
-                      <MessageCircle size={18} />
-                      Avisar Cliente
-                    </button>}
-                    <button
-                      onClick={() => navigate(`/bench?os=${selectedOrder.id}`)}
-                      className="px-4 py-2 bg-surface text-ink-2 border border-line-strong rounded-lg hover:bg-surface-2 font-bold text-sm flex items-center gap-2"
-                    >
-                      <ClipboardCheck size={18} />
-                      Abrir na Bancada
-                    </button>
-                    <button
-                      onClick={() => setLabelOpen(true)}
-                      className="px-4 py-2 bg-surface text-ink-2 border border-line-strong rounded-lg hover:bg-surface-2 font-bold text-sm flex items-center gap-2"
-                    >
-                      <Tag size={18} />
-                      Etiqueta
-                    </button>
-                    <button
-                      onClick={() => window.print()}
-                      className="px-6 py-2 bg-brand-600 text-white rounded-lg hover:bg-brand-700 font-medium flex items-center gap-2"
-                    >
-                      <Printer size={18} />
-                      Imprimir Termo
-                    </button>
-                    {!locked && <button
-                      onClick={() => {
-                        navigate(`/quotes?orderId=${selectedOrder.id}`);
-                      }}
-                      className="px-6 py-2 bg-brand-600 text-white rounded-lg hover:bg-brand-700 font-medium"
-                    >
-                      Gerar Orçamento
-                    </button>}
                     <button
                       onClick={() => setSelectedOrder(null)}
-                      className="px-6 py-2 bg-line text-ink-2 rounded-lg hover:bg-line-strong font-medium"
+                      className="hidden sm:inline-flex items-center px-5 py-2 h-10 bg-line text-ink-2 rounded-lg hover:bg-line-strong font-medium text-sm"
                     >
                       Fechar
                     </button>
+                    {!locked && <button
+                      onClick={() => setNotifyOpen(true)}
+                      className="px-4 h-10 bg-brand-100 text-brand-700 rounded-lg hover:bg-brand-200 font-semibold text-sm flex items-center justify-center gap-2 w-full sm:w-auto"
+                    >
+                      <MessageCircle size={16} aria-hidden />
+                      Avisar cliente
+                    </button>}
+                    <ActionMenu items={menuItems} />
+                    {primary && (
+                      <button
+                        onClick={() => handleStatusChange(primary.to)}
+                        className="col-span-2 order-first sm:order-none sm:col-auto px-5 h-10 bg-brand-600 text-white rounded-lg hover:bg-brand-700 font-semibold text-sm shadow-sm"
+                      >
+                        {primary.label}
+                      </button>
+                    )}
                   </>
                 )}
               </div>

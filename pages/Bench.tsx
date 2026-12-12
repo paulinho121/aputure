@@ -28,6 +28,7 @@ import { pendingSummary } from '../lib/stock';
 import { maintenanceQueue, queuePositions } from '../lib/status';
 import { PartsUsage } from '../components/workshop/PartsUsage';
 import { cn } from '../lib/cn';
+import { nextAction } from '../lib/orderFlow';
 
 const OPEN: OrderStatus[] = [OrderStatus.PENDING, OrderStatus.DIAGNOSING, OrderStatus.WAITING_APPROVAL, OrderStatus.WAITING_PARTS, OrderStatus.IN_REPAIR];
 /** Aprovados esperando o técnico: aparecem na aba "Fila", na ordem de aprovação. */
@@ -39,19 +40,6 @@ const NOTIFY_AFTER: OrderStatus[] = [OrderStatus.WAITING_APPROVAL, OrderStatus.W
 const daysSince = (iso: string) => Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000));
 const fmtTime = (iso?: string) =>
   iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
-
-interface NextAction { label: string; to: OrderStatus }
-const nextAction = (s: OrderStatus): NextAction | null => {
-  switch (s) {
-    case OrderStatus.PENDING: return { label: 'Iniciar análise', to: OrderStatus.DIAGNOSING };
-    case OrderStatus.DIAGNOSING: return { label: 'Enviar para aprovação', to: OrderStatus.WAITING_APPROVAL };
-    case OrderStatus.WAITING_APPROVAL: return { label: 'Cliente aprovou — entrar na fila', to: OrderStatus.WAITING_MAINTENANCE };
-    case OrderStatus.WAITING_MAINTENANCE: return { label: 'Iniciar reparo', to: OrderStatus.IN_REPAIR };
-    case OrderStatus.WAITING_PARTS: return { label: 'Peça chegou — voltar para a fila', to: OrderStatus.WAITING_MAINTENANCE };
-    case OrderStatus.IN_REPAIR: return { label: 'Marcar como Pronto', to: OrderStatus.COMPLETED };
-    default: return null;
-  }
-};
 
 const ProgressBar = ({ percent, className }: { percent: number; className?: string }) => (
   <div

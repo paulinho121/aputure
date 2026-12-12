@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { fieldAfter, findOrder, openAs, sign } from './helpers';
+import { fieldAfter, findOrder, openAs, osAction, osTab, sign } from './helpers';
 
 test.describe('entrada de equipamento', () => {
   test('cria a OS, colhe a assinatura de entrada e abre a etiqueta com QR', async ({ page }) => {
@@ -31,11 +31,12 @@ test.describe('entrada de equipamento', () => {
 
     // Detalhe: assinatura de entrada marcada como assinada, e etiqueta com QR.
     await row.getByRole('button', { name: 'Detalhes' }).click();
+    await osTab(page, 'Fotos e assinaturas');
     const panel = page.getByRole('region', { name: 'Assinaturas do cliente' });
     await expect(panel.getByText('Assinada')).toHaveCount(1);
     await expect(panel.getByAltText(/Assinatura de Estúdio Luz/)).toBeVisible();
 
-    await page.getByRole('button', { name: 'Etiqueta' }).click();
+    await osAction(page, 'Etiqueta com QR');
     const label = page.getByRole('dialog', { name: 'Etiqueta da OS' });
     await expect(label.locator('[data-label] svg')).toBeVisible(); // o QR
     await expect(label.locator('[data-label]')).toContainText('Amaran 300c');
@@ -57,6 +58,7 @@ test.describe('entrada de equipamento', () => {
 
     const row = await findOrder(page, 'Titan Tube E2E');
     await row.getByRole('button', { name: 'Detalhes' }).click();
+    await osTab(page, 'Fotos e assinaturas');
     await expect(page.getByRole('region', { name: 'Assinaturas do cliente' }).getByText('Pendente')).toHaveCount(2);
   });
 });

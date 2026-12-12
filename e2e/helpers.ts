@@ -36,5 +36,14 @@ export async function findOrder(page: Page, text: string) {
   return row;
 }
 
+/** Abre uma aba da janela da OS (Resumo, Fotos e assinaturas, Faturamento, Histórico). */
+export const osTab = (page: Page, name: string) => page.getByRole('tab', { name: new RegExp(name) }).click();
+
+/** Abre o menu "Mais ações" do rodapé da OS e escolhe um item. */
+export async function osAction(page: Page, item: string) {
+  await page.getByRole('button', { name: 'Mais ações' }).click();
+  await page.getByRole('menuitem', { name: item }).click();
+}
+
 /** Campo de um formulário antigo (rótulo sem ligação com o campo): pega o elemento logo depois do rótulo. */
 export const fieldAfter = (page: Page, label: string) => page.locator('label', { hasText: label }).first().locator('xpath=following-sibling::*[1]');

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openAs } from './helpers';
+import { openAs, osAction } from './helpers';
 
 const chip = (page: import('@playwright/test').Page, name: RegExp) => page.getByRole('group', { name: 'Filtrar por situação' }).getByRole('button', { name });
 const count = async (page: import('@playwright/test').Page) => Number((await page.getByText(/^\d+ (ordem|ordens|resultado|resultados)/).textContent())!.match(/^(\d+)/)![1]);
@@ -59,13 +59,13 @@ test.describe('lista de OS: filtros e busca', () => {
     await expect(page.getByTitle('Excluir Ordem')).toHaveCount(0);
     await page.getByRole('row').filter({ hasText: 'OS-2026-0001' }).click();
     await expect(page.getByRole('heading', { name: /Ordem de Serviço #OS-2026-0001/ })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Excluir OS' })).toBeVisible();
-    await page.getByRole('button', { name: 'Excluir OS' }).click();
+    await osAction(page, 'Excluir OS');
     await page.getByRole('button', { name: 'Cancelar' }).last().click(); // pede confirmação
     await expect(page.getByRole('heading', { name: /Ordem de Serviço #OS-2026-0001/ })).toBeVisible();
 
     await openAs(page, 'atendente', '/orders');
     await page.getByRole('row').filter({ hasText: 'OS-2026-0001' }).click();
-    await expect(page.getByRole('button', { name: 'Excluir OS' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Mais ações' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Excluir OS' })).toHaveCount(0);
   });
 });
