@@ -4,6 +4,7 @@
  * e só vira ajuste de saldo quando a pessoa aplica no fim.
  */
 import { isRealPhoto } from './partPhotos';
+import { matchesLocation } from './stockLocations';
 import type { Part } from '../types';
 
 export type TakeFilter = 'all' | 'nophoto' | 'pending' | 'counted' | 'diff';
@@ -34,7 +35,7 @@ export const takeList = (
   parts: Part[], counts: Counts, opts: { q: string; filter: TakeFilter; location: string },
 ): Part[] =>
   parts.filter((p) => {
-    if (opts.location && (p.location || '') !== opts.location) return false;
+    if (!matchesLocation(p, opts.location)) return false;
     if (!matchesQuery(p, opts.q)) return false;
     switch (opts.filter) {
       case 'nophoto': return !isRealPhoto(p.imageUrl);

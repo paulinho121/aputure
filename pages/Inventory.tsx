@@ -15,6 +15,8 @@ import { PartDetailDrawer } from '../components/inventory/PartDetailDrawer';
 import { PartThumb, PartPhotoActions } from '../components/inventory/PartPhoto';
 import { isRealPhoto } from '../lib/partPhotos';
 import { formatNcm, ncmError, normalizeNcm } from '../lib/ncm';
+import { LocationSelect } from '../components/inventory/LocationSelect';
+import { matchesLocation, sortByLocation } from '../lib/stockLocations';
 
 const LEVEL_TONE: Record<StockLevel, Tone> = { ok: 'success', low: 'warning', short: 'danger', out: 'danger' };
 const LEVEL_LABEL: Record<StockLevel, string> = { ok: 'Normal', low: 'Estoque baixo', short: 'Reservas > saldo', out: 'Sem estoque' };
@@ -43,6 +45,7 @@ const Inventory = () => {
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('list');
   const [manufacturerFilter, setManufacturerFilter] = useState<string>('all'); // Add filter state
   const [searchTerm, setSearchTerm] = useState('');
+  const [locationFilter, setLocationFilter] = useState('');
   const [showModal, setShowModal] = useState(false);
   // Foto escolhida para uma peça NOVA (só é enviada depois que a peça é criada).
   const [pendingPhoto, setPendingPhoto] = useState<File | null>(null);
@@ -85,19 +88,22 @@ const Inventory = () => {
   const [bulkEdit, setBulkEdit] = useState<BulkEditState>(emptyBulkEdit);
   const [bulkSaving, setBulkSaving] = useState(false);
 
-  const filteredParts = parts.filter(p => {
+  // Com um local escolhido, a lista segue a ordem da prateleira (quem conta anda sem voltar).
+  const filterThenSort = (list: Part[]) => (locationFilter ? sortByLocation(list) : list);
+  const filteredParts = filterThenSort(parts.filter(p => {
     const search = searchTerm.toLowerCase();
     const name = p.name?.toLowerCase() || '';
     const code = p.code?.toLowerCase() || '';
     const sku = p.skuManufacturer?.toLowerCase() || '';
     const ncmDigits = normalizeNcm(searchTerm);
-    const matchesSearch = name.includes(search) || code.includes(search) || sku.includes(search)
+    if (!matchesLocation(p, locationFilter)) return false;
+    const matchesSearch = name.includes(search) || code.includes(search) || sku.includes(search) || (p.location || '').toLowerCase().includes(search)
       || (ncmDigits.length >= 4 && (p.ncm || '').startsWith(ncmDigits));
     if (alertsOnly && availabilityOf(p, reserved).level === 'ok') return false;
 
     if (manufacturerFilter === 'all') return matchesSearch;
     return matchesSearch && p.manufacturer === manufacturerFilter;
-  });
+  }));
 
   const allFilteredSelected = filteredParts.length > 0 && filteredParts.every(p => selectedIds.has(p.id));
 
@@ -272,13 +278,14 @@ const Inventory = () => {
                 <input
                   type="search"
                   aria-label="Buscar peça"
-                  placeholder="Buscar por nome, SKU interno, SKU do fabricante ou NCM…"
+                  placeholder="Buscar por nome, SKU, NCM ou local…"
                   className="h-10 w-full rounded-lg border border-line-strong bg-surface pl-10 pr-4 text-sm text-ink placeholder:text-muted focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                 />
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                <LocationSelect parts={parts} value={locationFilter} onChange={setLocationFilter} className="h-10 w-full sm:w-56" />
                 <button
                   type="button" aria-pressed={alertsOnly} onClick={() => setAlertsOnly(!alertsOnly)}
                   className={`inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-lg border px-3 text-sm font-semibold transition-colors ${alertsOnly ? 'border-amber-400 bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300' : 'border-line-strong text-ink-2 hover:bg-surface-2'}`}

@@ -4,12 +4,14 @@ import { ArrowLeft, Check, ClipboardCheck, Search } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { Badge, Button, EmptyState, Input, Select, confirmAction, toast } from '../components/ui';
 import { PartPhotoActions, PartThumb } from '../components/inventory/PartPhoto';
+import { LocationSelect } from '../components/inventory/LocationSelect';
+import { describeLocationFilter, matchesLocation, sortByLocation } from '../lib/stockLocations';
 import { applyStockCount } from '../lib/workshop';
 import { isRealPhoto } from '../lib/partPhotos';
 import { can } from '../lib/permissions';
 import { cn } from '../lib/cn';
 import {
-  TAKE_FILTER_LABEL, divergences, isDiff, loadDraft, locationsOf, parseCount, saveDraft, takeList, takeProgress,
+  TAKE_FILTER_LABEL, divergences, isDiff, loadDraft, parseCount, saveDraft, takeList, takeProgress,
   type Counts, type TakeFilter,
 } from '../lib/stockTake';
 import type { Part } from '../types';
@@ -86,8 +88,10 @@ const StockTake = () => {
   useEffect(() => { setShown(PAGE); }, [q, filter, location]);
 
   const progress = useMemo(() => takeProgress(parts, counts), [parts, counts]);
-  const list = useMemo(() => takeList(parts, counts, { q, filter, location }), [parts, counts, q, filter, location]);
-  const locations = useMemo(() => locationsOf(parts), [parts]);
+  // Na ordem das prateleiras (A1-02, A1-03, A2-01...), para quem conta ir andando sem voltar.
+  const list = useMemo(() => sortByLocation(takeList(parts, counts, { q, filter, location })), [parts, counts, q, filter, location]);
+  const inLocation = useMemo(() => parts.filter((p) => matchesLocation(p, location)), [parts, location]);
+  const here = useMemo(() => takeProgress(inLocation, counts), [inLocation, counts]);
   const diffs = useMemo(() => divergences(parts, counts), [parts, counts]);
 
   const setCount = (id: string, raw: string) =>
@@ -168,15 +172,19 @@ const StockTake = () => {
                 </button>
               ))}
           </div>
-          {locations.length > 0 && (
-            <div className="w-full shrink-0 sm:w-40">
-              <Select aria-label="Local" value={location} onChange={(e) => setLocation(e.target.value)}>
-                <option value="">Todos os locais</option>
-                {locations.map((l) => <option key={l} value={l}>{l}</option>)}
-              </Select>
-            </div>
-          )}
+          <div className="w-full shrink-0 sm:w-56">
+            <LocationSelect parts={parts} value={location} onChange={setLocation} counted={canCount ? (id) => counts[id] !== undefined : undefined} />
+          </div>
         </div>
+        {location && (
+          <p className="flex flex-wrap items-center gap-x-2 text-sm text-ink-2" aria-live="polite">
+            <span className="font-semibold">{describeLocationFilter(location)}</span>
+            <span>·</span>
+            <span>{canCount ? `${here.counted} de ${here.total} contadas` : `${here.total} peças`}</span>
+            {canCount && here.total > 0 && here.counted === here.total && <Badge tone="success">Local completo</Badge>}
+            <button type="button" onClick={() => setLocation('')} className="ml-auto text-sm font-medium text-brand-700 hover:underline">Limpar local</button>
+          </p>
+        )}
       </div>
 
       {list.length === 0 ? (
