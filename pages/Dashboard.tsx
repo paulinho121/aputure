@@ -23,16 +23,17 @@ const KPI_TONE: Record<KpiTone, string> = {
 const Kpi = ({ to, label, value, hint, icon, tone }: { to: string; label: string; value: React.ReactNode; hint: string; icon: React.ReactNode; tone: KpiTone }) => (
   <Link
     to={to}
-    className="group block rounded-xl border border-line bg-surface p-5 shadow-card transition-all hover:-translate-y-0.5 hover:border-line-strong hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50"
+    className="group block rounded-xl border border-line bg-surface p-4 shadow-card transition-all hover:-translate-y-0.5 hover:border-line-strong hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 sm:p-5"
   >
     <div className="flex items-start justify-between gap-3">
       <div className="min-w-0">
         <p className="text-xs font-semibold uppercase tracking-wide text-muted">{label}</p>
         <p className="mt-2 text-3xl font-bold tabular-nums tracking-tight text-ink">{value}</p>
       </div>
-      <div className={cn('shrink-0 rounded-lg p-2.5', KPI_TONE[tone])} aria-hidden>{icon}</div>
+      <div className={cn('hidden shrink-0 rounded-lg p-2.5 sm:block', KPI_TONE[tone])} aria-hidden>{icon}</div>
     </div>
-    <p className="mt-3 flex items-start justify-between gap-2 text-xs text-muted">
+    {/* No celular os 4 indicadores ficam em grade 2×2: sem ícone e sem a frase de apoio, só o número e o toque que leva à lista. */}
+    <p className="mt-3 hidden items-start justify-between gap-2 text-xs text-muted sm:flex">
       <span>{hint}</span>
       <ArrowUpRight size={14} className="shrink-0 opacity-0 transition-opacity group-hover:opacity-100" aria-hidden />
     </p>
@@ -111,10 +112,10 @@ const DashboardOverview = () => {
           <ArrowUpRight size={16} aria-hidden />
         </Link>
       )}
-      <section aria-label="Indicadores" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label="Indicadores" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <Kpi to="/bench" label="Em manutenção" value={m.active} hint="OS em andamento na bancada" icon={<Wrench size={20} />} tone="blue" />
         <Kpi to="/quotes" label="Aguardando aprovação" value={m.approval} hint="Orçamentos enviados ao cliente" icon={<ClipboardCheck size={20} />} tone="amber" />
-        <Kpi to="/orders" label="Prontos p/ entrega" value={m.ready} hint="Consertos finalizados" icon={<CheckCircle2 size={20} />} tone="green" />
+        <Kpi to={`/orders?filtro=${encodeURIComponent(OrderStatus.COMPLETED)}`} label="Prontos p/ entrega" value={m.ready} hint="Consertos finalizados" icon={<CheckCircle2 size={20} />} tone="green" />
         <Kpi
           to="/inventory" label="Alertas de estoque" value={m.alerts.length}
           hint={m.outCount > 0 ? `${m.outCount} peça(s) sem estoque` : 'Baixo ou com reservas acima do saldo'}
@@ -156,11 +157,13 @@ const DashboardOverview = () => {
                 </div>
                 <ul className="mt-5 grid grid-cols-1 gap-x-8 gap-y-1 2xl:grid-cols-2">
                   {m.pipeline.map((p) => (
-                    <li key={p.status} className="flex items-center gap-3 border-b border-line py-2.5 text-sm last:border-b-0 2xl:[&:nth-last-child(2)]:border-b-0">
-                      <span className={cn('h-2.5 w-2.5 shrink-0 rounded-full', p.bar)} aria-hidden />
-                      <span className="flex-1 text-ink-2">{p.status}</span>
-                      <span className="w-14 text-right text-xs tabular-nums text-muted">{Math.round((p.n / m.pipelineTotal) * 100)}%</span>
-                      <span className="w-10 text-right font-semibold tabular-nums text-ink">{p.n}</span>
+                    <li key={p.status} className="border-b border-line last:border-b-0 2xl:[&:nth-last-child(2)]:border-b-0">
+                      <Link to={`/orders?filtro=${encodeURIComponent(p.status)}`} className="flex items-center gap-3 rounded-md py-2.5 text-sm transition-colors hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50" aria-label={`${p.status}: ${p.n}. Ver as OS`}>
+                        <span className={cn('h-2.5 w-2.5 shrink-0 rounded-full', p.bar)} aria-hidden />
+                        <span className="flex-1 text-ink-2">{p.status}</span>
+                        <span className="w-14 text-right text-xs tabular-nums text-muted">{Math.round((p.n / m.pipelineTotal) * 100)}%</span>
+                        <span className="w-10 text-right font-semibold tabular-nums text-ink">{p.n}</span>
+                      </Link>
                     </li>
                   ))}
                 </ul>
@@ -178,12 +181,14 @@ const DashboardOverview = () => {
           ) : (
             <ul className="divide-y divide-line">
               {m.recent.map((o) => (
-                <li key={o.id} className="flex items-center justify-between gap-3 px-5 py-3">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-ink">{o.model}</p>
-                    <p className="truncate text-xs text-muted"><span className="font-mono">{o.id}</span> · {fmtDate(o.entryDate)}</p>
-                  </div>
-                  <StatusBadge status={o.status} />
+                <li key={o.id}>
+                  <Link to={`/orders?os=${encodeURIComponent(o.id)}`} className="flex items-center justify-between gap-3 px-5 py-3 transition-colors hover:bg-surface-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-ink">{o.model}</p>
+                      <p className="truncate text-xs text-muted"><span className="font-mono">{o.id}</span> · {fmtDate(o.entryDate)}</p>
+                    </div>
+                    <StatusBadge status={o.status} />
+                  </Link>
                 </li>
               ))}
             </ul>

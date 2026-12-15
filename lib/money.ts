@@ -71,3 +71,13 @@ export const purchaseBreakdown = (order: PurchaseLike) => {
 
 const brlFormat = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 export const brl = (n: number): string => brlFormat.format(toNumber(n));
+
+/** Número curto para eixo de gráfico: 850 → "850", 1500 → "1,5 mil", 2000000 → "2 mi" (sem arredondar 1,5 mil para "2 mil"). */
+export const compactNumber = (n: number): string => {
+  const v = toNumber(n);
+  const trim = (x: number) => String(Math.round(x * 10) / 10).replace('.', ',');
+  const abs = Math.abs(v);
+  if (abs >= 1_000_000) return `${trim(v / 1_000_000)} mi`;
+  if (abs >= 1000) return `${trim(v / 1000)} mil`;
+  return String(Math.round(v));
+};

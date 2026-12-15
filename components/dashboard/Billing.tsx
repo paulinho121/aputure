@@ -3,7 +3,7 @@ import { ServiceOrder, PurchaseOrder } from '../../types';
 import { XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend, AreaChart, Area } from 'recharts';
 import { DollarSign, TrendingUp, CreditCard, X } from 'lucide-react';
 import { summarizeFinance } from '../../lib/finance';
-import { brl } from '../../lib/money';
+import { brl, compactNumber } from '../../lib/money';
 import { Button, Card, CardHeader, EmptyState, Input, Stat } from '../ui';
 import { cn } from '../../lib/cn';
 
@@ -121,7 +121,7 @@ const Billing: React.FC<BillingProps> = ({ orders, purchaseOrders }) => {
                                     </defs>
                                     <CartesianGrid strokeDasharray="3 3" vertical={false} />
                                     <XAxis dataKey="name" tick={{ fontSize: 12 }} axisLine={false} tickLine={false} />
-                                    <YAxis tick={{ fontSize: 12 }} axisLine={false} tickLine={false} width={64} tickFormatter={(v: number) => (v >= 1000 ? `${Math.round(v / 1000)} mil` : String(v))} />
+                                    <YAxis tick={{ fontSize: 12 }} axisLine={false} tickLine={false} width={64} tickFormatter={compactNumber} />
                                     <Tooltip
                                         formatter={(value: number) => brl(value)}
                                         contentStyle={{ borderRadius: 8, border: '1px solid rgb(var(--line))', background: 'rgb(var(--surface))', color: 'rgb(var(--ink))', boxShadow: '0 4px 12px rgb(0 0 0 / 0.12)' }}

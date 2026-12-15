@@ -47,6 +47,19 @@ test.describe('no celular', () => {
     await expect(page.getByRole('tab', { name: 'Resumo' })).toBeVisible();
   });
 
+  test('painel: os 4 indicadores cabem em grade 2×2 e levam às listas', async ({ page }) => {
+    await openAs(page, 'admin', '/');
+    const kpis = page.getByRole('region', { name: 'Indicadores' }).getByRole('link');
+    await expect(kpis).toHaveCount(4);
+    const b = await Promise.all([0, 1, 2, 3].map(async (i) => (await kpis.nth(i).boundingBox())!));
+    expect(Math.abs(b[0].y - b[1].y)).toBeLessThan(4);   // 1º e 2º na mesma linha
+    expect(Math.abs(b[2].y - b[3].y)).toBeLessThan(4);   // 3º e 4º na mesma linha
+    expect(b[2].y).toBeGreaterThan(b[0].y + b[0].height - 1);
+    expect(b[1].x + b[1].width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    await kpis.nth(2).click();
+    await expect(page).toHaveURL(/filtro=Pronto/);
+  });
+
   test('assinatura funciona com toque', async ({ page }) => {
     await openAs(page, 'atendente', '/orders');
     await page.getByRole('button', { name: /OS-2026-0001/ }).click();

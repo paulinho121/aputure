@@ -53,13 +53,12 @@ export const Stat = ({
   return (
     <Card className="p-5">
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted">{label}</p>
-          <p className="mt-2 truncate text-2xl font-bold tabular-nums text-ink">{value}</p>
-          {hint && <p className="mt-1 text-xs text-muted">{hint}</p>}
-        </div>
+        <p className="min-w-0 text-xs font-semibold uppercase tracking-wide text-muted">{label}</p>
         {icon && <div className={cn('shrink-0 rounded-lg p-2.5', tones[tone])}>{icon}</div>}
       </div>
+      {/* O valor usa a largura toda do cartão (com o ícone ao lado, "R$ 5.043,50" era cortado). */}
+      <p className="mt-2 text-2xl font-bold tabular-nums text-ink" title={typeof value === 'string' ? value : undefined}>{value}</p>
+      {hint && <p className="mt-1 text-xs text-muted">{hint}</p>}
     </Card>
   );
 };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { brl, clampPercent, orderBreakdown, purchaseBreakdown, round2, sumItems } from '../lib/money';
+import { brl, clampPercent, compactNumber, orderBreakdown, purchaseBreakdown, round2, sumItems } from '../lib/money';
 import { OrderStatus } from '../types';
 import { requiresConfirmedParts, isFinished, isInProgress, purchaseIsRevenue, maintenanceQueue, queuePositions } from '../lib/status';
 
@@ -96,5 +96,19 @@ describe('fila de manutenção (status Aguardando Manutenção)', () => {
       o('C', OrderStatus.DELIVERED, '2026-11-01'),
     ]);
     expect([...pos.entries()]).toEqual([['B', 1], ['A', 2]]);
+  });
+});
+
+describe('compactNumber (eixo de gráfico)', () => {
+  it('mostra valores pequenos inteiros e abrevia milhares sem arredondar para o lado errado', () => {
+    expect(compactNumber(0)).toBe('0');
+    expect(compactNumber(410)).toBe('410');
+    expect(compactNumber(999.6)).toBe('1000');
+    expect(compactNumber(1000)).toBe('1 mil');
+    expect(compactNumber(1500)).toBe('1,5 mil');
+    expect(compactNumber(12340)).toBe('12,3 mil');
+    expect(compactNumber(2_000_000)).toBe('2 mi');
+    expect(compactNumber(-1500)).toBe('-1,5 mil');
+    expect(compactNumber(Number.NaN)).toBe('0');
   });
 });
