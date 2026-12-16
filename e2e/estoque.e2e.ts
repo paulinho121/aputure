@@ -61,3 +61,29 @@ test.describe('inventário: filtro por local', () => {
     await expect(page.getByText('4 peças', { exact: true })).toBeVisible();
   });
 });
+
+test.describe('ficha da peça', () => {
+  test('foto em destaque: adicionar, ampliar e fechar', async ({ page }) => {
+    await openAs(page, 'admin', '/inventory');
+    await page.locator('h3 button, button[title="Abrir ficha da peça"]').first().click();
+    const ficha = page.getByRole('dialog', { name: /Ficha da peça/ });
+    await expect(ficha.getByText('Este produto ainda não tem foto')).toBeVisible();
+
+    // PNG 1×1 válido
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+    await ficha.locator('input[type=file]').setInputFiles({ name: 'peca.png', mimeType: 'image/png', buffer: png });
+
+    const ampliar = ficha.getByRole('button', { name: /Ampliar a foto de/ });
+    await expect(ampliar).toBeVisible();
+    await expect(ficha.getByRole('button', { name: 'Trocar a foto do produto' })).toBeVisible();
+    const box = await ampliar.boundingBox();
+    expect(box!.height).toBeGreaterThan(240); // foto grande, não mais a miniatura de 80px
+
+    await ampliar.click();
+    const zoom = page.getByRole('dialog', { name: /Foto ampliada de/ });
+    await expect(zoom).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(zoom).toBeHidden();
+    await expect(ficha).toBeVisible();
+  });
+});

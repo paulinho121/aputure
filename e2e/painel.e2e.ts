@@ -29,7 +29,8 @@ test.describe('relatórios: gráficos legíveis', () => {
     await openAs(page, 'admin', '/reports');
     const chart = page.getByRole('img', { name: 'Gráfico de barras da composição da receita' });
     await expect(chart).toBeVisible({ timeout: 30_000 }); // 1ª abertura compila o gráfico
-    await expect(chart.getByText(/^R\$\s?410,00$/)).toBeVisible(); // peças
+    // os valores do seed mudam com a data: o que importa é haver 3 rótulos em reais e nenhum eixo em "k"
+    await expect(chart.getByText(/^R\$\s?[\d.]+,\d{2}$/)).toHaveCount(3);
     await expect(chart.getByText(/\d+k$/)).toHaveCount(0);
   });
 

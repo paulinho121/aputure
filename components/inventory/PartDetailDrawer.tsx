@@ -7,7 +7,7 @@ import { formatNcm } from '../../lib/ncm';
 import { fetchMovements } from '../../lib/workshop';
 import { STOCK_REASON_LABEL, availabilityOf, reservationsOf, type StockLevel } from '../../lib/stock';
 import { cn } from '../../lib/cn';
-import { PartThumb, PartPhotoOverlay } from './PartPhoto';
+import { PartHero } from './PartPhoto';
 import type { Client, Part, PurchaseOrder, ServiceOrder, StockMovement } from '../../types';
 
 const LEVEL_TONE: Record<StockLevel, Tone> = { ok: 'success', low: 'warning', short: 'danger', out: 'danger' };
@@ -96,26 +96,34 @@ export const PartDetailDrawer = ({ part, reserved, orders, purchaseOrders, clien
 
   return (
     <ModalShell onClose={onClose} label={`Ficha da peça ${part.name}`}>
-      <div className="ml-auto flex h-full max-h-full w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl">
-        {/* Cabeçalho */}
-        <header className="flex items-start gap-4 border-b border-line p-5">
-          <div className="relative shrink-0">
-            <PartThumb url={part.imageUrl} big className="h-20 w-20 rounded-xl border border-line" />
-            {onPhoto && <PartPhotoOverlay label={part.imageUrl ? 'Trocar a foto do produto' : 'Adicionar foto do produto'} busy={photoBusy} onFile={async (f) => { setPhotoBusy(true); try { await onPhoto(f); } finally { setPhotoBusy(false); } }} />}
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Ficha da peça</p>
-            <h2 className="mt-0.5 text-lg font-bold leading-snug text-ink">{part.name}</h2>
-            <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              <Badge tone={LEVEL_TONE[a.level]} dot>{LEVEL_LABEL[a.level]}</Badge>
-              {part.manufacturer && <Badge tone="neutral">{part.manufacturer}</Badge>}
-              {part.category && <Badge tone="neutral">{part.category}</Badge>}
-            </div>
-          </div>
-          <IconButton label="Fechar" size="sm" onClick={onClose}><X size={18} /></IconButton>
-        </header>
+      <div className="relative ml-auto flex h-full max-h-full w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl">
+        <IconButton label="Fechar" size="sm" className="absolute right-3 top-3 z-10 bg-surface/90 shadow-md backdrop-blur" onClick={onClose}><X size={18} /></IconButton>
 
-        <div className="flex-1 space-y-6 overflow-y-auto p-5">
+        <div className="flex-1 overflow-y-auto">
+          {/* Foto em destaque + identificação do produto */}
+          <PartHero
+            url={part.imageUrl} name={part.name} busy={photoBusy}
+            onFile={onPhoto ? async (f) => { setPhotoBusy(true); try { await onPhoto(f); } finally { setPhotoBusy(false); } } : undefined}
+          />
+          <header className="border-b border-line px-5 pb-5 pt-4">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+              {[part.manufacturer, part.category].filter(Boolean).join(' · ') || 'Ficha da peça'}
+            </p>
+            <div className="mt-1 flex items-start justify-between gap-4">
+              <h2 className="min-w-0 text-xl font-bold leading-snug text-ink">{part.name}</h2>
+              <p className="shrink-0 text-right">
+                <span className="block text-[11px] font-semibold uppercase tracking-wide text-muted">Preço</span>
+                <span className="text-xl font-bold tabular-nums text-ink">{brl(part.price)}</span>
+              </p>
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <Badge tone={LEVEL_TONE[a.level]} dot>{LEVEL_LABEL[a.level]} · {a.available} disp.</Badge>
+              <span className="inline-flex items-center gap-1 rounded-md bg-surface-2 px-2 py-0.5 font-mono text-xs text-ink-2">SKU {part.code}</span>
+              {part.location && <span className="inline-flex items-center gap-1 rounded-md bg-surface-2 px-2 py-0.5 text-xs text-ink-2"><MapPin size={12} className="text-muted" aria-hidden />{part.location}</span>}
+            </div>
+          </header>
+
+          <div className="space-y-6 p-5">
           {/* Estoque */}
           <section aria-labelledby="pd-stock">
             <h3 id="pd-stock" className="mb-3 text-sm font-semibold text-ink">Estoque</h3>
@@ -217,6 +225,7 @@ export const PartDetailDrawer = ({ part, reserved, orders, purchaseOrders, clien
               </ul>
             )}
           </section>
+          </div>
         </div>
 
         {/* Ações */}
