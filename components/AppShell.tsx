@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Menu, X } from 'lucide-react';
+import { Menu, Search, X } from 'lucide-react';
 import Sidebar from './Sidebar';
+import CommandPalette, { openGlobalSearch } from './CommandPalette';
 
 /** Moldura das telas autenticadas: barra lateral (gaveta no celular) + conteúdo. */
 const AppShell = ({ children }: { children: React.ReactNode }) => {
@@ -35,7 +36,10 @@ const AppShell = ({ children }: { children: React.ReactNode }) => {
           <Menu size={22} />
         </button>
         <img src="/mci-logo.png" alt="MCI" className="h-6 w-auto" />
-        <span className="text-sm font-semibold text-ink">Assistência Técnica</span>
+        <span className="flex-1 text-sm font-semibold text-ink">Assistência Técnica</span>
+        <button onClick={openGlobalSearch} aria-label="Buscar no sistema" className="-mr-2 rounded-lg p-2 text-ink-2 hover:bg-surface-2">
+          <Search size={20} />
+        </button>
       </header>
 
       {drawerOpen && (
@@ -64,6 +68,7 @@ const AppShell = ({ children }: { children: React.ReactNode }) => {
         </div>
       </main>
 
+      <CommandPalette />
     </div>
   );
 };

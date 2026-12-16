@@ -47,6 +47,18 @@ test.describe('no celular', () => {
     await expect(page.getByRole('tab', { name: 'Resumo' })).toBeVisible();
   });
 
+  test('bancada: no celular a lista vem primeiro (não abre uma OS sozinha)', async ({ page }) => {
+    await openAs(page, 'tecnico', '/bench');
+    await expect(page.getByRole('region', { name: 'Fila da bancada' })).toBeVisible();
+    await expect(page).not.toHaveURL(/os=/);
+  });
+
+  test('busca: o ícone do topo abre a busca', async ({ page }) => {
+    await openAs(page, 'admin', '/');
+    await page.getByRole('banner').getByRole('button', { name: 'Buscar no sistema' }).click();
+    await expect(page.getByRole('dialog', { name: 'Busca' })).toBeVisible();
+  });
+
   test('painel: os 4 indicadores cabem em grade 2×2 e levam às listas', async ({ page }) => {
     await openAs(page, 'admin', '/');
     const kpis = page.getByRole('region', { name: 'Indicadores' }).getByRole('link');

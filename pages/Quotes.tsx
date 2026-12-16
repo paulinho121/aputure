@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { OrderStatus, ServiceOrderItem } from '../types';
+import { useIsDesktop } from '../lib/useMediaQuery';
 import { FileText, Trash2, Printer, Send, CreditCard, Banknote, QrCode, Check, Save, Sparkles, Search, X } from 'lucide-react';
 import { orderBreakdown, sumItems, brl } from '../lib/money';
 import { uploadPaymentProof, openPaymentProof, removePaymentProof, isLegacyBlobProof } from '../lib/storage';
@@ -43,6 +44,13 @@ const Quotes = () => {
   const pendingOrders = orders.filter(o =>
     [OrderStatus.DIAGNOSING, OrderStatus.WAITING_APPROVAL].includes(o.status)
   );
+
+  // Em tela larga abre direto a primeira OS pendente (em vez de um painel vazio); no celular a lista vem primeiro.
+  const isDesktop = useIsDesktop();
+  const firstPendingId = pendingOrders[0]?.id;
+  useEffect(() => {
+    if (isDesktop && !selectedOrderId && firstPendingId) setSelectedOrderId(firstPendingId);
+  }, [isDesktop, selectedOrderId, firstPendingId]);
 
   const selectedOrder = orders.find(o => o.id === selectedOrderId);
   // OS entregue é somente leitura (só o faturamento segue disponível).

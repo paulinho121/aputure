@@ -29,6 +29,7 @@ import { maintenanceQueue, queuePositions } from '../lib/status';
 import { PartsUsage } from '../components/workshop/PartsUsage';
 import { cn } from '../lib/cn';
 import { nextAction } from '../lib/orderFlow';
+import { useIsDesktop } from '../lib/useMediaQuery';
 
 const OPEN: OrderStatus[] = [OrderStatus.PENDING, OrderStatus.DIAGNOSING, OrderStatus.WAITING_APPROVAL, OrderStatus.WAITING_PARTS, OrderStatus.IN_REPAIR];
 /** Aprovados esperando o técnico: aparecem na aba "Fila", na ordem de aprovação. */
@@ -179,6 +180,20 @@ const Bench = () => {
     const next = new URLSearchParams(params);
     if (id) next.set('os', id); else next.delete('os');
     setParams(next, { replace: true });
+  };
+
+  // Em tela larga a lista fica ao lado do detalhe: já abre a primeira OS, em vez de um painel vazio "Selecione…".
+  // No celular a lista continua sendo a tela inicial (escolher uma OS troca a tela).
+  const isDesktop = useIsDesktop();
+  const firstId = list[0]?.id;
+  useEffect(() => {
+    if (isDesktop && !selectedId && firstId) select(firstId);
+  }, [isDesktop, selectedId, firstId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const changeTab = (key: 'open' | 'queue' | 'ready') => {
+    setTab(key);
+    if (!isDesktop) return;
+    const next = key === 'queue' ? queue : activeOrders.filter((o) => (key === 'open' ? OPEN : READY).includes(o.status));
+    if (!order || !next.some((o) => o.id === order.id)) select(next[0]?.id ?? null);
   };
 
   // ----- carga -----
@@ -341,7 +356,7 @@ const Bench = () => {
           <div className="mb-3 inline-flex rounded-lg border border-line bg-surface p-0.5" role="tablist">
             {([['open', `Em andamento (${activeOrders.filter((o) => OPEN.includes(o.status)).length})`], ['queue', `Fila (${queue.length})`], ['ready', `Prontas (${activeOrders.filter((o) => READY.includes(o.status)).length})`]] as const).map(([key, label]) => (
               <button
-                key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
+                key={key} role="tab" aria-selected={tab === key} onClick={() => changeTab(key)}
                 className={cn('rounded-md px-3 py-1.5 text-sm font-medium', tab === key ? 'bg-brand-600 text-white shadow-sm' : 'text-ink-2 hover:text-ink')}
               >{label}</button>
             ))}

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { Search, Plus, User, Phone, Mail, MapPin, ArrowRight, ArrowLeft, LayoutGrid, List as ListIcon, Save } from 'lucide-react';
 import { Client } from '../types';
@@ -6,7 +7,8 @@ import { ModalShell } from '../components/ui';
 
 const Clients = () => {
   const { clients, addClient, updateClient } = useApp();
-  const [searchTerm, setSearchTerm] = useState('');
+  const [params] = useSearchParams();
+  const [searchTerm, setSearchTerm] = useState(params.get('busca') ?? '');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('list');
   const [showAddModal, setShowAddModal] = useState(false);
   const [isEditing, setIsEditing] = useState(false);

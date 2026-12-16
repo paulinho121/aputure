@@ -2,16 +2,17 @@ import React from 'react';
 import { NavLink } from 'react-router-dom';
 import {
   LayoutDashboard, Package, Users, Wrench, FileText, BarChart3, Database,
-  ShoppingCart, Cloud, LogOut, Sun, Moon, Monitor, ClipboardCheck, UserCog, ShieldCheck, PackageSearch, PackagePlus, Truck, BellRing, Hourglass,
+  ShoppingCart, Cloud, LogOut, Sun, Moon, Monitor, ClipboardCheck, UserCog, ShieldCheck, PackageSearch, PackagePlus, Truck, BellRing, Hourglass, Search,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { cn } from '../lib/cn';
 import { useTheme, type ThemeChoice } from '../lib/theme';
 import { ROLE_LABEL, can, type Permission } from '../lib/permissions';
+import { openGlobalSearch } from './CommandPalette';
 
-type NavItem = { to: string; icon: typeof Wrench; label: string; permission?: Permission };
+export type NavItem = { to: string; icon: typeof Wrench; label: string; permission?: Permission };
 
-const groups: { label: string; items: NavItem[] }[] = [
+export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: 'Operação',
     items: [
@@ -73,8 +74,22 @@ const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => {
         </div>
       </div>
 
+      {can(user, 'shop.access') || can(user, 'stock.view') ? (
+        <div className="px-3">
+          <button
+            type="button" onClick={() => { onNavigate?.(); openGlobalSearch(); }}
+            aria-label="Buscar no sistema (Ctrl+K)"
+            className="flex w-full items-center gap-2.5 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-left text-sm text-slate-400 transition-colors hover:bg-white/10 hover:text-white"
+          >
+            <Search size={16} aria-hidden />
+            <span className="flex-1">Buscar…</span>
+            <kbd className="hidden rounded border border-white/15 px-1.5 py-0.5 text-[10px] font-semibold text-slate-400 md:block">Ctrl K</kbd>
+          </button>
+        </div>
+      ) : null}
+
       <nav aria-label="Principal" className="flex-1 space-y-6 overflow-y-auto px-3 py-4">
-        {groups.map((g) => ({ ...g, items: g.items.filter((i) => !i.permission || can(user, i.permission)) })).filter((g) => g.items.length > 0).map((group) => (
+        {NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => !i.permission || can(user, i.permission)) })).filter((g) => g.items.length > 0).map((group) => (
           <div key={group.label}>
             <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
               {group.label}

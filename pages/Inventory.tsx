@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { Search, Plus, AlertCircle, Package, Settings, Boxes, PackageX, LayoutGrid, List as ListIcon, Edit2, Trash2, CheckSquare, X, History, ClipboardList, PackagePlus, SlidersHorizontal, Smartphone } from 'lucide-react';
 import { Part } from '../types';
@@ -67,7 +67,15 @@ const Inventory = () => {
   const canReceive = can(user, 'stock.receive');
   const canPhoto = can(user, 'inventory.photo');
   const [adjustPart, setAdjustPart] = useState<Part | null>(null);
-  const [detailId, setDetailId] = useState<string | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [detailId, setDetailId] = useState<string | null>(searchParams.get('peca'));
+  // Link direto para a ficha (?peca=...): abre e limpa o endereço, para o "voltar" não reabrir.
+  useEffect(() => {
+    if (!searchParams.get('peca')) return;
+    setDetailId(searchParams.get('peca'));
+    const next = new URLSearchParams(searchParams); next.delete('peca');
+    setSearchParams(next, { replace: true });
+  }, [searchParams]); // eslint-disable-line react-hooks/exhaustive-deps
   const detailPart = detailId ? parts.find((p) => p.id === detailId) ?? null : null;
   const [alertsOnly, setAlertsOnly] = useState(false);
   const [movementsPart, setMovementsPart] = useState<Part | null>(null);
